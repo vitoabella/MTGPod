@@ -1,0 +1,25 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  // The same four MCP servers as .mcp.json (which Claude Code reads).
+  // Keep both files in sync. setup.ps1 runs the sign-ins.
+  "mcp": {
+    "servers": {
+      "github": {
+        "type": "remote",
+        "url": "https://api.githubcopilot.com/mcp/"
+      },
+      "watermelon": {
+        "type": "remote",
+        "url": "https://mcp.watermelon.sh/mcp"
+      },
+      "icons8": {
+        "type": "remote",
+        "url": "https://mcp.icons8.com/mcp/"
+      },
+      "context7": {
+        "type": "remote",
+        "url": "https://mcp.context7.com/mcp"
+      }
+    }
+  }
+}

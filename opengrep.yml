@@ -1,0 +1,37 @@
+# Project rules for OpenGrep. They run together with the community rules
+# fetched by `--config auto`. Run them with: bun run scan:opengrep
+#
+# To allow one deliberate case, add `// opengrep-ignore` on that line.
+
+rules:
+  - id: hardcoded-secret-in-source
+    languages: [ts, js]
+    patterns:
+      - pattern-either:
+          - pattern: $KEY = "..."
+          - pattern: "{ $KEY: \"...\" }"
+      - metavariable-regex:
+          metavariable: $KEY
+          regex: (?i)(secret|password|passwd|api[_-]?key|token|credentials)
+    message: >
+      $KEY is set to a literal string. Read secrets from environment variables
+      (.env) instead and never commit them.
+    severity: ERROR
+
+  - id: raw-html-rendering
+    languages: [ts, js]
+    pattern: '<$TAG dangerouslySetInnerHTML={{ __html: $HTML }} />'
+    message: >
+      Rendering raw HTML can allow cross-site scripting. Sanitize the value
+      first, or render React elements instead.
+    severity: WARNING
+
+  - id: dynamic-code-execution
+    languages: [ts, js]
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: new Function(...)
+    message: >
+      Dynamic code execution can run untrusted input. Remove it or use a safe
+      alternative.
+    severity: ERROR

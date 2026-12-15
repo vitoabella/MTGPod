@@ -1,0 +1,43 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+dist-ssr/
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+
+# Setup progress (see setup.ps1)
+.setup-state.json
+
+# Logs
+*.log
+
+# Editors and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Agent tooling is installed per machine by setup.ps1 (Impeccable, MCP sign-ins)
+.opencode/
+.claude/
+# Setup logs
+.setup-logs/
+.impeccable/*
+!.impeccable/config.json
+!.impeccable/design.json
+!.impeccable/design-full.md
+!.impeccable/live/
+.impeccable/live/*
+!.impeccable/live/config.json
+!.impeccable/surfaces/
+!.impeccable/critique/
+.impeccable/critique/*
+!.impeccable/critique/ignore.md
+!.impeccable/audit/
+.impeccable/audit/*
+!.impeccable/audit/ignore.md

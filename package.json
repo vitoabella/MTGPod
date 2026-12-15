@@ -1,0 +1,49 @@
+{
+  "name": "vibe-code-boilerplate",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "setup": "powershell -ExecutionPolicy Bypass -File setup.ps1",
+    "dev": "concurrently bun:dev:api bun:dev:web",
+    "dev:api": "bun --watch server/index.ts",
+    "dev:web": "vite",
+    "build": "vite build",
+    "start": "bun server/index.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.api.json",
+    "test": "vitest run",
+    "scan": "bun run scan:trivy && bun run scan:opengrep",
+    "scan:trivy": "trivy fs --scanners vuln,secret,misconfig .",
+    "scan:opengrep": "opengrep scan --config auto --config opengrep.yml ."
+  },
+  "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.121",
+    "@xyflow/react": "^13.1.0",
+    "ag-grid-community": "^37.0.0",
+    "ag-grid-react": "^37.0.0",
+    "ai": "^7.1.6",
+    "better-auth": "^1.7.30",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "hono": "^5.0.3",
+    "lucide-react": "^1.92.0",
+    "pg": "^8.23.1",
+    "radix-ui": "^1.8.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwind-merge": "^3.7.3"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/bun": "^1.4.5",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "concurrently": "^10.1.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}

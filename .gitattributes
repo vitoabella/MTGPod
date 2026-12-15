@@ -1,0 +1,4 @@
+# Use LF line endings everywhere so scripts behave the same on every OS.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf

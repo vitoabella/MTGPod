@@ -1,0 +1,20 @@
+{
+  "mcpServers": {
+    "github": {
+      "type": "http",
+      "url": "https://api.githubcopilot.com/mcp/"
+    },
+    "watermelon": {
+      "type": "http",
+      "url": "https://mcp.watermelon.sh/mcp"
+    },
+    "icons8": {
+      "type": "http",
+      "url": "https://mcp.icons8.com/mcp/"
+    },
+    "context7": {
+      "type": "http",
+      "url": "https://mcp.context7.com/mcp"
+    }
+  }
+}
