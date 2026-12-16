@@ -1,0 +1,81 @@
+import {
+  isFlavorTag,
+  type CommanderCard,
+  type GameRecord,
+  type PlayerSummary,
+  type PodSummary,
+} from "../shared/api";
+import { currentSeason, isIsoDate, seasonForDate } from "../shared/season";
+import type { StoredGame, StoredPlayer, StoredPod, Store } from "./store";
+
+/** The comment on PodSummary.seasonIds: recorded seasons plus the current one, newest first. */
+export async function buildPodSummary(store: Store, pod: StoredPod, now: Date): Promise<PodSummary> {
+  const dates = await store.playedOnDates(pod.id);
+  const seasonIds = new Set<string>();
+  for (const date of dates) {
+    if (isIsoDate(date)) seasonIds.add(seasonForDate(date).id);
+  }
+  seasonIds.add(currentSeason(now).id);
+
+  return {
+    slug: pod.slug,
+    name: pod.name,
+    tagline: pod.tagline,
+    isPrivate: pod.isPrivate,
+    // Season ids are YYYY-MM, so newest first is plain reverse order.
+    seasonIds: [...seasonIds].sort().reverse(),
+  };
+}
+
+export function buildPlayerSummary(
+  player: StoredPlayer,
+  cards: ReadonlyMap<string, CommanderCard>,
+): PlayerSummary {
+  return {
+    id: player.id,
+    name: player.name,
+    commander: player.commanderCardId ? (cards.get(player.commanderCardId) ?? null) : null,
+  };
+}
+
+export function buildGameRecord(game: StoredGame, cards: ReadonlyMap<string, CommanderCard>): GameRecord {
+  return {
+    id: game.id,
+    playedOn: game.playedOn,
+    createdAt: game.createdAt.toISOString(),
+    winnerId: game.winnerId,
+    table: [...game.table]
+      .sort((first, second) => first.position - second.position)
+      .map((seat) => ({
+        playerId: seat.playerId,
+        commander: seat.commanderCardId ? (cards.get(seat.commanderCardId) ?? null) : null,
+      })),
+    flavor: game.flavor.filter(isFlavorTag),
+    howWon: game.howWon,
+    oneSidedness: game.oneSidedness,
+    notes: game.notes,
+  };
+}
+
+export function commanderIdsInPlayers(players: readonly StoredPlayer[]): string[] {
+  return players
+    .map((player) => player.commanderCardId)
+    .filter((id): id is string => typeof id === "string");
+}
+
+export function commanderIdsInGames(games: readonly StoredGame[]): string[] {
+  return games.flatMap((game) =>
+    game.table
+      .map((seat) => seat.commanderCardId)
+      .filter((id): id is string => typeof id === "string"),
+  );
+}
+
+/** Cached cards by id, for responses that should not touch the network. */
+export async function commanderCards(
+  store: Pick<Store, "commandersByIds">,
+  ids: readonly string[],
+): Promise<Map<string, CommanderCard>> {
+  const cards = await store.commandersByIds([...new Set(ids)]);
+  return new Map(cards.map((card) => [card.id, card]));
+}

@@ -12,11 +12,13 @@ Primary: the owner and their close friends, a Magic: The Gathering Commander pla
 
 Secondary, in scope from day one: other pods who want to record their own games the same way and possibly compare with other pods.
 
-Anyone can browse a pod's games and stats. Only that pod's members enter and edit games.
+Nobody needs an account. One person, the pod's owner, creates the pod and records its games. The other players are only names the owner types in. The owner keeps the pod's owner link, which works like a password: whoever holds it can record games and manage the pod. In most pods, one person is enthusiastic enough to record the games.
+
+Anyone can browse a public pod's games and statistics. Only the owner records and edits games.
 
 ## Product Purpose
 
-MTGPod records a pod's Commander games so the group can remember them and talk about them again later. Each game keeps who played, the deck each player used, how it was won, the date, and flavor details such as whether a turn 1 Sol Ring was involved. From those records the pod gets its win rates, which commander wins the most, games played, and who each person has played with the most, grouped into seasons that change every four months.
+MTGPod records a pod's Commander games so the group can remember them and talk about them again later. Each game keeps who played, the commander each player used, how it was won, the date, and flavor details such as whether a turn 1 Sol Ring was involved. From those records the pod gets its win rates, which commander wins the most, games played, and who each person has played with the most, grouped into seasons that change every four months.
 
 Success means the group's past games are easy to look back on and fun to bring up again.
 
@@ -26,9 +28,13 @@ Not decided. No mechanism or claim has been chosen that sets MTGPod apart from o
 
 ## Operating Context
 
-- A game is recorded after it is played, by a pod member filling in a manual form.
-- A pod's games are public to view and editable only by its members.
-- Games belong to seasons. A season lasts four months.
+- A game is recorded after it is played, by the pod's owner filling in a manual form.
+- A pod is created without an account. Whoever holds the pod's owner link can record games, add players and change the pod.
+- Players on a pod's roster are names only. They need no account.
+- A public pod's games are open to everyone who has the pod link.
+- A private pod keeps its game log for its owner. Its standings, top commanders and pairings stay public, with player names.
+- Games belong to seasons. A season lasts four months on a fixed calendar that is the same for every pod: January to April, May to August, and September to December.
+- Commanders are looked up by name, and their data and images come from Scryfall.
 - Several pods use the same app, and each pod keeps its own games.
 
 ## Capabilities and Constraints
@@ -36,7 +42,7 @@ Not decided. No mechanism or claim has been chosen that sets MTGPod apart from o
 Confirmed for each game record:
 
 - Who played
-- The deck each player used
+- The commander each player used
 - How the game was won
 - A one-sidedness score for the win
 - The date of play
@@ -53,34 +59,44 @@ Confirmed rules:
 
 - Multiple pods from day one, and pods can be compared with each other.
 - Games are entered by hand in a form after play.
-- A pod's games are public to view and editable only by its members.
+- Only the pod's owner records and edits games.
 - Seasons change every four months.
+- The one-sidedness score runs from 1 (a close game) to 5 (a total blowout). It is optional, and the owner assigns it.
+- The flavor characteristics recorded so far are "Turn 1 Sol Ring" and "One-sided win".
+
+Decided, not built yet:
+
+- A player can later claim the name the owner typed in, through a personal link, and attach it to an account. The games already recorded under that name then count toward the player's profile.
+- The owner can attach an account to a pod, so the pod cannot be lost when the owner link is lost.
+- Pods are compared by trophy points. Pods and players earn trophies, for example for a number of games recorded or for a player's winning streak. A trophy is awarded right after a game is saved, and each trophy has its own award screen, animation and sound.
+- While waiting to play, pod members can play mini-games, starting with a Magic version of One in a Krillion.
+- Each commander gets an animated pixel-art sprite generated from its name and colors. Official card images are never altered.
 
 Undecided:
 
 - Positioning
 - The full list of flavor characteristics
-- The scale of the one-sidedness score and who assigns it
-- How pods are compared
-- How someone becomes a member of a pod
+- Whether the record form should also ask for the turn the game ended on
 
 Project constraints from the repository:
 
-- The app is still the Vibe Code Boilerplate smoke page with no product-specific tables. No ORM is chosen, and choosing one is a decision to make with the owner.
+- The app runs in the browser, with an API server and a Postgres database. The tables are described with Drizzle in `server/schema.ts`.
+- Card data and images come from Scryfall, whose rules must be followed: name the app in requests, keep to the rate limits, and show card images unaltered.
 
 ## Brand Commitments
 
 - Working name: MTGPod, taken from the repository folder name.
-- No logo, colors, voice, or other brand assets exist in the repository.
+- No logo exists yet. The colors, type and voice are defined in `DESIGN.md`: the look is an arcade high-score screen, called "The High-Score Cabinet".
 
 ## Evidence on Hand
 
-None. The repository holds no game records, screenshots, copy, or images. The only example of a flavor characteristic is the owner's question, "Was there a turn 1 Sol Ring involved?"
+The repository holds no real game records. A made-up pod, "Thursday Night Pod", stands in as sample data. The only example of a flavor characteristic is the owner's question, "Was there a turn 1 Sol Ring involved?"
 
 ## Product Principles
 
 1. Memory comes first. A game record exists to make a past game fun to remember, not only to count wins, so flavor details are part of the record.
-2. Entry stays manual. A pod member records a game by hand in a form after play.
-3. Open to view, owned by the pod. Anyone can browse a pod's games, and only its members change them.
+2. Entry stays manual. The pod's owner records a game by hand in a form after play.
+3. Open to view, owned by the pod. Anyone can browse a public pod's games, and only the pod's owner changes them.
 4. Every pod is equal. Any pod can record its games and be compared with others.
-5. Seasons set the rhythm. Records and stats are grouped into four-month seasons.
+5. Seasons set the rhythm. Records and stats are grouped into four-month seasons that are the same for every pod.
+6. Nobody has to sign up. A pod belongs to whoever holds its owner link, and players are only names until they choose to claim one.

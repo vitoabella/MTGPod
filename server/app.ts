@@ -1,11 +1,24 @@
 import { Hono } from "hono";
 
 import { createAiRoutes, type GenerateText } from "./routes/ai";
+import { createCommanderRoutes } from "./routes/commanders";
+import { createGameRoutes } from "./routes/games";
 import { createHealthRoutes } from "./routes/health";
+import { createPlayerRoutes } from "./routes/players";
+import { createPodRoutes } from "./routes/pods";
+import { createCommanderResolver } from "./commanders";
 import type { Db } from "./db";
+import { createUnavailableScryfallClient, type ScryfallClient } from "./scryfall";
+import type { Store } from "./store";
 
 export interface AppDeps {
   db: Db;
+  /** Storage for pods, players, games and the commander cache. Omitted in tests without a database. */
+  store?: Store;
+  /** Scryfall access. Tests pass a fake so they never touch the network. */
+  scryfall?: ScryfallClient;
+  /** The clock, so tests can pin "today" and the current season. */
+  now?: () => Date;
   /** Better Auth instance. Omitted in tests. */
   auth?: { handler: (request: Request) => Promise<Response> };
   /** Calls the model. Omitted when no API key is configured. */
@@ -13,11 +26,32 @@ export interface AppDeps {
   aiConfigured?: boolean;
 }
 
-export function createApp({ db, auth, generateText, aiConfigured = false }: AppDeps) {
+export function createApp({
+  db,
+  store,
+  scryfall,
+  now = () => new Date(),
+  auth,
+  generateText,
+  aiConfigured = false,
+}: AppDeps) {
   const app = new Hono();
 
   app.route("/api", createHealthRoutes({ db, aiConfigured }));
   app.route("/api/ai", createAiRoutes({ generateText }));
+
+  if (store) {
+    const client = scryfall ?? createUnavailableScryfallClient();
+    const deps = {
+      store,
+      commanders: createCommanderResolver(store, client),
+      now,
+    };
+    app.route("/api", createPodRoutes(deps));
+    app.route("/api", createPlayerRoutes(deps));
+    app.route("/api", createGameRoutes(deps));
+    app.route("/api", createCommanderRoutes(deps));
+  }
 
   if (auth) {
     // Better Auth speaks the same Request/Response types as Hono, so it mounts directly.

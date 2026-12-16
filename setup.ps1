@@ -552,13 +552,24 @@ function Resolve-Agent($state) {
 
 function Connect-Opencode {
   if (-not (Test-Command "opencode")) {
-    Add-Todo "Install OpenCode, then run 'opencode mcp auth github' and 'opencode mcp auth icons8' in this folder"
+    Add-Todo "Install OpenCode, then run 'opencode mcp auth icons8' in this folder and save a GitHub token (see the note in opencode.jsonc)"
     return
   }
-  $list = (opencode mcp list 2>&1 | ForEach-Object { "$_" }) -join "`n"
+  # Symbols such as the check mark can arrive garbled, so keep plain text only.
+  $list = ((opencode mcp list 2>&1 | ForEach-Object { "$_" }) -join "`n") -replace "[^\x20-\x7E\r\n]", " "
   foreach ($server in @("github", "icons8")) {
-    if ($list -notmatch "$server\s+needs authentication") {
+    # A server only counts as connected when the list says so. Anything else
+    # (needs authentication, an error) is handled below.
+    if ($list -match "(?m)^\W*$server\s+connected\s*$") {
       Write-Ok "MCP server $server"
+      continue
+    }
+    if ($server -eq "github") {
+      # GitHub's MCP server does not support the automatic sign-in that
+      # 'opencode mcp auth' uses. opencode.jsonc sends a personal access token
+      # from a file outside the project instead.
+      $tokenFile = Join-Path $env:USERPROFILE ".config\opencode\.secrets\github-pat"
+      Add-Todo "Save a GitHub personal access token in $tokenFile, then run setup again"
       continue
     }
     if ($NonInteractive) {

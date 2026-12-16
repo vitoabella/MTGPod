@@ -1,4 +1,5 @@
-import type { ManaColor } from "@/lib/pod";
+import type { ManaColor } from "@shared/api";
+
 import { cn } from "@/lib/utils";
 
 const COLOR_NAMES: Record<ManaColor, string> = {
@@ -18,12 +19,16 @@ const FILL: Record<ManaColor, string> = {
 };
 
 type ManaPipsProps = {
-  colors: ManaColor[];
+  colors: readonly ManaColor[];
   className?: string;
 };
 
 /** Color identity as pixel pips, the deck's facts given a shape. */
 export function ManaPips({ colors, className }: ManaPipsProps) {
+  if (colors.length === 0) {
+    return <span aria-hidden="true" className={cn("inline-block", className)} />;
+  }
+
   return (
     <span
       role="img"

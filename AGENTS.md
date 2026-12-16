@@ -33,6 +33,7 @@ The project is a React web app with a separate API server and a Postgres databas
 | `bun run scan` | Trivy and OpenGrep security scans |
 | `bun run build` | Builds the client into `dist/` |
 | `bunx auth@latest migrate --yes` | Applies Better Auth table changes |
+| `bun run db:generate` then `bun run db:migrate` | Turns a change to the tables in `server/schema.ts` into a migration file, then applies it |
 | `.\setup.ps1 -Status` / `.\setup.ps1 -StopDev` | Setup progress / stop dev servers |
 
 ## Stack
@@ -47,8 +48,9 @@ The project is a React web app with a separate API server and a Postgres databas
 | Spreadsheets | AG Grid (Community) | Register `AllCommunityModule` once and pass `theme={themeQuartz}`. |
 | Node diagrams | ReactFlow (`@xyflow/react`) | Import its CSS. Put it inside a `light` container to keep the canvas light. |
 | API | Hono on Bun | Routes go in `server/routes` and are mounted in `server/app.ts` through `createApp`. |
+| Card data | Scryfall | Only `server/scryfall.ts` calls Scryfall. Follow https://scryfall.com/docs/api: name the app in `User-Agent`, keep to the rate limits, and show card images unaltered. |
 | Auth | Better Auth | Server instance in `server/auth.ts`, client in `src/lib/auth-client.ts`. |
-| Database | Postgres in Docker | `server/db.ts` exposes `query()`. No ORM is chosen yet; pick one with the user when the project needs its own tables. |
+| Database | Postgres in Docker, with Drizzle | Tables are defined in `server/schema.ts`; migration files live in `drizzle/`. `server/db.ts` exposes `query()` and the Drizzle handle. Pods have owners, not accounts: whoever holds the pod's owner key may record games and manage the pod. |
 | Model calls | Vercel AI SDK | `getModel()` in `server/ai.ts`. |
 | UI design | Impeccable | Use `/impeccable <command> <target>` for UI work. Keep `PRODUCT.md` and `DESIGN.md` current. |
 | Security | Trivy, OpenGrep, CodeQL | Run `bun run scan`. Project rules are in `opengrep.yml`. CodeQL runs on GitHub. |
@@ -58,20 +60,30 @@ The project is a React web app with a separate API server and a Postgres databas
 
 ```
 src/                 Client: pages, components, hooks
+  pages/             One file per page: home, create a pod, pod season page, pod settings, demo
   components/ui/     shadcn and Watermelon components
+  lib/api.ts         The only code that calls the API
+  lib/owner-key.ts   Stores a pod's owner key and puts it in request headers
   lib/utils.ts       cn() helper for class names
   lib/auth-client.ts Better Auth client
+shared/              What the client and the API agree on: the API contract, seasons and statistics
 server/              API
   app.ts             Builds the Hono app from its dependencies
   index.ts           Starts the server (also serves dist/ when it exists)
+  schema.ts          The database tables (Drizzle)
+  store.ts           Database access for pods, players and games
+  scryfall.ts        The only code that calls Scryfall
   routes/            One file per group of routes
   auth.ts, ai.ts     Better Auth and model access
+drizzle/             Migration files. Never edit them by hand; run bun run db:generate.
+docs/                Longer notes, such as docs/achievements.md, the draft trophy list
 ```
 
 ## Rules
 
 1. **Secrets** belong in `.env` only. Never commit, print, or hard-code a key.
-   OpenGrep blocks hard-coded secrets.
+   OpenGrep blocks hard-coded secrets. A pod's owner key travels only in the
+   header named in `shared/api.ts`, never in a URL, a query string or a response.
 2. **Ports** come from `.env` (`PORT`, `WEB_PORT`, `POSTGRES_PORT`). Never hard-code
    a port; another project on the machine may use the default.
 3. **Same origin:** the browser calls `/api/...` only. Vite forwards those calls to
@@ -81,8 +93,10 @@ server/              API
    Run `bun run scan` as well when you add a dependency or touch anything
    security-related.
 6. **Use bun** for installing packages and running scripts.
-7. `src/App.tsx` is a smoke page that proves the stack works. Replace it with the
-   real app as the project grows.
+7. `src/App.tsx` holds the page routes (`/`, `/create`, `/p/:slug`, `/p/:slug/settings` and
+   `/demo`). Add a new page under `src/pages/` and register it there.
+8. The web app and the API share `shared/`. To change what the API sends or
+   receives, change `shared/` first, then update both sides.
 
 ## Settings in `.env`
 

@@ -1,0 +1,629 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useParams } from "react-router";
+
+import { AddPlayerDialog } from "@/components/add-player-dialog";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { GameLog } from "@/components/game-log";
+import { PodStats } from "@/components/pod-stats";
+import { RecordGameDialog } from "@/components/record-game-dialog";
+import { SeasonCountdown } from "@/components/season-countdown";
+import { SiteFooter, SiteHeader } from "@/components/site-header";
+import { Standings } from "@/components/standings";
+import { ErrorPanel, LoadingPanel, MissingScreen } from "@/components/status-panels";
+import { Button } from "@/components/ui/button";
+import { api, isApiRequestError, messageForError } from "@/lib/api";
+import { adoptOwnerToken, forgetOwnerKey, ownerLink, readOwnerKey } from "@/lib/owner-key";
+import {
+  defaultSeasonId,
+  gameCountLabel,
+  seasonByIdOrNull,
+  seasonIdForDate,
+  seasonOptions,
+} from "@/lib/season-view";
+import {
+  firstVisitBaseline,
+  isGameUnseen,
+  readSeenThrough,
+  seenThroughMoment,
+  writeSeenThrough,
+} from "@/lib/seen";
+import { useDocumentTitle } from "@/lib/use-document-title";
+import { formatGameDate, podPath, sortGamesNewestFirst } from "@/lib/pod-view";
+import type { GameSaveDraft } from "@/lib/idempotency";
+import { currentSeason } from "@shared/season";
+import type { GameRecord, PlayerInput, PlayerSummary, PodAccess, PodSummary, SaveGameRequest, SaveGameResponse } from "@shared/api";
+import { topPartners, type StatsResponse } from "@shared/stats";
+
+type PodData = {
+  pod: PodSummary;
+  players: PlayerSummary[];
+  access: PodAccess;
+};
+
+type LoadStatus = "loading" | "ready" | "notFound" | "error";
+type SeasonStatus = "idle" | "loading" | "ready" | "error";
+
+const NAV_LINK = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft hover:text-foreground";
+
+function adoptFragment(slug: string) {
+  if (typeof window === "undefined") return false;
+  return adoptOwnerToken({
+    slug,
+    hash: window.location.hash,
+    pathname: window.location.pathname,
+    search: window.location.search,
+  });
+}
+
+export function PodPage() {
+  const params = useParams<{ slug: string }>();
+  const slug = params.slug ?? "";
+
+  const [ownerKey, setOwnerKey] = useState<string | null>(() => {
+    if (slug) adoptFragment(slug);
+    return slug ? readOwnerKey(slug) : null;
+  });
+
+  const [podStatus, setPodStatus] = useState<LoadStatus>("loading");
+  const [podData, setPodData] = useState<PodData | null>(null);
+  const [podError, setPodError] = useState("");
+  const [podReload, setPodReload] = useState(0);
+
+  const [seasonChoice, setSeasonChoice] = useState<{ slug: string; id: string } | null>(null);
+  const [seasonStatus, setSeasonStatus] = useState<SeasonStatus>("idle");
+  const [seasonError, setSeasonError] = useState("");
+  const [stats, setStats] = useState<StatsResponse | null>(null);
+  const [games, setGames] = useState<GameRecord[]>([]);
+  const [seasonReload, setSeasonReload] = useState(0);
+
+  const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
+  const [flashPlayerId, setFlashPlayerId] = useState<string | null>(null);
+  const [recording, setRecording] = useState(false);
+  const [editingGame, setEditingGame] = useState<GameRecord | null>(null);
+  const [addingPlayer, setAddingPlayer] = useState(false);
+  const [deletingGame, setDeletingGame] = useState<GameRecord | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
+
+  const [seenThrough, setSeenThrough] = useState<string | null>(() => (slug ? readSeenThrough(slug) : null));
+  const [seenInitialized, setSeenInitialized] = useState(false);
+
+  const seasonId = useMemo(() => {
+    if (!podData) return null;
+    if (seasonChoice && seasonChoice.slug === slug) return seasonChoice.id;
+    return defaultSeasonId(podData.pod.seasonIds);
+  }, [podData, seasonChoice, slug]);
+
+  const season = seasonId ? seasonByIdOrNull(seasonId) : null;
+
+  const setSeason = useCallback(
+    (id: string) => {
+      setSeasonChoice({ slug, id });
+      setSelectedPlayerId(null);
+    },
+    [slug],
+  );
+
+  // A different pod address in the same tab starts from that pod's own state.
+  useEffect(() => {
+    setOwnerKey(slug ? readOwnerKey(slug) : null);
+    setSeenThrough(slug ? readSeenThrough(slug) : null);
+    setSeenInitialized(false);
+    setSelectedPlayerId(null);
+    setFlashPlayerId(null);
+  }, [slug]);
+
+  // An owner link pasted while the page is already open changes only the fragment,
+  // so no reload happens. Adopt it from the hash as well as at boot.
+  useEffect(() => {
+    if (!slug) return;
+    function adopt() {
+      if (!slug) return;
+      if (!adoptFragment(slug)) return;
+      setOwnerKey(readOwnerKey(slug));
+      setPodReload((current) => current + 1);
+    }
+    adopt();
+    window.addEventListener("hashchange", adopt);
+    return () => window.removeEventListener("hashchange", adopt);
+  }, [slug]);
+
+  useEffect(() => {
+    if (!slug) return;
+    const controller = new AbortController();
+    setPodStatus("loading");
+    setPodError("");
+
+    (async () => {
+      try {
+        const [podResponse, playersResponse, access] = await Promise.all([
+          api.getPod(slug, ownerKey, controller.signal),
+          api.getPlayers(slug, ownerKey, controller.signal),
+          api.getAccess(slug, ownerKey, controller.signal),
+        ]);
+        if (controller.signal.aborted) return;
+        setPodData({ pod: podResponse.pod, players: playersResponse.players, access });
+        setPodStatus("ready");
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        if (isApiRequestError(error) && error.code === "not_found") {
+          setPodStatus("notFound");
+          return;
+        }
+        if (
+          ownerKey &&
+          isApiRequestError(error) &&
+          (error.code === "not_owner" || error.code === "owner_key_required")
+        ) {
+          // A stale or foreign key: forget it and read the pod as a visitor.
+          forgetOwnerKey(slug);
+          setOwnerKey(null);
+          return;
+        }
+        setPodError(messageForError(error));
+        setPodStatus("error");
+      }
+    })();
+
+    return () => controller.abort();
+  }, [slug, ownerKey, podReload]);
+
+  useEffect(() => {
+    if (!slug || !seasonId) return;
+    const controller = new AbortController();
+    setSeasonStatus("loading");
+    setSeasonError("");
+    setStats(null);
+    setGames([]);
+
+    (async () => {
+      try {
+        const [statsResponse, gamesResponse] = await Promise.all([
+          api.getStats(slug, seasonId, ownerKey, controller.signal),
+          podData?.access.canViewGames
+            ? api.getGames(slug, seasonId, ownerKey, controller.signal)
+            : Promise.resolve(null),
+        ]);
+        if (controller.signal.aborted) return;
+        setStats(statsResponse);
+        setGames(gamesResponse ? sortGamesNewestFirst(gamesResponse.games) : []);
+        setSeasonStatus("ready");
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        setSeasonError(messageForError(error));
+        setSeasonStatus("error");
+      }
+    })();
+
+    return () => controller.abort();
+  }, [slug, seasonId, ownerKey, podData?.access.canViewGames, seasonReload]);
+
+  // The first visit establishes what "seen" means; later games earn a NEW mark.
+  useEffect(() => {
+    if (seenInitialized || seasonStatus !== "ready" || !slug) return;
+    if (!podData?.access.canViewGames) return;
+    const stored = readSeenThrough(slug);
+    if (stored) {
+      setSeenThrough(stored);
+    } else {
+      setSeenThrough(writeSeenThrough(slug, firstVisitBaseline(games)));
+    }
+    setSeenInitialized(true);
+  }, [seenInitialized, seasonStatus, podData?.access.canViewGames, slug, games]);
+
+  useEffect(() => {
+    if (!flashPlayerId) return;
+    const timer = window.setTimeout(() => setFlashPlayerId(null), 1600);
+    return () => window.clearTimeout(timer);
+  }, [flashPlayerId]);
+
+  useEffect(() => {
+    if (copyState !== "copied") return;
+    const timer = window.setTimeout(() => setCopyState("idle"), 2200);
+    return () => window.clearTimeout(timer);
+  }, [copyState]);
+
+  const unseenGameIds = useMemo(
+    () => new Set(games.filter((game) => isGameUnseen(game, seenThrough)).map((game) => game.id)),
+    [games, seenThrough],
+  );
+
+  const unseenPlayerIds = useMemo(
+    () =>
+      new Set(
+        games.filter((game) => unseenGameIds.has(game.id)).map((game) => game.winnerId),
+      ),
+    [games, unseenGameIds],
+  );
+
+  const seasonGames = games;
+  const topPair = stats?.pairs[0] ?? null;
+  const leader = stats?.commanders[0] ?? null;
+
+  const switcherOptions = useMemo(() => {
+    const ids = [...(podData?.pod.seasonIds ?? [])];
+    if (seasonId && !ids.includes(seasonId)) ids.unshift(seasonId);
+    return seasonOptions(ids);
+  }, [podData?.pod.seasonIds, seasonId]);
+
+  const gameCount = podData?.access.canViewGames
+    ? seasonGames.length
+    : (stats?.standings.reduce((total, row) => total + row.wins, 0) ?? 0);
+
+  useDocumentTitle(podData ? `${podData.pod.name} · MTGPod` : "MTGPod");
+
+  function retryPod() {
+    setPodReload((current) => current + 1);
+  }
+
+  function retrySeason() {
+    setSeasonReload((current) => current + 1);
+  }
+
+  function markAllSeen() {
+    if (!slug) return;
+    setSeenThrough(writeSeenThrough(slug, seenThroughMoment(games)));
+  }
+
+  async function copyOwnerLink() {
+    if (!ownerKey) return;
+    try {
+      await navigator.clipboard.writeText(ownerLink(slug, ownerKey));
+      setCopyState("copied");
+    } catch {
+      setCopyState("failed");
+    }
+  }
+
+  async function handleSaveGame(body: SaveGameRequest, draft: GameSaveDraft): Promise<SaveGameResponse> {
+    if (!ownerKey) throw new Error("This browser does not hold this pod's owner key.");
+    const response = editingGame
+      ? await api.updateGame(slug, editingGame.id, body, ownerKey)
+      : await api.saveGame(slug, body, ownerKey, { idempotencyKey: draft.idempotencyKey });
+
+    setPodData((current) => (current ? { ...current, pod: response.pod } : current));
+    const savedSeason = seasonIdForDate(response.game.playedOn);
+    if (savedSeason) setSeason(savedSeason);
+    setSeasonReload((current) => current + 1);
+    setFlashPlayerId(response.game.winnerId);
+    setRecording(false);
+    setEditingGame(null);
+    return response;
+  }
+
+  async function handleAddPlayer(input: PlayerInput) {
+    if (!ownerKey) throw new Error("This browser does not hold this pod's owner key.");
+    const response = await api.addPlayer(slug, input, ownerKey);
+    setPodData((current) =>
+      current ? { ...current, players: [...current.players, response.player] } : current,
+    );
+    setSeasonReload((current) => current + 1);
+    setAddingPlayer(false);
+    return response;
+  }
+
+  async function handleDeleteGame() {
+    if (!ownerKey || !deletingGame) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await api.deleteGame(slug, deletingGame.id, ownerKey);
+      const remaining = games.filter((game) => game.id !== deletingGame.id);
+      setGames(remaining);
+      setDeletingGame(null);
+      setSeasonReload((current) => current + 1);
+
+      const isCurrent = seasonId === currentSeason().id;
+      if (remaining.length === 0 && seasonId && !isCurrent) {
+        setPodData((current) =>
+          current
+            ? {
+                ...current,
+                pod: { ...current.pod, seasonIds: current.pod.seasonIds.filter((id) => id !== seasonId) },
+              }
+            : current,
+        );
+        setSeasonChoice(null);
+      }
+    } catch (error) {
+      setDeleteError(messageForError(error));
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  if (podStatus === "notFound") {
+    return (
+      <MissingScreen>
+        <p>
+          Nothing lives at <span className="break-all text-foreground">{slug}</span>. Check the pod link you were given,
+          or start a pod of your own.
+        </p>
+      </MissingScreen>
+    );
+  }
+
+  if (podStatus === "loading" || (!podData && podStatus !== "error")) {
+    return (
+      <div className="flex min-h-dvh flex-col bg-background text-foreground">
+        <SiteHeader />
+        <main id="content" className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 md:px-6">
+          <LoadingPanel />
+        </main>
+      </div>
+    );
+  }
+
+  if (podStatus === "error" || !podData) {
+    return (
+      <div className="flex min-h-dvh flex-col bg-background text-foreground">
+        <SiteHeader />
+        <main id="content" className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 md:px-6">
+          <ErrorPanel title="The pod did not load" message={podError} onRetry={retryPod} />
+        </main>
+      </div>
+    );
+  }
+
+  const { pod, players, access } = podData;
+  const showOwnerTools = access.isOwner && ownerKey;
+  const hasGamesElsewhere = pod.seasonIds.some((id) => id !== seasonId);
+
+  return (
+    <div className="flex min-h-dvh flex-col bg-background text-foreground">
+      <SiteHeader
+        nav={
+          <>
+            <a href="#standings" className={NAV_LINK}>
+              Standings
+            </a>
+            <a href="#games" className={NAV_LINK}>
+              Games
+            </a>
+            <a href="#stats" className={NAV_LINK}>
+              Stats
+            </a>
+          </>
+        }
+        action={
+          access.isOwner ? (
+            <Button
+              variant="pixel"
+              size="lg"
+              className="h-11 px-4 md:h-10"
+              onClick={() => {
+                setEditingGame(null);
+                setRecording(true);
+              }}
+            >
+              Record a game
+            </Button>
+          ) : undefined
+        }
+      />
+
+      <div className="mx-auto w-full max-w-6xl px-4 pb-4 pt-5 md:px-6">
+        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+          <div className="min-w-0">
+            <h1 className="font-display text-4xl leading-none break-words md:text-5xl">{pod.name}</h1>
+            <p className="mt-1.5 text-[15px] text-ink-soft">
+              {pod.tagline ?? "Commander games, recorded by hand after play"}
+            </p>
+            <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] uppercase tracking-[0.08em] text-ink-faint">
+              <span className="border border-border px-1.5 py-0.5">{pod.isPrivate ? "Private pod" : "Public pod"}</span>
+              <span>
+                {pod.isPrivate
+                  ? "Games belong to the owner. Standings and stats stay public."
+                  : "Anyone with the link can see the games."}
+              </span>
+            </p>
+          </div>
+
+          <div className="flex w-full flex-wrap items-start gap-3 sm:w-auto">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <label htmlFor="season" className="text-[15px] text-ink-soft">
+                Season
+              </label>
+              <select
+                id="season"
+                value={seasonId ?? ""}
+                onChange={(event) => setSeason(event.target.value)}
+                className="h-11 border-2 border-border bg-card px-2 text-base text-foreground focus-visible:border-foreground md:h-10"
+              >
+                {switcherOptions.map((option) => (
+                  <option key={option.id} value={option.id}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+              <p className="text-[15px] text-ink-soft">
+                {seasonStatus === "ready" ? `${gameCountLabel(gameCount)} played` : null}
+              </p>
+            </div>
+            {season ? <SeasonCountdown season={season} onOpenNextSeason={setSeason} /> : null}
+          </div>
+        </div>
+
+        {showOwnerTools ? (
+          <section aria-label="Owner tools" className="mt-4 border-2 border-foreground px-4 py-3">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <p className="text-[15px]">
+                <span className="font-bold uppercase tracking-wide">You own this pod.</span>{" "}
+                <span className="text-ink-soft">This browser holds the owner key.</span>
+              </p>
+              <div className="ml-auto flex flex-wrap items-center gap-2">
+                <Button
+                  variant="pixel-outline"
+                  size="lg"
+                  className="h-11 px-3 md:h-10"
+                  asChild
+                >
+                  <Link to={`${podPath(slug)}/settings`}>Pod settings</Link>
+                </Button>
+                <Button
+                  variant="pixel-outline"
+                  size="lg"
+                  className="h-11 px-3 md:h-10"
+                  onClick={() => void copyOwnerLink()}
+                >
+                  {copyState === "copied" ? "Copied" : "Copy owner link"}
+                </Button>
+                <Button
+                  variant="pixel-outline"
+                  size="lg"
+                  className="h-11 px-3 md:h-10"
+                  onClick={() => setAddingPlayer(true)}
+                >
+                  Add player
+                </Button>
+              </div>
+            </div>
+            {copyState === "copied" ? (
+              <p role="status" className="mt-2 text-[13px] text-ink-faint">
+                Link copied. It works like a password: keep it to yourself.
+              </p>
+            ) : null}
+            {copyState === "failed" ? (
+              <div className="mt-3 space-y-1.5">
+                <p className="text-[13px] text-destructive">
+                  The browser would not copy for you. Select this link and copy it by hand.
+                </p>
+                <textarea
+                  readOnly
+                  rows={3}
+                  aria-label="Your owner link"
+                  value={ownerLink(slug, ownerKey ?? "")}
+                  onFocus={(event) => event.currentTarget.select()}
+                  className="block w-full resize-none break-all border-2 border-border bg-background px-2 py-2 text-[15px] leading-snug text-ink-soft"
+                />
+              </div>
+            ) : null}
+          </section>
+        ) : null}
+      </div>
+
+      <main
+        id="content"
+        className="mx-auto grid w-full max-w-6xl flex-1 gap-x-8 gap-y-10 px-4 py-7 md:px-6 lg:grid-cols-[minmax(0,1fr)_21rem]"
+      >
+        {seasonStatus === "loading" && !stats ? (
+          <div className="min-w-0 lg:col-span-2">
+            <LoadingPanel label="Loading the season" note="Pulling the games and standings for this season." />
+          </div>
+        ) : seasonStatus === "error" ? (
+          <div className="min-w-0 lg:col-span-2">
+            <ErrorPanel title="This season did not load" message={seasonError} onRetry={retrySeason} />
+          </div>
+        ) : (
+          <>
+            <section id="standings" className="min-w-0 lg:col-start-1 lg:row-start-1">
+              <Standings
+                standings={stats?.standings ?? []}
+                selectedPlayerId={selectedPlayerId}
+                unseenPlayerIds={unseenPlayerIds}
+                flashPlayerId={flashPlayerId}
+                onSelectPlayer={(playerId) =>
+                  setSelectedPlayerId((current) => (current === playerId ? null : playerId))
+                }
+              />
+            </section>
+
+            <aside id="stats" className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+              <PodStats
+                leader={leader}
+                pair={topPair}
+                partners={stats ? topPartners(stats.pairs) : []}
+                players={players}
+              />
+            </aside>
+
+            <section id="games" className="min-w-0 lg:col-start-1 lg:row-start-2">
+              <GameLog
+                games={seasonGames}
+                players={players}
+                selectedPlayerId={selectedPlayerId}
+                unseenGameIds={unseenGameIds}
+                onMarkAllSeen={markAllSeen}
+                onClearSelection={() => setSelectedPlayerId(null)}
+                seasonLabel={season?.label ?? ""}
+                canViewGames={access.canViewGames}
+                isPrivate={pod.isPrivate}
+                isOwner={access.isOwner}
+                hasGamesElsewhere={hasGamesElsewhere}
+                onRecordGame={() => {
+                  setEditingGame(null);
+                  setRecording(true);
+                }}
+                onEditGame={(game) => setEditingGame(game)}
+                onDeleteGame={(game) => {
+                  setDeleteError(null);
+                  setDeletingGame(game);
+                }}
+              />
+            </section>
+          </>
+        )}
+      </main>
+
+      <SiteFooter>
+        <p>
+          MTGPod · {pod.name} ·{" "}
+          {seasonStatus === "ready"
+            ? `${gameCountLabel(gameCount)} this season`
+            : seasonStatus === "loading"
+              ? "loading this season"
+              : "season data unavailable"}
+          , recorded by hand after play.
+        </p>
+        <p className="mt-1">
+          Seasons run January–April, May–August and September–December.{" "}
+          {pod.isPrivate ? "This pod is private: the owner sees every game." : "This pod is public: anyone with the link can see every game."}
+        </p>
+      </SiteFooter>
+
+      {access.isOwner ? (
+        <RecordGameDialog
+          open={recording || editingGame !== null}
+          players={players}
+          game={editingGame}
+          onClose={() => {
+            setRecording(false);
+            setEditingGame(null);
+          }}
+          onSave={handleSaveGame}
+        />
+      ) : null}
+
+      {access.isOwner ? (
+        <AddPlayerDialog open={addingPlayer} onClose={() => setAddingPlayer(false)} onCreate={handleAddPlayer} />
+      ) : null}
+
+      <ConfirmDialog
+        open={deletingGame !== null}
+        title="Delete this game?"
+        confirmLabel="Delete game"
+        busyLabel="Deleting…"
+        busy={deleting}
+        error={deleteError}
+        onConfirm={() => void handleDeleteGame()}
+        onCancel={() => {
+          if (deleting) return;
+          setDeletingGame(null);
+          setDeleteError(null);
+        }}
+      >
+        {deletingGame ? (
+          <>
+            <p>
+              The game from {formatGameDate(deletingGame.playedOn)} won by{" "}
+              {players.find((player) => player.id === deletingGame.winnerId)?.name ?? "an unknown player"} will be
+              removed.
+            </p>
+            <p>Standings and statistics are recalculated without it. This cannot be undone.</p>
+          </>
+        ) : null}
+      </ConfirmDialog>
+    </div>
+  );
+}

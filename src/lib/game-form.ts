@@ -1,0 +1,176 @@
+/**
+ * The record-a-game form's values, independent of how it is drawn: building the
+ * draft from a saved game, checking it before sending, and translating the API's
+ * field paths into messages beside the right input.
+ */
+import {
+  FLAVOR_TAGS,
+  LIMITS,
+  ONE_SIDEDNESS_MAX,
+  ONE_SIDEDNESS_MIN,
+  isFlavorTag,
+  type CommanderCard,
+  type FlavorTag,
+  type GameRecord,
+  type PlayerSummary,
+  type SaveGameRequest,
+} from "@shared/api";
+import { isIsoDate } from "@shared/season";
+
+import { rootFieldPath } from "@/lib/api-fields";
+import { todayIso } from "@/lib/pod-view";
+
+export type SeatDraft = {
+  playerId: string;
+  /** Null means the game was recorded without a commander for this seat. */
+  commander: CommanderCard | null;
+};
+
+export type GameFormValues = {
+  playedOn: string;
+  seats: SeatDraft[];
+  winnerId: string;
+  flavor: FlavorTag[];
+  howWon: string;
+  /** "" or "1" through "5", as a select holds it. */
+  oneSidedness: string;
+  notes: string;
+};
+
+export type GameFormErrors = Partial<
+  Record<"playedOn" | "table" | "winnerId" | "flavor" | "howWon" | "oneSidedness" | "notes" | "form", string>
+>;
+
+export function blankGameForm(today: string = todayIso()): GameFormValues {
+  return {
+    playedOn: today,
+    seats: [],
+    winnerId: "",
+    flavor: [],
+    howWon: "",
+    oneSidedness: "",
+    notes: "",
+  };
+}
+
+export function gameToForm(game: GameRecord): GameFormValues {
+  return {
+    playedOn: game.playedOn,
+    seats: game.table.map((seat) => ({ playerId: seat.playerId, commander: seat.commander })),
+    winnerId: game.winnerId,
+    flavor: game.flavor.filter(isFlavorTag),
+    howWon: game.howWon ?? "",
+    oneSidedness: game.oneSidedness === null ? "" : String(game.oneSidedness),
+    notes: game.notes ?? "",
+  };
+}
+
+/** Add a player at the table, defaulting to the commander they usually play. */
+export function addSeat(seats: readonly SeatDraft[], player: PlayerSummary): SeatDraft[] {
+  if (seats.some((seat) => seat.playerId === player.id)) return [...seats];
+  if (seats.length >= LIMITS.tableMax) return [...seats];
+  return [...seats, { playerId: player.id, commander: player.commander }];
+}
+
+/** Change one seat's commander; null clears it. */
+export function setSeatCommander(
+  seats: readonly SeatDraft[],
+  playerId: string,
+  commander: CommanderCard | null,
+): SeatDraft[] {
+  return seats.map((seat) => (seat.playerId === playerId ? { ...seat, commander } : seat));
+}
+
+export function validateGameForm(values: GameFormValues, today: string = todayIso()): GameFormErrors {
+  const errors: GameFormErrors = {};
+
+  if (!values.playedOn) {
+    errors.playedOn = "Pick the date the game was played.";
+  } else if (!isIsoDate(values.playedOn)) {
+    errors.playedOn = "That date does not exist. Check the day and the month.";
+  } else if (values.playedOn > today) {
+    errors.playedOn = "A game cannot be recorded before it is played. Pick today or an earlier date.";
+  }
+
+  if (values.seats.length < LIMITS.tableMin) {
+    errors.table = `Put at least ${LIMITS.tableMin} players at the table.`;
+  } else if (values.seats.length > LIMITS.tableMax) {
+    errors.table = `A table holds at most ${LIMITS.tableMax} players.`;
+  } else if (new Set(values.seats.map((seat) => seat.playerId)).size !== values.seats.length) {
+    errors.table = "Each player can sit at the table once.";
+  }
+
+  if (!values.winnerId) {
+    errors.winnerId = "Pick who won the game.";
+  } else if (!values.seats.some((seat) => seat.playerId === values.winnerId)) {
+    errors.winnerId = "The winner has to be one of the players at the table.";
+  }
+
+  if (values.howWon.trim().length > LIMITS.howWon) {
+    errors.howWon = `Keep how the game was won to ${LIMITS.howWon} characters.`;
+  }
+
+  if (values.oneSidedness !== "") {
+    const score = Number(values.oneSidedness);
+    if (!Number.isInteger(score) || score < ONE_SIDEDNESS_MIN || score > ONE_SIDEDNESS_MAX) {
+      errors.oneSidedness = `Pick a score from ${ONE_SIDEDNESS_MIN} to ${ONE_SIDEDNESS_MAX}, or leave it blank.`;
+    }
+  }
+
+  if (values.notes.trim().length > LIMITS.notes) {
+    errors.notes = `Keep notes to ${LIMITS.notes} characters.`;
+  }
+
+  return errors;
+}
+
+export function hasErrors(errors: GameFormErrors): boolean {
+  return Object.values(errors).some(Boolean);
+}
+
+export function formToSaveGame(values: GameFormValues): SaveGameRequest {
+  const howWon = values.howWon.trim();
+  const notes = values.notes.trim();
+  const score = values.oneSidedness === "" ? null : Number(values.oneSidedness);
+
+  return {
+    playedOn: values.playedOn,
+    winnerId: values.winnerId,
+    table: values.seats.map((seat) => ({
+      playerId: seat.playerId,
+      commanderCardId: seat.commander?.id ?? null,
+    })),
+    flavor: values.flavor.filter(isFlavorTag),
+    howWon: howWon ? howWon : null,
+    oneSidedness: score !== null && Number.isFinite(score) ? score : null,
+    notes: notes ? notes : null,
+  };
+}
+
+const FIELD_TARGETS: Record<string, keyof GameFormErrors> = {
+  playedOn: "playedOn",
+  date: "playedOn",
+  table: "table",
+  playerId: "table",
+  winnerId: "winnerId",
+  flavor: "flavor",
+  howWon: "howWon",
+  oneSidedness: "oneSidedness",
+  notes: "notes",
+};
+
+/** Map paths like `table[0].commanderCardId` or `table.0.playerId` onto the form's own fields. */
+export function mapApiFieldErrors(fields: Record<string, string> | undefined): GameFormErrors {
+  const errors: GameFormErrors = {};
+  for (const [path, message] of Object.entries(fields ?? {})) {
+    const key = FIELD_TARGETS[rootFieldPath(path)];
+    if (!key || errors[key]) continue;
+    errors[key] = message;
+  }
+  return errors;
+}
+
+/** Tag list in the order the API declares it. */
+export function orderedFlavorTags(values: readonly FlavorTag[]): FlavorTag[] {
+  return FLAVOR_TAGS.filter((tag) => values.includes(tag));
+}

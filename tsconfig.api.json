@@ -12,7 +12,10 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
-    "types": ["bun-types"]
+    "types": ["bun-types"],
+    "paths": {
+      "@shared/*": ["./shared/*"]
+    }
   },
-  "include": ["server"]
+  "include": ["server", "shared"]
 }

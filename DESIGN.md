@@ -13,6 +13,7 @@ colors:
   amber-mark: "#f2a93b"
   action-red: "#ef4b3a"
   action-ink: "#160c09"
+  error-ink: "#ff6b5a"
   mana-white: "#f1ead0"
   mana-blue: "#3b9ae1"
   mana-black: "#1d1b22"
@@ -67,7 +68,7 @@ components:
     textColor: "{colors.cream-ink}"
     rounded: "{rounded.none}"
     padding: "0 8px"
-    height: "36px"
+    height: "40px"
   stat-panel:
     backgroundColor: "{colors.cabinet-black}"
     textColor: "{colors.cream-ink}"
@@ -76,6 +77,31 @@ components:
   new-mark:
     backgroundColor: "{colors.amber-mark}"
     textColor: "{colors.cabinet-black}"
+  season-countdown:
+    backgroundColor: "{colors.cabinet-black}"
+    textColor: "{colors.cream-ink}"
+    rounded: "{rounded.none}"
+    padding: "8px 12px"
+  owner-strip:
+    backgroundColor: "{colors.cabinet-black}"
+    textColor: "{colors.cream-ink}"
+    rounded: "{rounded.none}"
+    padding: "12px 16px"
+  empty-state:
+    backgroundColor: "{colors.cabinet-black}"
+    textColor: "{colors.soft-ink}"
+    rounded: "{rounded.none}"
+    padding: "20px"
+  commander-result:
+    backgroundColor: "{colors.cabinet-black}"
+    textColor: "{colors.cream-ink}"
+    rounded: "{rounded.none}"
+    padding: "8px"
+  settings-player-row:
+    backgroundColor: "{colors.cabinet-black}"
+    textColor: "{colors.cream-ink}"
+    rounded: "{rounded.none}"
+    padding: "16px 0"
 ---
 
 # Design System: MTGPod
@@ -91,7 +117,7 @@ Deliberately refused: the neutral stats dashboard (white cards, blue accent, rou
 
 **Key Characteristics:**
 - Near-black cabinet ground with warm cream ink and no radius anywhere.
-- Arcade gold for rank one only; amber for unsettled change; one saturated red for the single action.
+- Arcade gold for the wordmark and rank one; amber for unsettled change; one saturated red for the single action.
 - Jersey 15 for scores and headings, Pixelify Sans for everything read, both self-hosted.
 - Mana identity as 16px color pips; win rates as ten whole cells.
 - State is printed, not glowing: tags, held marks, a dimmed row.
@@ -100,10 +126,10 @@ Deliberately refused: the neutral stats dashboard (white cards, blue accent, rou
 A screen palette of near-black and cream, with two reserved accents and five data colors.
 
 ### Primary
-- **Action Red** (#ef4b3a): the only saturated action color. It appears on the Record a game button and the Save game button, nowhere else. Text on it is Action Ink (#160c09), which clears 4.5:1 where cream would not.
+- **Action Red** (#ef4b3a): the only saturated action color. It marks the one primary action of a screen — Record a game and Save game on a pod, Create a pod and Go to my pod in the create flow — and the confirming button of a destructive dialog. Everywhere else it is decoration and must go. Text on it is Action Ink (#160c09), which clears 4.5:1 where cream would not.
 
 ### Secondary
-- **Arcade Gold** (#f2c14e): first place in the standings and the wordmark. A player at rank 1, and the product's own name — no other text.
+- **Arcade Gold** (#f2c14e): first place in the standings and the wordmark. A player at rank 1, and the product's own name — no other text. The gold also frames a chosen option and fills a checked box, as a surface rather than a voice.
 
 ### Tertiary
 - **Amber Mark** (#f2a93b): unsettled state. The NEW tag on a game and the dot beside a player who won an unseen game. It clears to nothing once the mark is acknowledged.
@@ -116,6 +142,7 @@ A screen palette of near-black and cream, with two reserved accents and five dat
 - **Faint Ink** (#a6a08a): the game count, footer note, and quiet metadata.
 - **Row Rule** (#2a2a33): 2px row and section rules; the quiet border.
 - **Empty Cell** (#262631): unfilled cells in a win-rate bar.
+- **Error Ink** (#ff6b5a): inline validation text and its 2px border, on the cabinet ground. It is feedback, not an action.
 
 ### Data
 - **Mana White** (#f1ead0), **Mana Blue** (#3b9ae1), **Mana Black** (#1d1b22), **Mana Red** (#ef4b3a), **Mana Green** (#3fa65b): the five color identities, as square pips. Mana Black carries a 1px soft-ink border so it reads on black. Mana Red is the same value as Action Red because it encodes a color, not an action.
@@ -125,19 +152,21 @@ A screen palette of near-black and cream, with two reserved accents and five dat
 
 **The Printed Marks Rule.** State is a printed tag, a filled cell, a dimmed row or a held mark. No glows, no halos, no colored shadows.
 
+**The Unaltered Card Rule.** A card image is shown whole, at its own aspect: no cropping, filters, overlays or distortion, and nothing drawn over it. Where card images appear, the line "Card images © Wizards of the Coast, LLC. Data provided by Scryfall." sits in the same screen.
+
 ## Typography
 **Display Font:** Jersey 15 (with ui-monospace, monospace) — a tall, condensed scoreboard face; it carries the title, headings, ranks and scores.
 **Body Font:** Pixelify Sans (with ui-monospace, monospace) — a pixel face with a generous x-height, set for reading rather than atmosphere.
 
 ### Hierarchy
-- **Display** (Jersey 15, 400, 48px / 1 desktop, 40px / 1 mobile, 0.02em): the pod title; section headings step down to 32px. Never used below 24px.
+- **Display** (Jersey 15, 400, 48px / 1 desktop, 40px / 1 mobile, 0.02em): the pod title; section headings step down to 32px. Never used below 24px, with two small exceptions the table needs: the game-log date column and the 2–3 letter initials chip.
 - **Score** (Jersey 15, 400): rank numerals at 48px desktop and 36px mobile, wins at 36px, stat numbers at 48px — tabular and fixed-width by nature of the face.
 - **Body** (Pixelify Sans, 400, 16px / 1.4): player names, commander names, game lines, form labels at 16px and above.
 - **Secondary** (Pixelify Sans, 400, 15px / 1.4, Soft Ink): supporting lines, commander sublines, pairings.
 - **Label** (Pixelify Sans, 700, 13px / 1.3, uppercase, 0.08em): table headers, panel labels, initials chips, tags.
 
 ### Named Rules
-**The Read-It-First Rule.** The pixel voice is the world, not a costume: no text below 13px, nothing read as body copy below 15px, and no pixel display face under 24px. Long copy stays short; this system reads in lines, not paragraphs.
+**The Read-It-First Rule.** The pixel voice is the world, not a costume: no text below 13px, nothing read as body copy below 15px, and no pixel display face under 24px except the game-log date and the initials chip. Long copy stays short; this system reads in lines, not paragraphs.
 
 ## Layout
 - Content is capped at 1152px with 16px gutters on phones and 24px from the md breakpoint.
@@ -145,6 +174,8 @@ A screen palette of near-black and cream, with two reserved accents and five dat
 - Section separation is 40px on phones and a 32px column gap on desktop; panels carry 16px internal padding and rows 12px vertical padding.
 - Tables keep fixed column tracks — rank, player, wins, rate — separated by 2px Row Rule lines. On phones the commander, its pips and the game count live inside the player cell so four columns still fit at 390px.
 - The page band order is: top bar (wordmark, section anchors, action), pod band (title, season switcher, game count), standings, rail, game log, footer.
+- The pod band also holds the season countdown, beside the switcher; both wrap under the title on phones.
+- The front door uses the same 1152px frame with a 320px side panel below 1024px. The create flow is a single 768px column, because each step reads as one short form. Pod settings shares that 768px column, divided into sections by 2px rules.
 - Breakpoints follow Tailwind's defaults in use: 640, 768 (game log alignment), 1024 (rail).
 
 ### Named Rules
@@ -164,35 +195,54 @@ No shadows, no bevels, no embossing: a cabinet screen is flat. Depth is tonal an
 - Mana pips are 14px squares on phones and 16px on desktop, with a 1px border on black.
 - Win-rate cells are 6×12px at 1px gaps on phones and 8×14px at 2px gaps on desktop.
 - Tags and initials chips are 2px-bordered squares with 2–6px padding.
+- Card images in search results are 64px wide at the image's own aspect, unbordered, so nothing touches or covers the art.
+- Owner-link fields are 3-row textareas with `break-all`, so a long link wraps instead of hiding its key.
 
 ### Named Rules
 **The No Radius Rule.** Nothing is rounded. A rounded corner would be the only soft shape in a system built from cells.
 
 ## Components
-**Buttons.** A square 2px-bordered block in Label type, uppercase. Primary is Action Red with Action Ink text and stands 44px on phones, 40px from md; Outline is transparent with a Soft Ink border and Cream Ink text, and its border brightens to cream on hover. Focus is a 2px cream outline at 2px offset; hover deepens the primary fill; disabled drops to 50% opacity.
+**Buttons.** A square 2px-bordered block in Label type, uppercase. Primary is Action Red with Action Ink text and stands 44px on phones, 40px from md; Outline is transparent with a Soft Ink border and Cream Ink text, and its border brightens to cream on hover. Focus is a 2px cream outline at 2px offset; hover deepens the primary fill; disabled drops to 50% opacity. Quiet row actions (Edit, Delete, reorder, Clear commander) are 13px uppercase Outline buttons at 40px; the owner strip's Copy owner link and Add player are standard Outline buttons at 44px on phones.
 
 **Panels.** Two kinds. Highlight panels (top commander, most paired) are 2px cream-bordered, 16px padded, with a 13px uppercase Soft Ink label, a 48px Jersey number and a 15px supporting line. The pairing list panel uses a Row Rule border and 15px rows with 1px Row Rule separators.
 
 **Standings row.** Rank numeral (gold at 1, cream otherwise), player name as a toggle button with an initials chip, a 14px/16px pip row plus commander and game count on a secondary line, wins right-aligned, and a whole-cell rate bar with its percentage. Pressing a player dims the other rows to 40% rather than hiding them; the game log dims rows the player was not in. The row flashes amber for 1.1s when a game is recorded, and holds a 1px Amber square beside the initials until the unseen game is acknowledged.
 
-**Game log entry.** Date in Jersey at Soft Ink, winner in uppercase Body, commander with pips in Soft Ink, flavor tags as 2px Soft Ink-bordered squares, a NEW tag in Amber with Cabinet Black text, and a "vs" line of opponents. The NEW tag blinks on a 1.2s steps(2) cycle; reduced-motion turns it off.
+**Game log entry.** Date in Jersey at Soft Ink, winner in uppercase Body, commander with pips in Soft Ink, flavor tags as 2px Soft Ink-bordered squares, a NEW tag in Amber with Cabinet Black text, and a "vs" line of opponents. A game with how it was won prints "How it was won: …" under the opponents in 15px, with the one-sidedness score as plain words after it; notes follow in Faint Ink. The owner gets Edit and Delete as 13px Outline actions at the end of the entry; deleting asks in a dialog first. The NEW tag blinks on a 1.2s steps(2) cycle; reduced-motion turns it off.
 
-**Inputs.** The season select and the date field are 2px Row Rule bordered, Cabinet Panel ground, 16px text, 40px tall; focus replaces the border with cream. Checkboxes and radio options are square: a 20px box that fills Arcade Gold with a 4px Cabinet Panel inset when checked; the winner options are full-width bordered labels that take a gold border and a 10% gold tint when selected.
+**Inputs.** The season select and the date field are 2px Row Rule bordered, Cabinet Panel ground, 16px text, 40px tall; focus replaces the border with cream. Text fields, search fields and textareas follow the same border and ground; textareas take three rows and wrap their content. Checkboxes and radio options are square: a 20px box that fills Arcade Gold with a 4px Cabinet Panel inset when checked; the winner options are full-width bordered labels that take a gold border and a 10% gold tint when selected.
 
 **Dialog.** Native modal, square, 2px cream border, Cabinet Panel ground, max 576px wide and the viewport height minus 32px. Label headings, 16px fields, inline red-bordered error text, and a sticky action row so Save stays reachable while the form scrolls.
 
-**Navigation and footer.** Section anchors are 13px uppercase Soft Ink labels that brighten to cream. The wordmark is the only gold text outside the table. The footer states that the data is sample data and that nothing is saved, in Faint Ink.
+**Season countdown.** A 2px Row Rule box beside the season switcher: a 13px uppercase Soft Ink label, then Jersey 15 numerals in cells of days, hours, minutes and seconds, each with a 13px uppercase unit. It ticks in whole seconds. With reduced motion the seconds drop out and it checks the clock every half minute; when the season has ended the box says so and offers the next season as an Outline action. The same box appears on the demo pod.
+
+**Owner strip.** Directly under the pod band, only when the API says the caller is the owner: a 2px Cream Ink bordered bar with "You own this pod." in Body, a quiet 15px line about the key, and Copy owner link plus Add player as Outline actions at the right. On phones the actions drop to their own row.
+
+**Commander search.** A labeled 44px field, then a Row Rule bordered panel. Results are 2px-separated rows: the Scryfall small image at 64px wide with natural height, the card name in Body, mana cost and color pips in a Secondary line, then type line and artist in 13px Faint Ink. The focused option takes the accent ground. The Scryfall credit sits between the count and the results, on screen with the images. The list is capped at `min(18rem, 32dvh)` and scrolls itself; the panel scrolls into the window when results open, and the keyboard keeps the highlighted card in view. A search runs 250ms after the last keystroke and a newer query cancels the older request.
+
+**Empty states.** A Row Rule bordered panel with a 24–32px Jersey title, one short 15px line of explanation, and at most one action. The owner's version of the first-game state carries the primary Record a game button; everyone else gets "No games recorded yet". A season with no games says "No games in <season>" and points back at the switcher. The private game log says only the owner sees the games.
+
+**Status screens.** Loading is a Row Rule panel with a blinking 14px Amber square and a 13px uppercase label. A failed request is a 2px Error Ink bordered panel with the message in Body and a Try again action. An unknown pod is a whole screen with the display heading, one line, and Back to the front door plus the demo.
+
+**Create flow.** A 768px column with a numbered step strip between 2px rules (the numbers carry sequence, not decoration), then one panel of content per step. Privacy is two full-width radio rows that take a gold border and gold tint when chosen. The owner link is a 3-row textarea so the whole link wraps on a phone; the warning is a 16px line block, and "Go to my pod" stays disabled until the "I have saved my pod link" checkbox is ticked. Only the owner link box takes the 2px Cream Ink highlight border; the warning, the shareable pod link and the checkbox sit under Row Rule borders. Back is held on the link step while the link is unsaved: a same-address history entry absorbs it and an Amber-bordered notice says why. The created link is also kept in the tab's sessionStorage, so if the visitor still gets out and returns, step 3 is shown again with "This tab still had the pod you made"; opening the pod clears it.
+
+**Pod settings.** The owner's page: a 768px column of sections separated by 2px Row Rule, each with a Jersey 30px heading. Pod details reuses the create flow's fields and privacy rows, with Save details as the one Action Red button and a quiet saved/unsaved line. Players are rows on Row Rule: a 44px name field with a 40px Save name, the usual commander with pips and Change/Clear actions, and Remove only for a player with no recorded games; a played player prints "Has played games, so this player cannot be removed. Rename them instead." A refused removal (409) puts the API's message in a 2px Error Ink box, fills the player in as played and focuses the name field, so renaming is the offered next step. The owner link sits in the Cream Ink highlight panel with Copy owner link; "This browser" holds the Outline Forget the owner key action, confirmed in a destructive dialog.
+
+**Navigation and footer.** Section anchors are 13px uppercase Soft Ink labels that brighten to cream. The wordmark is the only gold text outside the table. The footer states the pod's season count and whether the pod is public or private, in Faint Ink. The demo pod labels itself as sample data in the band and says in the footer that nothing is saved. The create flow's footer states that a pod belongs to whoever holds its owner link.
 
 ## Do's and Don'ts
 
 ### Do:
 - **Do** keep red (#ef4b3a) exclusively for actions that can be pressed.
-- **Do** use Arcade Gold (#f2c14e) only for rank one and the wordmark.
+- **Do** use Arcade Gold (#f2c14e) only for rank one, the wordmark, and the frame of a chosen option.
 - **Do** draw win rates in whole cells and put the exact percentage beside the bar.
 - **Do** hold a NEW mark until it is acknowledged, and dim other rows rather than removing them.
 - **Do** set body text in Pixelify Sans at 16px (15px for secondary) and reserve Jersey 15 for 24px and above.
 - **Do** keep every border at 2px and every radius at 0.
-- **Do** label sample data in the footer and inside the record dialog.
+- **Do** show card images whole at their own aspect and keep the Scryfall credit in the same screen.
+- **Do** label sample data in the demo pod's band and footer; real pod pages say whether the pod is public or private.
+- **Do** keep primary actions at least 44px tall on phones; quiet row actions may be 40px.
+- **Do** keep a created pod's owner link recoverable in the tab until the visitor opens the pod.
 
 ### Don't:
 - **Don't** add rounded corners, shadows, bevels, gradients, or glows — the screen is flat.
@@ -200,3 +250,4 @@ No shadows, no bevels, no embossing: a cabinet screen is flat. Depth is tonal an
 - **Don't** use the mana pips as decoration; they encode color identity.
 - **Don't** let pixel type drop below 13px, or set paragraphs in a pixel display face.
 - **Don't** copy card frames, parchment textures, or the Magic logo; the world is a screen, not a card.
+- **Don't** crop, filter, mask or overlay a card image, and don't show one without the Scryfall credit.

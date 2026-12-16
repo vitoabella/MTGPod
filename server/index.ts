@@ -5,12 +5,19 @@ import { getModel, isAiConfigured } from "./ai";
 import { createApp } from "./app";
 import { auth } from "./auth";
 import { createDb } from "./db";
+import { createScryfallClient } from "./scryfall";
+import { createStore } from "./store";
 import { mountStatic } from "./static";
 
 const aiConfigured = isAiConfigured();
 
+const db = createDb();
+if (!db.orm) throw new Error("The database handle is missing its Drizzle connection.");
+
 const app = createApp({
-  db: createDb(),
+  db,
+  store: createStore(db.orm),
+  scryfall: createScryfallClient(),
   auth,
   aiConfigured,
   generateText: aiConfigured

@@ -1,0 +1,216 @@
+import { randomUUID } from "node:crypto";
+
+import type { CommanderCard } from "../shared/api";
+import {
+  PlayerNameConflictError,
+  type GameInput,
+  type Store,
+  type StoredGame,
+  type StoredPlayer,
+  type StoredPod,
+} from "./store";
+
+/**
+ * An in-memory store for tests (and for the fake server used in manual checks).
+ * It keeps the same promises as the Drizzle store and never touches a database.
+ */
+export function createMemoryStore(options: { now?: () => Date } = {}): Store {
+  const clock = options.now ?? (() => new Date());
+  let lastStamp = 0;
+
+  /** Writes always get a later timestamp, so "most recent first" is stable. */
+  const stamp = () => {
+    lastStamp = Math.max(clock().getTime(), lastStamp + 1);
+    return new Date(lastStamp);
+  };
+
+  const podRows = new Map<string, StoredPod>();
+  const playerRows = new Map<string, StoredPlayer>();
+  const gameRows = new Map<string, StoredGame>();
+  const commanderRows = new Map<string, CommanderCard>();
+
+  const playersOf = (podId: string) =>
+    [...playerRows.values()]
+      .filter((player) => player.podId === podId)
+      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.name.localeCompare(b.name));
+
+  const conflict = (podId: string, name: string, exceptId?: string) =>
+    playersOf(podId).some(
+      (player) => player.id !== exceptId && player.name.toLowerCase() === name.toLowerCase(),
+    );
+
+  return {
+    async slugTaken(slug) {
+      return [...podRows.values()].some((pod) => pod.slug === slug);
+    },
+
+    async createPod(input) {
+      const pod: StoredPod = {
+        id: randomUUID(),
+        slug: input.slug,
+        name: input.name,
+        tagline: input.tagline,
+        isPrivate: input.isPrivate,
+        ownerKeyHash: input.ownerKeyHash,
+        createdAt: stamp(),
+      };
+      podRows.set(pod.id, pod);
+
+      const roster = input.players.map((player) => {
+        const row: StoredPlayer = {
+          id: randomUUID(),
+          podId: pod.id,
+          name: player.name,
+          commanderCardId: player.commanderCardId,
+          createdAt: stamp(),
+        };
+        playerRows.set(row.id, row);
+        return row;
+      });
+
+      return { pod, players: roster };
+    },
+
+    async findPodBySlug(slug) {
+      return [...podRows.values()].find((pod) => pod.slug === slug) ?? null;
+    },
+
+    async updatePod(podId, input) {
+      const pod = podRows.get(podId);
+      if (!pod) return null;
+      if (input.name !== undefined) pod.name = input.name;
+      if (input.tagline !== undefined) pod.tagline = input.tagline;
+      if (input.isPrivate !== undefined) pod.isPrivate = input.isPrivate;
+      return pod;
+    },
+
+    async listPlayers(podId) {
+      return playersOf(podId);
+    },
+
+    async findPlayer(podId, playerId) {
+      const player = playerRows.get(playerId);
+      return player && player.podId === podId ? player : null;
+    },
+
+    async addPlayer(podId, input) {
+      if (conflict(podId, input.name)) throw new PlayerNameConflictError();
+      const player: StoredPlayer = {
+        id: randomUUID(),
+        podId,
+        name: input.name,
+        commanderCardId: input.commanderCardId,
+        createdAt: stamp(),
+      };
+      playerRows.set(player.id, player);
+      return player;
+    },
+
+    async updatePlayer(podId, playerId, input) {
+      const player = playerRows.get(playerId);
+      if (!player || player.podId !== podId) return null;
+      if (input.name !== undefined && conflict(podId, input.name, playerId)) {
+        throw new PlayerNameConflictError();
+      }
+      if (input.name !== undefined) player.name = input.name;
+      if (input.commanderCardId !== undefined) player.commanderCardId = input.commanderCardId;
+      return player;
+    },
+
+    async playerHasGames(podId, playerId) {
+      return [...gameRows.values()].some(
+        (game) => game.podId === podId && game.table.some((seat) => seat.playerId === playerId),
+      );
+    },
+
+    async deletePlayer(podId, playerId) {
+      const player = playerRows.get(playerId);
+      if (!player || player.podId !== podId) return false;
+      playerRows.delete(playerId);
+      return true;
+    },
+
+    async listGamesInRange(podId, from, to) {
+      return [...gameRows.values()]
+        .filter((game) => game.podId === podId && game.playedOn >= from && game.playedOn <= to)
+        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+        .map((game) => ({ ...game, table: [...game.table] }));
+    },
+
+    async findGame(podId, gameId) {
+      const game = gameRows.get(gameId);
+      return game && game.podId === podId ? { ...game, table: [...game.table] } : null;
+    },
+
+    async findGameByIdempotencyKey(podId, key) {
+      const game = [...gameRows.values()].find(
+        (row) => row.podId === podId && row.idempotencyKey === key,
+      );
+      return game ? { ...game, table: [...game.table] } : null;
+    },
+
+    async createGame(podId, input: GameInput, idempotencyKey: string | null) {
+      // The same check the unique index makes for the Drizzle store, so a
+      // simultaneous retry reuses the first game.
+      if (idempotencyKey !== null) {
+        const existing = [...gameRows.values()].find(
+          (row) => row.podId === podId && row.idempotencyKey === idempotencyKey,
+        );
+        if (existing) return { game: { ...existing, table: [...existing.table] }, created: false };
+      }
+
+      const at = stamp();
+      const game: StoredGame = {
+        id: randomUUID(),
+        podId,
+        playedOn: input.playedOn,
+        winnerId: input.winnerId,
+        flavor: [...input.flavor],
+        howWon: input.howWon,
+        notes: input.notes,
+        oneSidedness: input.oneSidedness,
+        idempotencyKey,
+        createdAt: at,
+        updatedAt: at,
+        table: input.table.map((seat) => ({ ...seat })),
+      };
+      gameRows.set(game.id, game);
+      return { game: { ...game, table: [...game.table] }, created: true };
+    },
+
+    async replaceGame(podId, gameId, input) {
+      const game = gameRows.get(gameId);
+      if (!game || game.podId !== podId) return null;
+      game.playedOn = input.playedOn;
+      game.winnerId = input.winnerId;
+      game.flavor = [...input.flavor];
+      game.howWon = input.howWon;
+      game.notes = input.notes;
+      game.oneSidedness = input.oneSidedness;
+      game.updatedAt = stamp();
+      game.table = input.table.map((seat) => ({ ...seat }));
+      return { ...game, table: [...game.table] };
+    },
+
+    async deleteGame(podId, gameId) {
+      const game = gameRows.get(gameId);
+      if (!game || game.podId !== podId) return false;
+      gameRows.delete(gameId);
+      return true;
+    },
+
+    async playedOnDates(podId) {
+      return [...new Set([...gameRows.values()].filter((game) => game.podId === podId).map((game) => game.playedOn))];
+    },
+
+    async commandersByIds(ids) {
+      return [...new Set(ids)]
+        .map((id) => commanderRows.get(id))
+        .filter((card): card is CommanderCard => card !== undefined);
+    },
+
+    async saveCommander(card) {
+      commanderRows.set(card.id, card);
+    },
+  };
+}

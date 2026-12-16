@@ -1,0 +1,125 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  countdownSegments,
+  countdownText,
+  defaultSeasonId,
+  gameCountLabel,
+  nextSeason,
+  seasonByIdOrNull,
+  seasonCountdown,
+  seasonIdForDate,
+  seasonLabel,
+  seasonOptions,
+} from "./season-view";
+import { seasonForDate } from "@shared/season";
+
+const SEASON = seasonForDate("2026-09-15");
+
+describe("seasonOptions", () => {
+  it("labels each option by the season's dates, keeping the given order", () => {
+    const options = seasonOptions(["2026-09", "2026-05"]);
+    expect(options.map((option) => option.label)).toEqual(["Sep–Dec 2026", "May–Aug 2026"]);
+    expect(options[0]?.season.endsOn).toBe("2026-12-31");
+  });
+
+  it("drops unknown ids and repeats", () => {
+    expect(seasonOptions(["2026-09", "bad", "2026-09"]).map((option) => option.id)).toEqual(["2026-09"]);
+  });
+
+  it("returns an empty list when nothing is valid", () => {
+    expect(seasonOptions([])).toEqual([]);
+  });
+});
+
+describe("defaultSeasonId", () => {
+  const now = new Date(2026, 11, 16);
+
+  it("prefers the current season", () => {
+    expect(defaultSeasonId(["2026-05", "2026-09"], now)).toBe("2026-09");
+  });
+
+  it("falls back to the first listed season", () => {
+    expect(defaultSeasonId(["2026-01", "2025-09"], now)).toBe("2026-01");
+  });
+
+  it("returns the current season when the list is empty", () => {
+    expect(defaultSeasonId([], now)).toBe("2026-09");
+  });
+});
+
+describe("seasonCountdown", () => {
+  it("counts down to the last second", () => {
+    const countdown = seasonCountdown(SEASON, new Date(2026, 11, 31, 23, 59, 30));
+    expect(countdown).toEqual({ ended: false, days: 0, hours: 0, minutes: 0, seconds: 30 });
+  });
+
+  it("is over at midnight after the last day", () => {
+    const countdown = seasonCountdown(SEASON, new Date(2027, 0, 1, 0, 0, 1));
+    expect(countdown.ended).toBe(true);
+    expect(countdown.days + countdown.hours + countdown.minutes + countdown.seconds).toBe(0);
+  });
+
+  it("splits the time left into whole days, hours, minutes and seconds", () => {
+    // The local season is 121 or 122 whole days depending on daylight saving,
+    // so the sum is checked instead of any one part.
+    const now = new Date(2026, 8, 1, 4, 5, 6);
+    const countdown = seasonCountdown(SEASON, now);
+    const end = new Date(2027, 0, 1, 0, 0, 0).getTime();
+    const expectedSeconds = Math.floor((end - now.getTime()) / 1000);
+
+    expect(countdown.ended).toBe(false);
+    expect(countdown.days * 86_400 + countdown.hours * 3600 + countdown.minutes * 60 + countdown.seconds).toBe(
+      expectedSeconds,
+    );
+    expect(countdown.hours).toBeLessThan(24);
+    expect(countdown.minutes).toBeLessThan(60);
+    expect(countdown.seconds).toBeLessThan(60);
+  });
+});
+
+describe("countdown text", () => {
+  const countdown = { ended: false, days: 1, hours: 21, minutes: 56, seconds: 4 };
+
+  it("pads each part and includes seconds by default", () => {
+    expect(countdownText(countdown)).toBe("01d 21h 56m 04s");
+    expect(countdownText({ ended: false, days: 122, hours: 0, minutes: 0, seconds: 0 })).toBe("122d 00h 00m 00s");
+  });
+
+  it("leaves out seconds for reduced motion", () => {
+    expect(countdownText(countdown, { seconds: false })).toBe("01d 21h 56m");
+  });
+
+  it("says the season is over once it ends", () => {
+    expect(countdownText({ ...countdown, ended: true })).toBe("Season over");
+  });
+
+  it("makes three segments without seconds and four with them", () => {
+    expect(countdownSegments(countdown, { seconds: false })).toHaveLength(3);
+    expect(countdownSegments(countdown)).toHaveLength(4);
+    expect(countdownSegments(countdown)[3]).toEqual({ value: "04", unit: "sec" });
+  });
+});
+
+describe("nextSeason", () => {
+  it("rolls into the calendar's next season", () => {
+    expect(nextSeason(SEASON)).toMatchObject({ id: "2027-01", label: "Jan–Apr 2027" });
+    expect(nextSeason(seasonForDate("2026-05-02"))).toMatchObject({ id: "2026-09", label: "Sep–Dec 2026" });
+  });
+});
+
+describe("season helpers", () => {
+  it("labels ids and dates, and refuses dates that are not real", () => {
+    expect(seasonLabel("2026-05")).toBe("May–Aug 2026");
+    expect(seasonLabel("nonsense")).toBe("nonsense");
+    expect(seasonIdForDate("2026-12-31")).toBe("2026-09");
+    expect(seasonIdForDate("2026-02-30")).toBeNull();
+    expect(seasonByIdOrNull("2026-10")).toBeNull();
+  });
+
+  it("pluralises the game count", () => {
+    expect(gameCountLabel(1)).toBe("1 game");
+    expect(gameCountLabel(0)).toBe("0 games");
+    expect(gameCountLabel(12)).toBe("12 games");
+  });
+});

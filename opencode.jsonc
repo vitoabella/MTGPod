@@ -6,7 +6,14 @@
     "servers": {
       "github": {
         "type": "remote",
-        "url": "https://api.githubcopilot.com/mcp/"
+        "url": "https://api.githubcopilot.com/mcp/",
+        // GitHub's server does not support the automatic sign-in that
+        // `opencode mcp auth` uses, so a personal access token is sent instead.
+        // Put the token in this file, outside the project. Never write it here.
+        "oauth": false,
+        "headers": {
+          "Authorization": "Bearer {file:~/.config/opencode/.secrets/github-pat}"
+        }
       },
       "watermelon": {
         "type": "remote",

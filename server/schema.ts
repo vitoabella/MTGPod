@@ -1,0 +1,126 @@
+/**
+ * The database tables the API owns. The sign-in tables (user, session, ...)
+ * belong to Better Auth and are managed separately, so they are deliberately
+ * absent here.
+ *
+ * Seasons are not stored: a game's season follows from its `played_on` date
+ * (see shared/season.ts).
+ */
+import { sql } from "drizzle-orm";
+import {
+  boolean,
+  check,
+  date,
+  index,
+  integer,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+export const pods = pgTable("pods", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(),
+  tagline: text("tagline"),
+  isPrivate: boolean("is_private").notNull().default(false),
+  /** SHA-256 hex of the owner key. The key itself is never stored. */
+  ownerKeyHash: text("owner_key_hash").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const players = pgTable(
+  "players",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    podId: uuid("pod_id")
+      .notNull()
+      .references(() => pods.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    /** The commander the player usually plays, as a Scryfall card id. */
+    commanderCardId: text("commander_card_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    // A player's name is unique within a pod, ignoring case.
+    uniqueIndex("players_pod_name_unique").on(table.podId, sql`lower(${table.name})`),
+  ],
+);
+
+/** A local cache of the Scryfall cards used as commanders. */
+export const commanders = pgTable("commanders", {
+  cardId: text("card_id").primaryKey(),
+  name: text("name").notNull(),
+  /** The letters WUBRG that make up the color identity, in that order. */
+  colorIdentity: text("color_identity").notNull(),
+  manaCost: text("mana_cost"),
+  typeLine: text("type_line"),
+  /** Scryfall's "small" image of the whole card. */
+  imageUrl: text("image_url"),
+  artist: text("artist"),
+  fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const games = pgTable(
+  "games",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    podId: uuid("pod_id")
+      .notNull()
+      .references(() => pods.id, { onDelete: "cascade" }),
+    playedOn: date("played_on", { mode: "string" }).notNull(),
+    winnerId: uuid("winner_id")
+      .notNull()
+      .references(() => players.id),
+    flavor: text("flavor")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    howWon: text("how_won"),
+    notes: text("notes"),
+    oneSidedness: integer("one_sidedness"),
+    /** Set when the save request carried an idempotency key. Never shown in responses. */
+    idempotencyKey: text("idempotency_key"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    // Serves the season pages, which read a pod's games by date.
+    index("games_pod_played_on_idx").on(table.podId, table.playedOn),
+    // A retried save with the same key must not record a second game.
+    uniqueIndex("games_pod_idempotency_key_unique").on(table.podId, table.idempotencyKey),
+    check(
+      "games_one_sidedness_range",
+      sql`${table.oneSidedness} is null or (${table.oneSidedness} between 1 and 5)`,
+    ),
+  ],
+);
+
+export const gamePlayers = pgTable(
+  "game_players",
+  {
+    gameId: uuid("game_id")
+      .notNull()
+      .references(() => games.id, { onDelete: "cascade" }),
+    playerId: uuid("player_id")
+      .notNull()
+      .references(() => players.id),
+    /** The commander this player used in this game, as a Scryfall card id. */
+    commanderCardId: text("commander_card_id"),
+    /** Seat order at the table, zero-based. */
+    position: integer("position").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.gameId, table.playerId], name: "game_players_pkey" }),
+    index("game_players_player_id_idx").on(table.playerId),
+  ],
+);
+
+export type PodRow = typeof pods.$inferSelect;
+export type PlayerRow = typeof players.$inferSelect;
+export type CommanderRow = typeof commanders.$inferSelect;
+export type GameRow = typeof games.$inferSelect;
+export type GamePlayerRow = typeof gamePlayers.$inferSelect;

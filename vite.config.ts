@@ -6,6 +6,8 @@ import tailwindcss from "@tailwindcss/vite";
 
 // `@` maps to the client source folder (src/).
 const srcDir = fileURLToPath(new URL("./src", import.meta.url));
+// `@shared` maps to the types and rules the API and the web app both use (shared/).
+const sharedDir = fileURLToPath(new URL("./shared", import.meta.url));
 
 export default defineConfig(({ mode }) => {
   // Read every variable from .env (not only VITE_* ones).
@@ -16,7 +18,7 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react(), tailwindcss()],
     resolve: {
-      alias: { "@": srcDir },
+      alias: { "@": srcDir, "@shared": sharedDir },
     },
     server: {
       port: webPort,
@@ -35,7 +37,7 @@ export default defineConfig(({ mode }) => {
       sourcemap: true,
     },
     test: {
-      include: ["server/**/*.test.ts", "src/**/*.test.ts"],
+      include: ["server/**/*.test.ts", "src/**/*.test.ts", "shared/**/*.test.ts"],
       environment: "node",
     },
   };

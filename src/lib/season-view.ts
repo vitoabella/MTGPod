@@ -1,0 +1,118 @@
+/**
+ * Turning calendar seasons (`shared/season.ts`) into what the pod page shows:
+ * the switcher's options, the default season, and the countdown in the pod band.
+ */
+import { currentSeason, seasonById, seasonEndsAt, seasonForDate, type Season } from "@shared/season";
+
+export type SeasonOption = {
+  id: string;
+  season: Season;
+  label: string;
+};
+
+const pad = (value: number, length = 2) => String(value).padStart(length, "0");
+
+/** The switcher's options, newest first, labelled with the season's dates. */
+export function seasonOptions(ids: readonly string[]): SeasonOption[] {
+  const seen = new Set<string>();
+  const options: SeasonOption[] = [];
+  for (const id of ids) {
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const season = seasonByIdOrNull(id);
+    if (season) options.push({ id: season.id, season, label: season.label });
+  }
+  return options;
+}
+
+export function seasonByIdOrNull(id: string): Season | null {
+  try {
+    return seasonById(id);
+  } catch {
+    return null;
+  }
+}
+
+export function seasonLabel(id: string): string {
+  return seasonByIdOrNull(id)?.label ?? id;
+}
+
+/** The season a date belongs to, or null when the date is not a calendar date. */
+export function seasonIdForDate(isoDate: string): string | null {
+  try {
+    return seasonForDate(isoDate).id;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The season the page opens on: the current one when the pod has it, otherwise
+ * the most recent season the pod has. The API guarantees the current season is
+ * always among the pod's seasons.
+ */
+export function defaultSeasonId(ids: readonly string[], now: Date = new Date()): string {
+  const current = currentSeason(now).id;
+  if (ids.includes(current)) return current;
+  for (const id of ids) {
+    if (seasonByIdOrNull(id)) return id;
+  }
+  return current;
+}
+
+/** The season that follows one, such as the one after it ends. */
+export function nextSeason(season: Season): Season {
+  return currentSeason(seasonEndsAt(season));
+}
+
+export type Countdown = {
+  ended: boolean;
+  /** Whole days, hours, minutes and seconds left. All zero once ended. */
+  days: number;
+  hours: number;
+  minutes: number;
+  seconds: number;
+};
+
+/** Time left in a season, measured to midnight after its last day. */
+export function seasonCountdown(season: Season, now: Date = new Date()): Countdown {
+  const remaining = Math.max(0, seasonEndsAt(season).getTime() - now.getTime());
+  const totalSeconds = Math.floor(remaining / 1000);
+  return {
+    ended: remaining <= 0,
+    days: Math.floor(totalSeconds / 86_400),
+    hours: Math.floor((totalSeconds % 86_400) / 3600),
+    minutes: Math.floor((totalSeconds % 3600) / 60),
+    seconds: totalSeconds % 60,
+  };
+}
+
+/**
+ * The countdown as arcade segments. Seconds are left out for reduced motion,
+ * where the band should not redraw every second.
+ */
+export function countdownText(countdown: Countdown, options: { seconds?: boolean } = {}): string {
+  const showSeconds = options.seconds ?? true;
+  if (countdown.ended) return "Season over";
+  const head = `${pad(countdown.days)}d ${pad(countdown.hours)}h ${pad(countdown.minutes)}m`;
+  return showSeconds ? `${head} ${pad(countdown.seconds)}s` : head;
+}
+
+/** The three parts of the countdown, padded for the cell layout. */
+export function countdownSegments(
+  countdown: Countdown,
+  options: { seconds?: boolean } = {},
+): { value: string; unit: string }[] {
+  const segments = [
+    { value: pad(countdown.days), unit: "days" },
+    { value: pad(countdown.hours), unit: "hrs" },
+    { value: pad(countdown.minutes), unit: "min" },
+  ];
+  if (options.seconds ?? true) segments.push({ value: pad(countdown.seconds), unit: "sec" });
+  return segments;
+}
+
+/** `1 game`, `3 games`. */
+export function gameCountLabel(count: number): string {
+  return `${count} ${count === 1 ? "game" : "games"}`;
+}

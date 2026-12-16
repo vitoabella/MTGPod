@@ -1,26 +1,49 @@
+import { EmptyPanel } from "@/components/empty-panel";
 import { ManaPips } from "@/components/mana-pips";
 import { Button } from "@/components/ui/button";
-import { formatGameDate, playerById, type Game, type Player } from "@/lib/pod";
+import { formatGameDate, oneSidednessLabel } from "@/lib/pod-view";
 import { cn } from "@/lib/utils";
+import type { GameRecord, PlayerSummary } from "@shared/api";
 
 type GameLogProps = {
-  games: Game[];
-  players: readonly Player[];
+  games: readonly GameRecord[];
+  players: readonly PlayerSummary[];
   selectedPlayerId: string | null;
-  unseenCount: number;
+  unseenGameIds: ReadonlySet<string>;
   onMarkAllSeen: () => void;
   onClearSelection: () => void;
+  seasonLabel: string;
+  canViewGames: boolean;
+  isPrivate: boolean;
+  isOwner: boolean;
+  /** The pod has games in another season, so this season's emptiness is not the pod's first game. */
+  hasGamesElsewhere: boolean;
+  onRecordGame?: () => void;
+  onEditGame?: (game: GameRecord) => void;
+  onDeleteGame?: (game: GameRecord) => void;
 };
+
+const SMALL_ACTION =
+  "min-h-10 border-2 border-border px-2 text-[13px] font-bold uppercase tracking-[0.06em] text-ink-soft hover:border-foreground hover:text-foreground";
 
 export function GameLog({
   games,
   players,
   selectedPlayerId,
-  unseenCount,
+  unseenGameIds,
   onMarkAllSeen,
   onClearSelection,
+  seasonLabel,
+  canViewGames,
+  isPrivate,
+  isOwner,
+  hasGamesElsewhere,
+  onRecordGame,
+  onEditGame,
+  onDeleteGame,
 }: GameLogProps) {
-  const selectedPlayer = selectedPlayerId ? playerById(players, selectedPlayerId) : undefined;
+  const selectedPlayer = selectedPlayerId ? players.find((player) => player.id === selectedPlayerId) : undefined;
+  const playerName = (id: string) => players.find((player) => player.id === id)?.name ?? "Unknown player";
 
   return (
     <section aria-labelledby="games-heading">
@@ -29,7 +52,7 @@ export function GameLog({
           Latest games
         </h2>
         <div className="flex flex-wrap items-center gap-3">
-          {selectedPlayer && (
+          {selectedPlayer && canViewGames && (
             <button
               type="button"
               onClick={onClearSelection}
@@ -38,66 +61,130 @@ export function GameLog({
               Clear highlight
             </button>
           )}
-          {unseenCount > 0 && (
-            <Button variant="pixel-outline" size="sm" className="h-9 px-2" onClick={onMarkAllSeen}>
+          {canViewGames && unseenGameIds.size > 0 && (
+            <Button variant="pixel-outline" size="sm" className="min-h-11 px-2 md:min-h-9" onClick={onMarkAllSeen}>
               Mark all seen
             </Button>
           )}
         </div>
       </div>
 
-      {selectedPlayer && (
+      {selectedPlayer && canViewGames && (
         <p className="mt-1.5 text-[15px] text-ink-soft">
           Highlighting {selectedPlayer.name}&rsquo;s games. The rest stay in place, dimmed.
         </p>
       )}
 
-      {games.length === 0 ? (
-        <p className="mt-4 border-t-2 border-foreground pt-4 text-[15px] text-ink-soft">
-          No games recorded in this season yet.
-        </p>
+      {!canViewGames ? (
+        <EmptyPanel title="The games are private" className="mt-4">
+          <p>
+            This pod is private. Its standings, top commanders and pairings stay public, but only the pod&rsquo;s owner
+            can see the game log.
+          </p>
+          {isPrivate ? null : <p>The owner can change its games, and its privacy, from their own browser.</p>}
+        </EmptyPanel>
+      ) : games.length === 0 ? (
+        <EmptyPanel
+          className="mt-4"
+          title={hasGamesElsewhere ? `No games in ${seasonLabel}` : isOwner ? "Record your first game" : "No games recorded yet"}
+          action={
+            isOwner && onRecordGame ? (
+              <Button variant="pixel" size="lg" className="h-11 px-4 md:h-10" onClick={onRecordGame}>
+                Record a game
+              </Button>
+            ) : undefined
+          }
+        >
+          {hasGamesElsewhere ? (
+            <p>
+              Nothing was played in {seasonLabel}. Pick another season above to look at its games, or record a game
+              played in this one.
+            </p>
+          ) : isOwner ? (
+            <p>
+              The table is set. Add the first result of the season and the standings start keeping score. Everyone at
+              the table counts, and the winner&rsquo;s commander is kept with the game.
+            </p>
+          ) : (
+            <p>
+              This pod has not recorded a game yet. Standings, commanders and pairings appear here after the next game
+              night.
+            </p>
+          )}
+        </EmptyPanel>
       ) : (
-        <ol className="mt-3 border-t-2 border-foreground">
+        <ol aria-label={`Games in ${seasonLabel}, newest first`} className="mt-3 border-t-2 border-foreground">
           {games.map((game) => {
-            const winner = playerById(players, game.winnerId);
-            if (!winner) return null;
-
-            const opponents = game.tableIds
-              .filter((playerId) => playerId !== game.winnerId)
-              .flatMap((playerId) => {
-                const player = playerById(players, playerId);
-                return player ? [player.name] : [];
-              });
-            const dimmed = selectedPlayerId !== null && !game.tableIds.includes(selectedPlayerId);
+            const winnerCommander = game.table.find((seat) => seat.playerId === game.winnerId)?.commander ?? null;
+            const opponents = game.table
+              .filter((seat) => seat.playerId !== game.winnerId)
+              .map((seat) => playerName(seat.playerId));
+            const dimmed = selectedPlayerId !== null && !game.table.some((seat) => seat.playerId === selectedPlayerId);
+            const unseen = unseenGameIds.has(game.id);
+            const oneSidedness = oneSidednessLabel(game.oneSidedness);
 
             return (
               <li key={game.id} className={cn("border-b-2 border-border py-3.5", dimmed && "opacity-40")}>
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-                  <time dateTime={game.date} className="w-14 shrink-0 font-display text-base text-ink-soft md:w-16">
-                    {formatGameDate(game.date)}
+                <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
+                  <time dateTime={game.playedOn} className="w-14 shrink-0 font-display text-base text-ink-soft md:w-16">
+                    {formatGameDate(game.playedOn)}
                   </time>
-                  <span className="font-bold uppercase tracking-wide">{winner.name}</span>
-                  <span className="flex min-w-0 items-center gap-2 text-[15px]">
-                    <ManaPips colors={winner.colors} />
-                    <span className="text-ink-soft">{winner.commander}</span>
-                  </span>
-                  <span className="ml-auto flex flex-wrap items-center gap-2">
-                    {game.flavor.map((tag) => (
-                      <span
-                        key={tag}
-                        className="border border-ink-soft/70 px-1.5 py-0.5 text-[13px] uppercase tracking-[0.06em] text-ink-soft"
-                      >
-                        {tag}
+
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="font-bold uppercase tracking-wide">{playerName(game.winnerId)}</span>
+                      <span className="flex min-w-0 items-center gap-2 text-[15px]">
+                        <ManaPips colors={winnerCommander?.colorIdentity ?? []} />
+                        <span className="min-w-0 break-words text-ink-soft">
+                          {winnerCommander?.name ?? "No commander recorded"}
+                        </span>
                       </span>
-                    ))}
-                    {!game.seen && (
-                      <span className="bg-amber px-1.5 py-0.5 text-[13px] font-bold uppercase tracking-[0.06em] text-background motion-safe:animate-blink">
-                        New
+                      <span className="flex flex-wrap items-center gap-2">
+                        {game.flavor.map((tag) => (
+                          <span
+                            key={tag}
+                            className="border border-ink-soft/70 px-1.5 py-0.5 text-[13px] uppercase tracking-[0.06em] text-ink-soft"
+                          >
+                            {tag}
+                          </span>
+                        ))}
+                        {unseen && (
+                          <span className="bg-amber px-1.5 py-0.5 text-[13px] font-bold uppercase tracking-[0.06em] text-background motion-safe:animate-blink">
+                            New
+                          </span>
+                        )}
                       </span>
-                    )}
-                  </span>
+                    </div>
+
+                    <p className="mt-1 text-[15px] text-ink-soft">vs {opponents.join(", ")}</p>
+
+                    {game.howWon || oneSidedness || game.notes ? (
+                      <div className="mt-1 space-y-0.5 text-[15px] leading-snug text-ink-soft">
+                        {game.howWon ? (
+                          <p>
+                            <span className="text-ink-faint">How it was won: </span>
+                            {game.howWon}
+                            {oneSidedness ? <span className="text-ink-faint"> · {oneSidedness}</span> : null}
+                          </p>
+                        ) : oneSidedness ? (
+                          <p className="text-ink-faint">{oneSidedness}</p>
+                        ) : null}
+                        {game.notes ? <p className="text-ink-faint break-words">{game.notes}</p> : null}
+                      </div>
+                    ) : null}
+                  </div>
+
+                  {isOwner && onEditGame && onDeleteGame ? (
+                    <div className="flex w-full shrink-0 gap-2 sm:w-auto">
+                      <button type="button" className={SMALL_ACTION} onClick={() => onEditGame(game)}>
+                        Edit<span className="sr-only"> game from {formatGameDate(game.playedOn)}</span>
+                      </button>
+                      <button type="button" className={SMALL_ACTION} onClick={() => onDeleteGame(game)}>
+                        Delete<span className="sr-only"> game from {formatGameDate(game.playedOn)}</span>
+                      </button>
+                    </div>
+                  ) : null}
                 </div>
-                <p className="mt-1 text-[15px] text-ink-soft md:pl-[4.75rem]">vs {opponents.join(", ")}</p>
               </li>
             );
           })}
