@@ -24,12 +24,12 @@ const MEREN = card("demo-meren", "Meren of Clan Nel Toth", ["B", "G"], "{2}{B}{G
 const RHYS = card("demo-rhys", "Rhys the Redeemed", ["G", "W"], "{G/W}");
 
 export const DEMO_PLAYERS: PlayerSummary[] = [
-  { id: "alex", name: "Alex", commander: EDGAR },
-  { id: "sam", name: "Sam", commander: KRENKO },
-  { id: "priya", name: "Priya", commander: ATRAXA },
-  { id: "jordan", name: "Jordan", commander: TALRAND },
-  { id: "maya", name: "Maya", commander: MEREN },
-  { id: "theo", name: "Theo", commander: RHYS },
+  { id: "alex", name: "Alex", commander: EDGAR, claimed: true },
+  { id: "sam", name: "Sam", commander: KRENKO, claimed: true },
+  { id: "priya", name: "Priya", commander: ATRAXA, claimed: true },
+  { id: "jordan", name: "Jordan", commander: TALRAND, claimed: false },
+  { id: "maya", name: "Maya", commander: MEREN, claimed: false },
+  { id: "theo", name: "Theo", commander: RHYS, claimed: false },
 ];
 
 const COMMANDERS: Record<string, CommanderCard> = {
@@ -49,6 +49,8 @@ type DemoGameInput = {
   howWon?: string;
   oneSidedness?: number;
   notes?: string;
+  /** The turn the game ended on. Omit for the generated value; null marks an older game with no turn. */
+  turnCount?: number | null;
 };
 
 function buildGames(prefix: string, inputs: readonly DemoGameInput[]): GameRecord[] {
@@ -68,6 +70,7 @@ function buildGames(prefix: string, inputs: readonly DemoGameInput[]): GameRecor
       howWon: input.howWon ?? null,
       oneSidedness: input.oneSidedness ?? null,
       notes: input.notes ?? null,
+      turnCount: input.turnCount === undefined ? 5 + ((index * 5) % 10) : input.turnCount,
     };
   });
 }
@@ -158,7 +161,7 @@ export const DEMO_GAMES: GameRecord[] = [
     },
   ]),
   ...buildGames("s11", [
-    { date: "2026-05-07", winner: "alex", others: ["sam", "jordan", "maya"], howWon: "Drain", oneSidedness: 3 },
+    { date: "2026-05-07", winner: "alex", others: ["sam", "jordan", "maya"], howWon: "Drain", oneSidedness: 3, turnCount: null },
     { date: "2026-05-21", winner: "priya", others: ["alex", "theo", "sam"], howWon: "Commander damage", oneSidedness: 2 },
     { date: "2026-06-04", winner: "maya", others: ["priya", "jordan", "theo"], howWon: "Reanimation", oneSidedness: 3 },
     {

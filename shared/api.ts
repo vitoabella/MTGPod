@@ -46,6 +46,12 @@ export const LIMITS = {
   commanderQuery: 100,
   idempotencyKeyMin: 8,
   idempotencyKeyMax: 64,
+  /** The turn a game ended on. */
+  turnCountMin: 1,
+  turnCountMax: 99,
+  email: 254,
+  passwordMin: 8,
+  passwordMax: 200,
 } as const;
 
 export type PodSummary = {
@@ -63,6 +69,8 @@ export type PlayerSummary = {
   name: string;
   /** The commander the player usually plays. */
   commander: CommanderCard | null;
+  /** True when someone has claimed this name by linking it to their account. */
+  claimed: boolean;
 };
 
 export type GamePlayer = {
@@ -85,14 +93,43 @@ export type GameRecord = {
   howWon: string | null;
   oneSidedness: number | null;
   notes: string | null;
+  /**
+   * The turn the game ended on. Null only for games recorded before this was
+   * asked; every new or edited game must have it.
+   */
+  turnCount: number | null;
 };
+
+/** What a signed-in visitor is, as far as the pod pages are concerned. */
+export type SessionUser = {
+  id: string;
+  email: string;
+  name: string;
+};
+
+/** A member's role in a pod. Members are accounts; the owner key is not a role. */
+export type PodRole =
+  /** May do everything, including changing the pod and managing members. */
+  | "owner"
+  /** May record, edit and delete games, and add players. */
+  | "recorder"
+  /** May see the games of a private pod. */
+  | "member";
 
 /** What the caller may do with a pod. */
 export type PodAccess = {
-  /** The caller presented the pod's owner key. */
+  /** True for the owner key or for an account with the owner role. */
   isOwner: boolean;
-  /** False when the pod is private and the caller is not the owner. */
+  /** True for anyone who may record games: the owner key, an owner or a recorder. */
+  canRecord: boolean;
+  /** False when the pod is private and the caller is neither the owner nor a member. */
   canViewGames: boolean;
+  /** The signed-in visitor's role in this pod, or null. */
+  role: PodRole | null;
+  /** The signed-in visitor, or null. */
+  user: SessionUser | null;
+  /** The roster name this account has claimed in this pod, or null. */
+  playerId: string | null;
 };
 
 export type PlayerInput = {
@@ -126,6 +163,8 @@ export type SaveGameRequest = {
   howWon: string | null;
   oneSidedness: number | null;
   notes: string | null;
+  /** The turn the game ended on, from `LIMITS.turnCountMin` to `LIMITS.turnCountMax`. */
+  turnCount: number;
 };
 
 export type SaveGameResponse = {
@@ -135,9 +174,12 @@ export type SaveGameResponse = {
 
 /**
  * A season's statistics. They are public even for a private pod, while a
- * private pod's game log stays limited to its owner.
+ * private pod's game log stays limited to its owner and members.
  */
 export type { StatsResponse } from "./stats";
+
+/** One player's statistics over every season. See `computePlayerOverview` in shared/stats.ts. */
+export type { PlayerOverview } from "./stats";
 
 export type UpdatePlayerRequest = {
   name?: string;
@@ -161,10 +203,54 @@ export type GameListResponse = { games: GameRecord[] };
 export type AccessResponse = PodAccess;
 export type CommanderSearchResponse = { cards: CommanderCard[] };
 
+/** One player's page: everything the pod knows about that name, over every season. */
+export type PlayerStatsResponse = { stats: import("./stats").PlayerOverview };
+
+/** Whether a personal link can still be used to claim a name. */
+export type ClaimStatusResponse = {
+  player: PlayerSummary;
+  /** Someone has already claimed this name. */
+  claimed: boolean;
+  /** The signed-in visitor is the one who claimed it. */
+  claimedByYou: boolean;
+};
+
+/** A new personal link for a name. The token is shown once; the API keeps only its hash. */
+export type ClaimLinkResponse = {
+  player: PlayerSummary;
+  claimToken: string;
+};
+
+/** An account's membership in a pod. */
+export type PodMember = {
+  userId: string;
+  email: string;
+  name: string;
+  role: PodRole;
+  /** The roster name this account has claimed in the pod, or null. */
+  player: PlayerSummary | null;
+  /** When the account joined the pod, as an ISO date-time. */
+  since: string;
+};
+
+export type MemberListResponse = { members: PodMember[] };
+export type MemberRoleRequest = { role: PodRole };
+
+/** One pod of the signed-in visitor, and their place in it. */
+export type PodMembership = {
+  pod: PodSummary;
+  /** The account's role in the pod, or null when it only has a claimed name there. */
+  role: PodRole | null;
+  /** The roster name this account has claimed in the pod, or null. */
+  player: PlayerSummary | null;
+};
+
+export type MePodsResponse = { pods: PodMembership[] };
+
 export type ApiErrorCode =
   /** The request body is not valid. `fields` names the problems. */
   | "invalid"
-  /** An owner request was made without an owner key. */
+  /** An owner request was made without an owner key or a signed-in owner. */
   | "owner_key_required"
   /** The owner key does not match the pod. */
   | "not_owner"
@@ -173,11 +259,18 @@ export type ApiErrorCode =
   | "not_found"
   /**
    * The change conflicts with what is already saved, such as a name already on
-   * the roster, or removing a player who has played games.
+   * the roster, removing a player who has played games, or a name that someone
+   * else has already claimed.
    */
   | "conflict"
   /** Scryfall did not answer, so commanders can't be looked up right now. */
-  | "scryfall_unavailable";
+  | "scryfall_unavailable"
+  /** The request needs a signed-in visitor. */
+  | "sign_in_required"
+  /** The visitor is signed in but may not do this. */
+  | "not_allowed"
+  /** The personal link for claiming a name is missing or no longer valid. */
+  | "invalid_claim_link";
 
 /**
  * Keys in `fields` are paths into the request body, for example `playedOn`,
@@ -201,14 +294,25 @@ export const OWNER_KEY_HEADER = "x-owner-key";
  */
 export const IDEMPOTENCY_HEADER = "x-idempotency-key";
 
-/** Every API path the web app calls. The method decides what a path does. */
+/**
+ * The header that carries the token from a personal link. Like the owner key,
+ * it travels only in this header, never in a request URL or body.
+ */
+export const CLAIM_TOKEN_HEADER = "x-claim-token";
+
+/**
+ * Every API path the web app calls. The method decides what a path does.
+ * Reading pod details, players, statistics and a player's page is public.
+ */
 export const API = {
   /** POST creates a pod; `pod(slug)` also answers GET (its details) and, for its owner, PATCH (`UpdatePodRequest`). */
   createPod: () => "/api/pods",
   pod: (slug: string) => `/api/pods/${encodeURIComponent(slug)}`,
   players: (slug: string) => `${API.pod(slug)}/players`,
-  /** `player(slug, id)` answers PATCH (`UpdatePlayerRequest`) and DELETE for the owner. */
+  /** `player(slug, id)` answers PATCH (`UpdatePlayerRequest`) and DELETE for whoever may record. */
   player: (slug: string, playerId: string) => `${API.players(slug)}/${encodeURIComponent(playerId)}`,
+  /** One player's page over every season (`PlayerStatsResponse`). */
+  playerStats: (slug: string, playerId: string) => `${API.player(slug, playerId)}/stats`,
   access: (slug: string) => `${API.pod(slug)}/access`,
   stats: (slug: string, seasonId?: string) =>
     `${API.pod(slug)}/stats${seasonId ? `?season=${encodeURIComponent(seasonId)}` : ""}`,
@@ -216,4 +320,18 @@ export const API = {
     `${API.pod(slug)}/games${seasonId ? `?season=${encodeURIComponent(seasonId)}` : ""}`,
   game: (slug: string, gameId: string) => `${API.pod(slug)}/games/${encodeURIComponent(gameId)}`,
   commanderSearch: (query: string) => `/api/commanders/search?q=${encodeURIComponent(query)}`,
+  /** `claim(slug, playerId)` answers GET (`ClaimStatusResponse`) and POST (claim the name) with `CLAIM_TOKEN_HEADER`. */
+  claim: (slug: string, playerId: string) => `${API.player(slug, playerId)}/claim`,
+  /**
+   * POST makes a new personal link for a name (`ClaimLinkResponse`) and replaces any earlier link.
+   * DELETE unlinks a claimed name and stops its outstanding link. Owner only.
+   */
+  claimLink: (slug: string, playerId: string) => `${API.player(slug, playerId)}/claim-link`,
+  /** POST adds the signed-in visitor as an owner of the pod. Needs the owner key. */
+  attachOwner: (slug: string) => `${API.pod(slug)}/owner`,
+  /** GET lists members; `member(slug, userId)` answers PUT (`MemberRoleRequest`) and DELETE. Owner only. */
+  members: (slug: string) => `${API.pod(slug)}/members`,
+  member: (slug: string, userId: string) => `${API.members(slug)}/${encodeURIComponent(userId)}`,
+  /** The signed-in visitor's pods (`MePodsResponse`). */
+  mePods: () => "/api/me/pods",
 } as const;

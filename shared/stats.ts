@@ -3,6 +3,7 @@
  * its stats without publishing its games), and the web app shows them.
  */
 import type { CommanderCard, GameRecord, PlayerSummary } from "./api";
+import { seasonForDate } from "./season";
 
 export type Standing = {
   rank: number;
@@ -116,4 +117,102 @@ export function topPartners(tally: readonly PairTally[]): TopPartner[] {
   }
 
   return [...best.values()].sort((a, b) => b.games - a.games || byName(a.player, b.player));
+}
+
+export type PlayerSeasonLine = {
+  seasonId: string;
+  games: number;
+  wins: number;
+};
+
+export type PlayerCommanderLine = {
+  commander: CommanderCard;
+  games: number;
+  wins: number;
+};
+
+export type PlayerPartner = {
+  partner: PlayerSummary;
+  games: number;
+};
+
+/** One player's record over every season, for the player's page. */
+export type PlayerOverview = {
+  player: PlayerSummary;
+  games: number;
+  wins: number;
+  /** Wins divided by games. 0 for a player with no games. */
+  rate: number;
+  /** The seasons the player played in, newest first. */
+  seasons: PlayerSeasonLine[];
+  /** The commanders the player used: most wins, then most games, then name. */
+  commanders: PlayerCommanderLine[];
+  /** The players who shared a table with this player, most games first. */
+  partners: PlayerPartner[];
+};
+
+/**
+ * One player's statistics over a set of games, which may span any number of
+ * seasons. Games the player did not sit down for are ignored.
+ */
+export function computePlayerOverview(
+  player: PlayerSummary,
+  players: readonly PlayerSummary[],
+  games: readonly GameRecord[],
+): PlayerOverview {
+  const seasons = new Map<string, PlayerSeasonLine>();
+  const commanders = new Map<string, PlayerCommanderLine>();
+  const partnerCounts = new Map<string, number>();
+  let totalGames = 0;
+  let totalWins = 0;
+
+  for (const game of games) {
+    const seat = game.table.find((entry) => entry.playerId === player.id);
+    if (!seat) continue;
+    const won = game.winnerId === player.id;
+    totalGames += 1;
+    if (won) totalWins += 1;
+
+    const seasonId = seasonForDate(game.playedOn).id;
+    const season = seasons.get(seasonId);
+    if (season) {
+      season.games += 1;
+      if (won) season.wins += 1;
+    } else {
+      seasons.set(seasonId, { seasonId, games: 1, wins: won ? 1 : 0 });
+    }
+
+    if (seat.commander) {
+      const commander = commanders.get(seat.commander.id);
+      if (commander) {
+        commander.games += 1;
+        if (won) commander.wins += 1;
+      } else {
+        commanders.set(seat.commander.id, { commander: seat.commander, games: 1, wins: won ? 1 : 0 });
+      }
+    }
+
+    for (const other of game.table) {
+      if (other.playerId === player.id) continue;
+      partnerCounts.set(other.playerId, (partnerCounts.get(other.playerId) ?? 0) + 1);
+    }
+  }
+
+  const partners: PlayerPartner[] = [];
+  for (const [partnerId, gamesTogether] of partnerCounts) {
+    const partner = players.find((candidate) => candidate.id === partnerId);
+    if (partner) partners.push({ partner, games: gamesTogether });
+  }
+
+  return {
+    player,
+    games: totalGames,
+    wins: totalWins,
+    rate: totalGames === 0 ? 0 : totalWins / totalGames,
+    seasons: [...seasons.values()].sort((a, b) => b.seasonId.localeCompare(a.seasonId)),
+    commanders: [...commanders.values()].sort(
+      (a, b) => b.wins - a.wins || b.games - a.games || byName(a.commander, b.commander),
+    ),
+    partners: partners.sort((a, b) => b.games - a.games || byName(a.partner, b.partner)),
+  };
 }

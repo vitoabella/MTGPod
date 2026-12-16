@@ -1,8 +1,8 @@
 import { and, asc, desc, eq, gte, inArray, lte } from "drizzle-orm";
 
-import type { CommanderCard, FlavorTag, ManaColor } from "../shared/api";
+import type { CommanderCard, FlavorTag, ManaColor, PodRole } from "../shared/api";
 import type { Database } from "./db";
-import { commanders, gamePlayers, games, players, pods, type GameRow } from "./schema";
+import { commanders, gamePlayers, games, players, podMembers, pods, type GameRow, type PodMemberRow } from "./schema";
 
 export type StoredPod = {
   id: string;
@@ -19,6 +19,18 @@ export type StoredPlayer = {
   podId: string;
   name: string;
   commanderCardId: string | null;
+  /** The account that claimed this roster name, if any. */
+  accountId: string | null;
+  claimedAt: Date | null;
+  claimTokenHash: string | null;
+  claimTokenCreatedAt: Date | null;
+  createdAt: Date;
+};
+
+export type StoredMember = {
+  podId: string;
+  userId: string;
+  role: PodRole;
   createdAt: Date;
 };
 
@@ -38,6 +50,7 @@ export type StoredGame = {
   howWon: string | null;
   notes: string | null;
   oneSidedness: number | null;
+  turnCount: number | null;
   /** The key of the save request that created this game, if it carried one. */
   idempotencyKey: string | null;
   createdAt: Date;
@@ -53,6 +66,7 @@ export type GameInput = {
   howWon: string | null;
   notes: string | null;
   oneSidedness: number | null;
+  turnCount: number;
   table: StoredSeat[];
 };
 
@@ -88,13 +102,24 @@ export interface Store {
   }): Promise<{ pod: StoredPod; players: StoredPlayer[] }>;
 
   findPodBySlug(slug: string): Promise<StoredPod | null>;
+  findPodsByIds(ids: string[]): Promise<StoredPod[]>;
   updatePod(
     podId: string,
     changes: { name?: string; tagline?: string | null; isPrivate?: boolean },
   ): Promise<StoredPod | null>;
 
+  findMember(podId: string, userId: string): Promise<StoredMember | null>;
+  listMembers(podId: string): Promise<StoredMember[]>;
+  membershipsForUser(userId: string): Promise<StoredMember[]>;
+  /** Adds the account, or changes the role if it is already a member. */
+  upsertMember(podId: string, userId: string, role: PodRole): Promise<StoredMember>;
+  updateMemberRole(podId: string, userId: string, role: PodRole): Promise<StoredMember | null>;
+  removeMember(podId: string, userId: string): Promise<boolean>;
+
   listPlayers(podId: string): Promise<StoredPlayer[]>;
   findPlayer(podId: string, playerId: string): Promise<StoredPlayer | null>;
+  playerByAccount(podId: string, accountId: string): Promise<StoredPlayer | null>;
+  playersClaimedBy(accountId: string): Promise<StoredPlayer[]>;
   addPlayer(podId: string, input: { name: string; commanderCardId: string | null }): Promise<StoredPlayer>;
   updatePlayer(
     podId: string,
@@ -104,8 +129,24 @@ export interface Store {
   /** True when the player is seated in at least one game of this pod. */
   playerHasGames(podId: string, playerId: string): Promise<boolean>;
   deletePlayer(podId: string, playerId: string): Promise<boolean>;
+  createClaimLink(
+    podId: string,
+    playerId: string,
+    tokenHash: string,
+    createdAt: Date,
+  ): Promise<StoredPlayer | null>;
+  /** Links the name to the account, clears the link token, and joins the pod as a member. */
+  claimPlayer(
+    podId: string,
+    playerId: string,
+    accountId: string,
+    claimedAt: Date,
+  ): Promise<StoredPlayer | null>;
+  /** Clears the account link and any personal link, leaving the membership alone. */
+  unlinkPlayer(podId: string, playerId: string): Promise<StoredPlayer | null>;
 
   listGamesInRange(podId: string, from: string, to: string): Promise<StoredGame[]>;
+  listGames(podId: string): Promise<StoredGame[]>;
   findGame(podId: string, gameId: string): Promise<StoredGame | null>;
   findGameByIdempotencyKey(podId: string, key: string): Promise<StoredGame | null>;
   /** Saves a game once per idempotency key. `created` is false for a replay. */
@@ -175,6 +216,7 @@ function toStoredGame(
     howWon: string | null;
     notes: string | null;
     oneSidedness: number | null;
+    turnCount: number | null;
     idempotencyKey: string | null;
     createdAt: Date;
     updatedAt: Date;
@@ -182,6 +224,16 @@ function toStoredGame(
   table: StoredSeat[],
 ): StoredGame {
   return { ...row, table };
+}
+
+function toStoredMember(row: PodMemberRow): StoredMember {
+  return {
+    podId: row.podId,
+    userId: row.userId,
+    // The database check allows only the three roles.
+    role: row.role as PodRole,
+    createdAt: row.createdAt,
+  };
 }
 
 /** The Drizzle-backed store. */
@@ -201,6 +253,30 @@ export function createStore(db: Database): Store {
 
   const hydrateGame = async (row: GameRow): Promise<StoredGame> =>
     toStoredGame(row, await seatsOf(row.id));
+
+  const hydrateGames = async (rows: GameRow[]): Promise<StoredGame[]> => {
+    if (rows.length === 0) return [];
+
+    const seatRows = await db
+      .select()
+      .from(gamePlayers)
+      .where(
+        inArray(
+          gamePlayers.gameId,
+          rows.map((row) => row.id),
+        ),
+      )
+      .orderBy(asc(gamePlayers.position));
+
+    const seatsByGame = new Map<string, StoredSeat[]>();
+    for (const seat of seatRows) {
+      const list = seatsByGame.get(seat.gameId) ?? [];
+      list.push({ playerId: seat.playerId, commanderCardId: seat.commanderCardId, position: seat.position });
+      seatsByGame.set(seat.gameId, list);
+    }
+
+    return rows.map((row) => toStoredGame(row, seatsByGame.get(row.id) ?? []));
+  };
 
   return {
     async slugTaken(slug) {
@@ -255,6 +331,12 @@ export function createStore(db: Database): Store {
       return pod ?? null;
     },
 
+    async findPodsByIds(ids) {
+      const unique = [...new Set(ids)];
+      if (unique.length === 0) return [];
+      return db.select().from(pods).where(inArray(pods.id, unique));
+    },
+
     async updatePod(podId, input) {
       const changes: { name?: string; tagline?: string | null; isPrivate?: boolean } = {};
       if (input.name !== undefined) changes.name = input.name;
@@ -267,6 +349,59 @@ export function createStore(db: Database): Store {
 
       const [pod] = await db.update(pods).set(changes).where(eq(pods.id, podId)).returning();
       return pod ?? null;
+    },
+
+    async findMember(podId, userId) {
+      const [row] = await db
+        .select()
+        .from(podMembers)
+        .where(and(eq(podMembers.podId, podId), eq(podMembers.userId, userId)))
+        .limit(1);
+      return row ? toStoredMember(row) : null;
+    },
+
+    async listMembers(podId) {
+      const rows = await db
+        .select()
+        .from(podMembers)
+        .where(eq(podMembers.podId, podId))
+        .orderBy(desc(podMembers.createdAt), asc(podMembers.userId));
+      return rows.map(toStoredMember);
+    },
+
+    async membershipsForUser(userId) {
+      const rows = await db.select().from(podMembers).where(eq(podMembers.userId, userId));
+      return rows.map(toStoredMember);
+    },
+
+    async upsertMember(podId, userId, role) {
+      const [row] = await db
+        .insert(podMembers)
+        .values({ podId, userId, role })
+        .onConflictDoUpdate({
+          target: [podMembers.podId, podMembers.userId],
+          set: { role },
+        })
+        .returning();
+      if (!row) throw new Error("The member was not saved.");
+      return toStoredMember(row);
+    },
+
+    async updateMemberRole(podId, userId, role) {
+      const [row] = await db
+        .update(podMembers)
+        .set({ role })
+        .where(and(eq(podMembers.podId, podId), eq(podMembers.userId, userId)))
+        .returning();
+      return row ? toStoredMember(row) : null;
+    },
+
+    async removeMember(podId, userId) {
+      const removed = await db
+        .delete(podMembers)
+        .where(and(eq(podMembers.podId, podId), eq(podMembers.userId, userId)))
+        .returning({ userId: podMembers.userId });
+      return removed.length > 0;
     },
 
     async listPlayers(podId) {
@@ -344,34 +479,86 @@ export function createStore(db: Database): Store {
       return removed.length > 0;
     },
 
+    async playerByAccount(podId, accountId) {
+      const [row] = await db
+        .select()
+        .from(players)
+        .where(and(eq(players.podId, podId), eq(players.accountId, accountId)))
+        .limit(1);
+      return row ?? null;
+    },
+
+    async playersClaimedBy(accountId) {
+      return db
+        .select()
+        .from(players)
+        .where(eq(players.accountId, accountId))
+        .orderBy(asc(players.createdAt));
+    },
+
+    async createClaimLink(podId, playerId, tokenHash, createdAt) {
+      const [row] = await db
+        .update(players)
+        .set({ claimTokenHash: tokenHash, claimTokenCreatedAt: createdAt })
+        .where(and(eq(players.podId, podId), eq(players.id, playerId)))
+        .returning();
+      return row ?? null;
+    },
+
+    async claimPlayer(podId, playerId, accountId, claimedAt) {
+      return db.transaction(async (tx) => {
+        const [row] = await tx
+          .update(players)
+          .set({
+            accountId,
+            claimedAt,
+            claimTokenHash: null,
+            claimTokenCreatedAt: null,
+          })
+          .where(and(eq(players.podId, podId), eq(players.id, playerId)))
+          .returning();
+        if (!row) return null;
+
+        // Claiming a name also joins the pod, without changing an existing role.
+        await tx
+          .insert(podMembers)
+          .values({ podId, userId: accountId, role: "member" })
+          .onConflictDoNothing({ target: [podMembers.podId, podMembers.userId] });
+
+        return row;
+      });
+    },
+
+    async unlinkPlayer(podId, playerId) {
+      const [row] = await db
+        .update(players)
+        .set({
+          accountId: null,
+          claimedAt: null,
+          claimTokenHash: null,
+          claimTokenCreatedAt: null,
+        })
+        .where(and(eq(players.podId, podId), eq(players.id, playerId)))
+        .returning();
+      return row ?? null;
+    },
+
     async listGamesInRange(podId, from, to) {
       const rows = await db
         .select()
         .from(games)
         .where(and(eq(games.podId, podId), gte(games.playedOn, from), lte(games.playedOn, to)))
         .orderBy(desc(games.createdAt), asc(games.id));
+      return hydrateGames(rows);
+    },
 
-      if (rows.length === 0) return [];
-
-      const seatRows = await db
+    async listGames(podId) {
+      const rows = await db
         .select()
-        .from(gamePlayers)
-        .where(
-          inArray(
-            gamePlayers.gameId,
-            rows.map((row) => row.id),
-          ),
-        )
-        .orderBy(asc(gamePlayers.position));
-
-      const seatsByGame = new Map<string, StoredSeat[]>();
-      for (const seat of seatRows) {
-        const list = seatsByGame.get(seat.gameId) ?? [];
-        list.push({ playerId: seat.playerId, commanderCardId: seat.commanderCardId, position: seat.position });
-        seatsByGame.set(seat.gameId, list);
-      }
-
-      return rows.map((row) => toStoredGame(row, seatsByGame.get(row.id) ?? []));
+        .from(games)
+        .where(eq(games.podId, podId))
+        .orderBy(desc(games.createdAt), asc(games.id));
+      return hydrateGames(rows);
     },
 
     async findGame(podId, gameId) {
@@ -405,6 +592,7 @@ export function createStore(db: Database): Store {
               howWon: input.howWon,
               notes: input.notes,
               oneSidedness: input.oneSidedness,
+              turnCount: input.turnCount,
               idempotencyKey,
             })
             .returning();
@@ -447,6 +635,7 @@ export function createStore(db: Database): Store {
             howWon: input.howWon,
             notes: input.notes,
             oneSidedness: input.oneSidedness,
+            turnCount: input.turnCount,
             updatedAt: new Date(),
           })
           .where(and(eq(games.podId, podId), eq(games.id, gameId)))

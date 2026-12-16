@@ -1,6 +1,8 @@
-import type { ReactNode } from "react";
-import { Link } from "react-router";
+import { useState, type ReactNode } from "react";
+import { Link, useLocation, useNavigate } from "react-router";
 
+import { signOut, useSession } from "@/lib/auth-client";
+import { authHref } from "@/lib/auth-validation";
 import { cn } from "@/lib/utils";
 
 export const NAV_LINK =
@@ -20,7 +22,54 @@ type SiteHeaderProps = {
   homeGuard?: () => boolean;
 };
 
-/** The cabinet's top bar: gold wordmark, quiet section links, one action. */
+/** The account corner: a quiet sign-in link, or the visitor's name and its two actions. */
+function HeaderAccount() {
+  const { data: session, isPending } = useSession();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [signingOut, setSigningOut] = useState(false);
+
+  if (isPending) return null;
+
+  if (!session?.user) {
+    const here = `${location.pathname}${location.search}`;
+    return (
+      <Link to={authHref("signin", here)} className={NAV_LINK}>
+        Sign in
+      </Link>
+    );
+  }
+
+  async function handleSignOut() {
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      await signOut();
+    } finally {
+      // A fresh load drops everything the signed-in account was allowed to see.
+      navigate(0);
+    }
+  }
+
+  return (
+    <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-1">
+      <span
+        className="max-w-[12rem] truncate text-[13px] font-bold uppercase tracking-[0.08em] text-foreground"
+        title={session.user.name}
+      >
+        {session.user.name}
+      </span>
+      <Link to="/me" className={NAV_LINK}>
+        My profile
+      </Link>
+      <button type="button" onClick={() => void handleSignOut()} className={NAV_LINK} disabled={signingOut}>
+        {signingOut ? "Signing out…" : "Sign out"}
+      </button>
+    </div>
+  );
+}
+
+/** The cabinet's top bar: gold wordmark, quiet section links, one action and the account. */
 export function SiteHeader({ nav, action, homeTo = "/", homeGuard }: SiteHeaderProps) {
   return (
     <header className="border-b-2 border-border">
@@ -48,7 +97,10 @@ export function SiteHeader({ nav, action, homeTo = "/", homeGuard }: SiteHeaderP
             {nav}
           </nav>
         ) : null}
-        {action ? <div className="ml-auto flex items-center gap-3">{action}</div> : null}
+        <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-3">
+          {action}
+          <HeaderAccount />
+        </div>
       </div>
     </header>
   );

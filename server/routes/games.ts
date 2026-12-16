@@ -10,6 +10,7 @@ import type { GameInput, Store, StoredGame, StoredPod } from "../store";
 import { buildGameRecord, buildPodSummary, commanderCards, commanderIdsInGames } from "../views";
 import { validateGameInput, validateIdempotencyKey, type GameDraft } from "../validation";
 import {
+  callerFor,
   commanderFailure,
   invalid,
   isUuid,
@@ -18,8 +19,7 @@ import {
   podForSlug,
   privateGames,
   readJson,
-  requireOwner,
-  isOwnerRequest,
+  requireRecord,
   seasonFromQuery,
   type RouteDeps,
 } from "./support";
@@ -63,6 +63,7 @@ function toGameInput(draft: GameDraft): GameInput {
     howWon: draft.howWon,
     notes: draft.notes,
     oneSidedness: draft.oneSidedness,
+    turnCount: draft.turnCount,
     // Seat order is the order the table was sent in.
     table: draft.table.map((seat, position) => ({ ...seat, position })),
   };
@@ -90,8 +91,9 @@ export function createGameRoutes(deps: RouteDeps) {
     const pod = await podForSlug(store, c.req.param("slug"));
     if (!pod) return notFound(c);
 
-    // A private pod's game log is for its owner only; its statistics stay public.
-    if (pod.isPrivate && !isOwnerRequest(c, pod)) return privateGames(c);
+    // A private pod's game log is for its owner and members; statistics stay public.
+    const caller = await callerFor(c, pod, deps);
+    if (pod.isPrivate && !caller.keyValid && caller.role === null) return privateGames(c);
 
     const season = seasonFromQuery(c.req.query("season"), now());
     if (!season.ok) return invalid(c, season.fields);
@@ -105,7 +107,7 @@ export function createGameRoutes(deps: RouteDeps) {
   app.post("/pods/:slug/games", async (c) => {
     const pod = await podForSlug(store, c.req.param("slug"));
     if (!pod) return notFound(c);
-    const denied = requireOwner(c, pod);
+    const denied = requireRecord(c, await callerFor(c, pod, deps));
     if (denied) return denied;
 
     const keyResult = validateIdempotencyKey(c.req.header(IDEMPOTENCY_HEADER));
@@ -137,7 +139,7 @@ export function createGameRoutes(deps: RouteDeps) {
   app.patch("/pods/:slug/games/:gameId", async (c) => {
     const pod = await podForSlug(store, c.req.param("slug"));
     if (!pod) return notFound(c);
-    const denied = requireOwner(c, pod);
+    const denied = requireRecord(c, await callerFor(c, pod, deps));
     if (denied) return denied;
 
     const gameId = c.req.param("gameId");
@@ -161,7 +163,7 @@ export function createGameRoutes(deps: RouteDeps) {
   app.delete("/pods/:slug/games/:gameId", async (c) => {
     const pod = await podForSlug(store, c.req.param("slug"));
     if (!pod) return notFound(c);
-    const denied = requireOwner(c, pod);
+    const denied = requireRecord(c, await callerFor(c, pod, deps));
     if (denied) return denied;
 
     const gameId = c.req.param("gameId");

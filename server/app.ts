@@ -1,11 +1,15 @@
 import { Hono } from "hono";
 
 import { createAiRoutes, type GenerateText } from "./routes/ai";
+import { createClaimRoutes } from "./routes/claims";
 import { createCommanderRoutes } from "./routes/commanders";
 import { createGameRoutes } from "./routes/games";
 import { createHealthRoutes } from "./routes/health";
+import { createMeRoutes } from "./routes/me";
+import { createMemberRoutes } from "./routes/members";
 import { createPlayerRoutes } from "./routes/players";
 import { createPodRoutes } from "./routes/pods";
+import { anonymousAccounts, type Accounts } from "./accounts";
 import { createCommanderResolver } from "./commanders";
 import type { Db } from "./db";
 import { createUnavailableScryfallClient, type ScryfallClient } from "./scryfall";
@@ -13,10 +17,12 @@ import type { Store } from "./store";
 
 export interface AppDeps {
   db: Db;
-  /** Storage for pods, players, games and the commander cache. Omitted in tests without a database. */
+  /** Storage for pods, players, games, members and the commander cache. Omitted in tests without a database. */
   store?: Store;
   /** Scryfall access. Tests pass a fake so they never touch the network. */
   scryfall?: ScryfallClient;
+  /** Signed-in visitors and their profiles. Tests pass a fake. */
+  accounts?: Accounts;
   /** The clock, so tests can pin "today" and the current season. */
   now?: () => Date;
   /** Better Auth instance. Omitted in tests. */
@@ -30,6 +36,7 @@ export function createApp({
   db,
   store,
   scryfall,
+  accounts = anonymousAccounts,
   now = () => new Date(),
   auth,
   generateText,
@@ -45,12 +52,16 @@ export function createApp({
     const deps = {
       store,
       commanders: createCommanderResolver(store, client),
+      accounts,
       now,
     };
     app.route("/api", createPodRoutes(deps));
     app.route("/api", createPlayerRoutes(deps));
     app.route("/api", createGameRoutes(deps));
     app.route("/api", createCommanderRoutes(deps));
+    app.route("/api", createClaimRoutes(deps));
+    app.route("/api", createMemberRoutes(deps));
+    app.route("/api", createMeRoutes(deps));
   }
 
   if (auth) {

@@ -7,6 +7,16 @@ import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { ErrorPanel, LoadingPanel, MissingScreen } from "@/components/status-panels";
 import { Button } from "@/components/ui/button";
 import { api, isApiRequestError, messageForError } from "@/lib/api";
+import { authHref } from "@/lib/auth-validation";
+import { personalClaimLink } from "@/lib/claim-token";
+import {
+  POD_ROLES,
+  canManageMember,
+  memberManageNote,
+  memberRefusal,
+  roleDescription,
+  roleLabel,
+} from "@/lib/membership";
 import { forgetOwnerKey, ownerLink, readOwnerKey } from "@/lib/owner-key";
 import {
   hasPodDetailsErrors,
@@ -23,7 +33,15 @@ import {
 import { podPath } from "@/lib/pod-view";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { cn } from "@/lib/utils";
-import { LIMITS, type CommanderCard, type PlayerSummary, type PodSummary } from "@shared/api";
+import {
+  LIMITS,
+  type CommanderCard,
+  type PlayerSummary,
+  type PodAccess,
+  type PodMember,
+  type PodRole,
+  type PodSummary,
+} from "@shared/api";
 
 type SettingsStatus = "loading" | "ready" | "error" | "notFound" | "denied";
 type PlayedStatus = "loading" | "ready" | "error";
@@ -37,16 +55,26 @@ export function PodSettingsPage() {
   const params = useParams<{ slug: string }>();
   const slug = params.slug ?? "";
   const navigate = useNavigate();
-  const [ownerKey] = useState(() => (slug ? readOwnerKey(slug) : null));
+  const [ownerKey, setOwnerKey] = useState(() => (slug ? readOwnerKey(slug) : null));
 
   const [status, setStatus] = useState<SettingsStatus>("loading");
   const [pageError, setPageError] = useState("");
   const [reload, setReload] = useState(0);
 
   const [pod, setPod] = useState<PodSummary | null>(null);
+  const [access, setAccess] = useState<PodAccess | null>(null);
   const [players, setPlayers] = useState<PlayerSummary[]>([]);
   const [played, setPlayed] = useState<ReadonlySet<string>>(new Set());
   const [playedStatus, setPlayedStatus] = useState<PlayedStatus>("loading");
+
+  const [members, setMembers] = useState<PodMember[]>([]);
+  const [membersStatus, setMembersStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [membersError, setMembersError] = useState("");
+  const [memberBusyId, setMemberBusyId] = useState<string | null>(null);
+  const [memberMessage, setMemberMessage] = useState<string | null>(null);
+  const [removingMember, setRemovingMember] = useState<PodMember | null>(null);
+  const [removingMemberBusy, setRemovingMemberBusy] = useState(false);
+  const [removingMemberError, setRemovingMemberError] = useState<string | null>(null);
 
   const [details, setDetails] = useState<PodDetailsValues>({ name: "", tagline: "", isPrivate: false });
   const [detailsErrors, setDetailsErrors] = useState<PodDetailsErrors>({});
@@ -62,6 +90,18 @@ export function PodSettingsPage() {
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const [forgetOpen, setForgetOpen] = useState(false);
 
+  const [claimLink, setClaimLink] = useState<{ playerId: string; url: string } | null>(null);
+  const [claimBusyId, setClaimBusyId] = useState<string | null>(null);
+  const [claimCopyState, setClaimCopyState] = useState<"idle" | "copied" | "failed">("idle");
+  const [claimError, setClaimError] = useState<{ playerId: string; message: string } | null>(null);
+  const [unlinkingPlayer, setUnlinkingPlayer] = useState<PlayerSummary | null>(null);
+  const [unlinking, setUnlinking] = useState(false);
+  const [unlinkError, setUnlinkError] = useState<string | null>(null);
+
+  const [attaching, setAttaching] = useState(false);
+  const [attachError, setAttachError] = useState<string | null>(null);
+  const [attachNotice, setAttachNotice] = useState<string | null>(null);
+
   useDocumentTitle(pod ? `${pod.name} · Settings · MTGPod` : "Pod settings · MTGPod");
 
   const handleRenameFocusDone = useCallback(() => setRenameFocusId(null), []);
@@ -73,19 +113,28 @@ export function PodSettingsPage() {
     setPageError("");
     setDetailsErrors({});
     setDetailsSaved(false);
+    setMembersStatus("loading");
+    setMembersError("");
+    setMemberMessage(null);
+    setClaimLink(null);
+    setClaimError(null);
+    setClaimCopyState("idle");
+    setUnlinkError(null);
+    setAttachError(null);
 
     (async () => {
       try {
-        const [podResponse, access] = await Promise.all([
+        const [podResponse, accessResponse] = await Promise.all([
           api.getPod(slug, ownerKey, controller.signal),
           api.getAccess(slug, ownerKey, controller.signal),
         ]);
         if (controller.signal.aborted) return;
 
         setPod(podResponse.pod);
+        setAccess(accessResponse);
         setDetails(podDetailsFromPod(podResponse.pod));
 
-        if (!access.isOwner) {
+        if (!accessResponse.isOwner) {
           setStatus("denied");
           return;
         }
@@ -95,6 +144,17 @@ export function PodSettingsPage() {
         setPlayers(playersResponse.players);
         setStatus("ready");
         setPlayedStatus("loading");
+
+        try {
+          const membersResponse = await api.getMembers(slug, ownerKey, controller.signal);
+          if (controller.signal.aborted) return;
+          setMembers(membersResponse.members);
+          setMembersStatus("ready");
+        } catch (error) {
+          if (controller.signal.aborted) return;
+          setMembersError(messageForError(error));
+          setMembersStatus("error");
+        }
 
         const results = await Promise.allSettled(
           podResponse.pod.seasonIds.map((seasonId) =>
@@ -121,6 +181,16 @@ export function PodSettingsPage() {
           isApiRequestError(error) &&
           (error.code === "not_owner" || error.code === "owner_key_required")
         ) {
+          // A stale or foreign key: drop it and try again as the signed-in account.
+          if (ownerKey) {
+            forgetOwnerKey(slug);
+            setOwnerKey(null);
+            return;
+          }
+          setStatus("denied");
+          return;
+        }
+        if (isApiRequestError(error) && error.code === "not_allowed") {
           setStatus("denied");
           return;
         }
@@ -134,7 +204,7 @@ export function PodSettingsPage() {
 
   async function saveDetails(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!ownerKey || !pod || savingDetails) return;
+    if (!pod || savingDetails) return;
 
     const found = validatePodDetails(details);
     if (hasPodDetailsErrors(found)) {
@@ -163,14 +233,17 @@ export function PodSettingsPage() {
   }
 
   async function renamePlayer(player: PlayerSummary, name: string) {
-    if (!ownerKey) throw new Error("This browser does not hold this pod's owner key.");
     const response = await api.updatePlayer(slug, player.id, { name: name.trim() }, ownerKey);
     setPlayers((current) => current.map((entry) => (entry.id === player.id ? response.player : entry)));
+    setMembers((current) =>
+      current.map((member) =>
+        member.player?.id === player.id ? { ...member, player: response.player } : member,
+      ),
+    );
     setRenameNotice((current) => (current?.playerId === player.id ? null : current));
   }
 
   async function changeCommander(player: PlayerSummary, commander: CommanderCard | null) {
-    if (!ownerKey) throw new Error("This browser does not hold this pod's owner key.");
     const response = await api.updatePlayer(
       slug,
       player.id,
@@ -186,13 +259,17 @@ export function PodSettingsPage() {
   }
 
   async function confirmRemove() {
-    if (!ownerKey || !removingPlayer) return;
+    if (!removingPlayer) return;
     const player = removingPlayer;
     setRemoving(true);
     setRemoveError(null);
     try {
       await api.deletePlayer(slug, player.id, ownerKey);
       setPlayers((current) => current.filter((entry) => entry.id !== player.id));
+      setMembers((current) =>
+        current.map((member) => (member.player?.id === player.id ? { ...member, player: null } : member)),
+      );
+      setClaimLink((current) => (current?.playerId === player.id ? null : current));
       setRenameNotice((current) => (current?.playerId === player.id ? null : current));
       setRemovingPlayer(null);
     } catch (error) {
@@ -221,6 +298,108 @@ export function PodSettingsPage() {
       setCopyState("copied");
     } catch {
       setCopyState("failed");
+    }
+  }
+
+  async function createPersonalLink(player: PlayerSummary) {
+    if (claimBusyId) return;
+    setClaimBusyId(player.id);
+    setClaimError(null);
+    setClaimCopyState("idle");
+    try {
+      const response = await api.createClaimLink(slug, player.id, ownerKey);
+      const url = personalClaimLink(slug, player.id, response.claimToken);
+      setPlayers((current) => current.map((entry) => (entry.id === player.id ? response.player : entry)));
+      setClaimLink({ playerId: player.id, url });
+      try {
+        await navigator.clipboard.writeText(url);
+        setClaimCopyState("copied");
+      } catch {
+        setClaimCopyState("failed");
+      }
+    } catch (error) {
+      setClaimError({ playerId: player.id, message: messageForError(error) });
+    } finally {
+      setClaimBusyId(null);
+    }
+  }
+
+  async function copyPersonalLink(url: string) {
+    try {
+      await navigator.clipboard.writeText(url);
+      setClaimCopyState("copied");
+    } catch {
+      setClaimCopyState("failed");
+    }
+  }
+
+  async function confirmUnlink() {
+    if (!unlinkingPlayer) return;
+    const playerId = unlinkingPlayer.id;
+    setUnlinking(true);
+    setUnlinkError(null);
+    try {
+      await api.deleteClaimLink(slug, playerId, ownerKey);
+      setPlayers((current) =>
+        current.map((entry) => (entry.id === playerId ? { ...entry, claimed: false } : entry)),
+      );
+      setMembers((current) =>
+        current.map((member) => (member.player?.id === playerId ? { ...member, player: null } : member)),
+      );
+      setClaimLink((current) => (current?.playerId === playerId ? null : current));
+      setUnlinkingPlayer(null);
+    } catch (error) {
+      setUnlinkError(memberRefusal(error));
+    } finally {
+      setUnlinking(false);
+    }
+  }
+
+  async function attachAccount() {
+    if (!ownerKey || attaching) return;
+    setAttaching(true);
+    setAttachError(null);
+    setAttachNotice(null);
+    try {
+      await api.attachOwner(slug, ownerKey);
+      setAttachNotice("This pod is attached to your account now.");
+      setReload((current) => current + 1);
+    } catch (error) {
+      setAttachError(memberRefusal(error));
+    } finally {
+      setAttaching(false);
+    }
+  }
+
+  async function changeMemberRole(member: PodMember, role: PodRole) {
+    if (memberBusyId) return;
+    setMemberBusyId(member.userId);
+    setMemberMessage(null);
+    try {
+      await api.updateMemberRole(slug, member.userId, role, ownerKey);
+      setMembers((current) =>
+        current.map((entry) => (entry.userId === member.userId ? { ...entry, role } : entry)),
+      );
+    } catch (error) {
+      setMemberMessage(memberRefusal(error));
+    } finally {
+      setMemberBusyId(null);
+    }
+  }
+
+  async function confirmRemoveMember() {
+    if (!removingMember) return;
+    setRemovingMemberBusy(true);
+    setRemovingMemberError(null);
+    try {
+      await api.removeMember(slug, removingMember.userId, ownerKey);
+      setRemovingMember(null);
+      // The member's claimed name, if any, may be unlinked too; read the page again.
+      setReload((current) => current + 1);
+    } catch (error) {
+      setRemovingMemberError(memberRefusal(error));
+    } finally {
+      setRemovingMemberBusy(false);
     }
   }
 
@@ -284,8 +463,8 @@ export function PodSettingsPage() {
               Only the owner can change these settings
             </h2>
             <p className="mt-2 max-w-prose text-[15px] leading-relaxed text-ink-soft">
-              The settings for {pod.name} belong to whoever holds its owner link. You can still look at the standings,
-              the games and the statistics.
+              The settings for {pod.name} belong to its owner link and to any account that owns the pod. You can still
+              look at the standings, the games and the statistics.
             </p>
             <Button variant="pixel" size="lg" className="mt-4 h-11 px-4 md:h-10" asChild>
               <Link to={podPath(slug)}>Back to the pod</Link>
@@ -411,7 +590,7 @@ export function PodSettingsPage() {
                     <span className="min-w-0 text-base leading-snug">
                       <span className="font-bold uppercase tracking-wide">Private</span>
                       <span className="mt-0.5 block text-[15px] text-ink-soft">
-                        Only you see the games. Standings, top commanders and pairings stay public.
+                        Only you and the pod's members see the games. Standings, top commanders and pairings stay public.
                       </span>
                     </span>
                   </label>
@@ -497,63 +676,368 @@ export function PodSettingsPage() {
             )}
           </section>
 
-          <section aria-labelledby="owner-link-heading" className="border-t-2 border-border pt-8">
-            <h2 id="owner-link-heading" className="font-display text-3xl leading-none">
-              Owner link
+          <section aria-labelledby="claims-heading" className="border-t-2 border-border pt-8">
+            <h2 id="claims-heading" className="font-display text-3xl leading-none">
+              Claimed names
             </h2>
-            <div className="mt-4 border-2 border-foreground p-4">
-              <p className="text-base leading-relaxed">
-                This link works like a password. Whoever has it can record games, add players and change these
-                settings. Keep a copy somewhere you will find it.
+            <p className="mt-1.5 text-[15px] text-ink-soft">
+              A personal link lets one account claim a roster name. Send it only to the person behind that name; it
+              works like a password. The pod keeps only a hash of it.
+            </p>
+            <p className="mt-1 text-[13px] leading-snug text-ink-faint">
+              A new link replaces the old one and is shown once, so copy it before you leave this page. To hand a
+              claimed name to someone else, unlink it first.
+            </p>
+
+            {players.length === 0 ? (
+              <p className="mt-4 border-t-2 border-foreground pt-4 text-[15px] text-ink-soft">
+                No names to claim yet. Add players to the roster first.
               </p>
-              <div className="mt-3 flex flex-wrap items-center gap-3">
+            ) : (
+              <ul aria-label="Claimed names on this pod" className="mt-3 border-t-2 border-foreground">
+                {players.map((player) => (
+                  <li key={player.id} className="border-b-2 border-border py-3">
+                    <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+                      <div className="min-w-0">
+                        <p className="break-words text-base font-bold uppercase tracking-wide">{player.name}</p>
+                        <p className="mt-0.5 text-[15px] text-ink-soft">
+                          {player.claimed ? "Claimed by an account." : "Not claimed yet."}
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          variant="pixel-outline"
+                          size="lg"
+                          className="h-11 px-3 md:h-10"
+                          onClick={() => void createPersonalLink(player)}
+                          disabled={claimBusyId !== null}
+                        >
+                          {claimBusyId === player.id ? "Making link…" : "New personal link"}
+                        </Button>
+                        {player.claimed ? (
+                          <Button
+                            variant="pixel-outline"
+                            size="lg"
+                            className="h-11 px-3 md:h-10"
+                            onClick={() => {
+                              setUnlinkError(null);
+                              setUnlinkingPlayer(player);
+                            }}
+                            disabled={claimBusyId !== null}
+                          >
+                            Unlink name
+                          </Button>
+                        ) : null}
+                      </div>
+                    </div>
+
+                    {claimLink?.playerId === player.id ? (
+                      <div className="mt-2 border-2 border-foreground p-3">
+                        <p className="text-[15px] leading-relaxed">
+                          This link is shown once. Send it only to {player.name}.
+                        </p>
+                        {claimCopyState === "copied" ? (
+                          <p role="status" className="mt-1 text-[13px] text-ink-faint">
+                            Copied. Paste it somewhere you can send it from.
+                          </p>
+                        ) : claimCopyState === "failed" ? (
+                          <p className="mt-1 text-[13px] text-destructive">
+                            The browser would not copy it. Select the link and copy it by hand.
+                          </p>
+                        ) : null}
+                        <textarea
+                          readOnly
+                          rows={3}
+                          aria-label={`Personal link for ${player.name}`}
+                          value={claimLink.url}
+                          onFocus={(event) => event.currentTarget.select()}
+                          className="mt-1 block w-full resize-none break-all border-2 border-border bg-background px-2 py-2 text-[15px] leading-snug text-ink-soft"
+                        />
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          <Button
+                            variant="pixel-outline"
+                            size="lg"
+                            className="h-11 px-3 md:h-10"
+                            onClick={() => void copyPersonalLink(claimLink.url)}
+                          >
+                            Copy link
+                          </Button>
+                          <Button
+                            variant="pixel-outline"
+                            size="lg"
+                            className="h-11 px-3 md:h-10"
+                            onClick={() => {
+                              setClaimLink(null);
+                              setClaimCopyState("idle");
+                            }}
+                          >
+                            Done
+                          </Button>
+                        </div>
+                      </div>
+                    ) : null}
+
+                    {claimError?.playerId === player.id ? (
+                      <p role="alert" className={cn(FIELD_ERROR, "mt-2")}>
+                        {claimError.message}
+                      </p>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section aria-labelledby="account-heading" className="border-t-2 border-border pt-8">
+            <h2 id="account-heading" className="font-display text-3xl leading-none">
+              Keep this pod safe
+            </h2>
+            {!access?.user ? (
+              <>
+                <p className="mt-1.5 max-w-prose text-[15px] leading-relaxed text-ink-soft">
+                  Attach this pod to an account, so you can find it again by signing in rather than by finding the owner
+                  link. Sign in first and you come straight back here.
+                </p>
+                <div className="mt-3 flex flex-wrap gap-3">
+                  <Button variant="pixel" size="lg" className="h-11 px-4 md:h-10" asChild>
+                    <Link to={authHref("signin", `${podPath(slug)}/settings`)}>Sign in</Link>
+                  </Button>
+                  <Button variant="pixel-outline" size="lg" className="h-11 px-4 md:h-10" asChild>
+                    <Link to={authHref("signup", `${podPath(slug)}/settings`)}>Create an account</Link>
+                  </Button>
+                </div>
+                <p className="mt-2 text-[13px] leading-snug text-ink-faint">
+                  Attaching needs the owner link in this browser.
+                </p>
+              </>
+            ) : access.role === "owner" ? (
+              <p className="mt-1.5 max-w-prose text-[15px] leading-relaxed text-ink-soft">
+                This pod is attached to your account, {access.user.name}. The owner link still works as a backup.
+              </p>
+            ) : (
+              <>
+                <p className="mt-1.5 max-w-prose text-[15px] leading-relaxed text-ink-soft">
+                  You are signed in as {access.user.name}, but this pod is not attached to your account. Attaching it
+                  makes your account an owner, so you can manage the pod without the owner link.
+                </p>
+                {ownerKey ? (
+                  <Button
+                    variant="pixel"
+                    size="lg"
+                    className="mt-3 h-11 px-4 md:h-10"
+                    onClick={() => void attachAccount()}
+                    disabled={attaching}
+                  >
+                    {attaching ? "Attaching…" : "Attach this pod to my account"}
+                  </Button>
+                ) : (
+                  <p className="mt-2 text-[15px] text-ink-soft">
+                    This browser does not hold the owner key, so the pod cannot be attached from here.
+                  </p>
+                )}
+              </>
+            )}
+            {attachError ? (
+              <p role="alert" className={cn(FIELD_ERROR, "mt-3")}>
+                {attachError}
+              </p>
+            ) : null}
+            {attachNotice ? (
+              <p role="status" className="mt-3 text-[13px] text-ink-faint">
+                {attachNotice}
+              </p>
+            ) : null}
+          </section>
+
+          <section aria-labelledby="members-heading" className="border-t-2 border-border pt-8">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+              <h2 id="members-heading" className="font-display text-3xl leading-none">
+                Members
+              </h2>
+              <p className="text-[15px] text-ink-soft">
+                {membersStatus === "ready"
+                  ? `${members.length} ${members.length === 1 ? "account" : "accounts"}`
+                  : "…"}
+              </p>
+            </div>
+            <p className="mt-1.5 text-[15px] text-ink-soft">
+              Accounts that belong to this pod. The owner link is not a member; it is the backup key.
+            </p>
+
+            <dl className="mt-3 grid gap-2 sm:grid-cols-3">
+              {POD_ROLES.map((role) => (
+                <div key={role} className="border-2 border-border p-2">
+                  <dt className={LABEL}>{roleLabel(role)}</dt>
+                  <dd className="mt-1 text-[15px] leading-snug text-ink-soft">{roleDescription(role)}</dd>
+                </div>
+              ))}
+            </dl>
+
+            {membersStatus === "loading" ? (
+              <p className="mt-4 text-[15px] text-ink-soft">Reading the members list. One moment.</p>
+            ) : membersStatus === "error" ? (
+              <div className="mt-4 border-2 border-destructive/70 p-3">
+                <p className="text-[15px] text-ink-soft">{membersError}</p>
                 <Button
                   variant="pixel-outline"
                   size="lg"
-                  className="h-11 px-4 md:h-10"
-                  onClick={() => void copyOwnerLink()}
+                  className="mt-2 h-11 px-3 md:h-10"
+                  onClick={() => setReload((current) => current + 1)}
                 >
-                  {copyState === "copied" ? "Copied" : "Copy owner link"}
+                  Try again
                 </Button>
-                <p role="status" className="text-[13px] text-ink-faint">
-                  {copyState === "copied" ? "Owner link copied." : null}
-                </p>
               </div>
-              {copyState === "failed" ? (
-                <div className="mt-3 space-y-1.5">
-                  <p className="text-[13px] text-destructive">
-                    The browser would not copy for you. Select the link and copy it by hand.
-                  </p>
-                  <textarea
-                    readOnly
-                    rows={3}
-                    aria-label="Your owner link"
-                    value={ownerLink(slug, ownerKey ?? "")}
-                    onFocus={(event) => event.currentTarget.select()}
-                    className="block w-full resize-none break-all border-2 border-border bg-background px-2 py-2 text-[15px] leading-snug text-ink-soft"
-                  />
-                </div>
-              ) : null}
-            </div>
+            ) : members.length === 0 ? (
+              <p className="mt-4 border-t-2 border-foreground pt-4 text-[15px] text-ink-soft">
+                No accounts belong to this pod yet. Attaching an account adds it here.
+              </p>
+            ) : (
+              <ul aria-label="Accounts that belong to this pod" className="mt-3 border-t-2 border-foreground">
+                {members.map((member) => (
+                  <li key={member.userId} className="border-b-2 border-border py-3">
+                    <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+                      <div className="min-w-0">
+                        <p className="break-words text-base font-bold uppercase tracking-wide">
+                          {member.name}
+                          {member.userId === access?.user?.id ? (
+                            <span className="ml-2 text-[13px] font-normal normal-case tracking-normal text-ink-faint">
+                              you
+                            </span>
+                          ) : null}
+                        </p>
+                        <p className="break-all text-[15px] text-ink-soft">{member.email}</p>
+                        <p className="mt-1 text-[15px] text-ink-soft">
+                          {member.player ? (
+                            <>
+                              Roster name:{" "}
+                              <Link
+                                to={`${podPath(slug)}/players/${encodeURIComponent(member.player.id)}`}
+                                className="font-bold text-foreground underline underline-offset-4"
+                              >
+                                {member.player.name}
+                              </Link>
+                            </>
+                          ) : (
+                            <span className="text-ink-faint">No roster name claimed.</span>
+                          )}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        {canManageMember(member, access?.user?.id) ? (
+                          <>
+                            <label htmlFor={`member-role-${member.userId}`} className="sr-only">
+                              Role for {member.name}
+                            </label>
+                            <select
+                              id={`member-role-${member.userId}`}
+                              value={member.role}
+                              disabled={memberBusyId !== null}
+                              onChange={(event) => void changeMemberRole(member, event.target.value as PodRole)}
+                              className="h-11 border-2 border-border bg-card px-2 text-base text-foreground focus-visible:border-foreground md:h-10"
+                            >
+                              {POD_ROLES.map((role) => (
+                                <option key={role} value={role}>
+                                  {roleLabel(role)}
+                                </option>
+                              ))}
+                            </select>
+                            <Button
+                              variant="pixel-outline"
+                              size="lg"
+                              className="h-11 px-3 md:h-10"
+                              onClick={() => {
+                                setRemovingMemberError(null);
+                                setRemovingMember(member);
+                              }}
+                              disabled={memberBusyId !== null}
+                            >
+                              Remove
+                            </Button>
+                          </>
+                        ) : (
+                          <p className="max-w-[16rem] text-[13px] leading-snug text-ink-faint">
+                            {memberManageNote(member, access?.user?.id)}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    <p className="mt-1 text-[13px] leading-snug text-ink-faint">
+                      {roleDescription(member.role)}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {memberMessage ? (
+              <p role="alert" className={cn(FIELD_ERROR, "mt-3")}>
+                {memberMessage}
+              </p>
+            ) : null}
           </section>
 
-          <section aria-labelledby="device-heading" className="border-t-2 border-border pt-8">
-            <h2 id="device-heading" className="font-display text-3xl leading-none">
-              This browser
-            </h2>
-            <p className="mt-1.5 max-w-prose text-[15px] leading-relaxed text-ink-soft">
-              This browser holds the pod&rsquo;s owner key. Forgetting it leaves the pod in place, but this device stops
-              being its owner.
-            </p>
-            <Button
-              variant="pixel-outline"
-              size="lg"
-              className="mt-3 h-11 px-4 md:h-10"
-              onClick={() => setForgetOpen(true)}
-            >
-              Forget the owner key on this device
-            </Button>
-          </section>
+          {ownerKey ? (
+            <>
+              <section aria-labelledby="owner-link-heading" className="border-t-2 border-border pt-8">
+                <h2 id="owner-link-heading" className="font-display text-3xl leading-none">
+                  Owner link
+                </h2>
+                <div className="mt-4 border-2 border-foreground p-4">
+                  <p className="text-base leading-relaxed">
+                    This link works like a password. Whoever has it can record games, add players and change these
+                    settings. Keep a copy somewhere you will find it.
+                  </p>
+                  <div className="mt-3 flex flex-wrap items-center gap-3">
+                    <Button
+                      variant="pixel-outline"
+                      size="lg"
+                      className="h-11 px-4 md:h-10"
+                      onClick={() => void copyOwnerLink()}
+                    >
+                      {copyState === "copied" ? "Copied" : "Copy owner link"}
+                    </Button>
+                    <p role="status" className="text-[13px] text-ink-faint">
+                      {copyState === "copied" ? "Owner link copied." : null}
+                    </p>
+                  </div>
+                  {copyState === "failed" ? (
+                    <div className="mt-3 space-y-1.5">
+                      <p className="text-[13px] text-destructive">
+                        The browser would not copy for you. Select the link and copy it by hand.
+                      </p>
+                      <textarea
+                        readOnly
+                        rows={3}
+                        aria-label="Your owner link"
+                        value={ownerLink(slug, ownerKey)}
+                        onFocus={(event) => event.currentTarget.select()}
+                        className="block w-full resize-none break-all border-2 border-border bg-background px-2 py-2 text-[15px] leading-snug text-ink-soft"
+                      />
+                    </div>
+                  ) : null}
+                </div>
+              </section>
+
+              <section aria-labelledby="device-heading" className="border-t-2 border-border pt-8">
+                <h2 id="device-heading" className="font-display text-3xl leading-none">
+                  This browser
+                </h2>
+                <p className="mt-1.5 max-w-prose text-[15px] leading-relaxed text-ink-soft">
+                  This browser holds the pod&rsquo;s owner key. Forgetting it leaves the pod in place, but this device
+                  stops being its owner.
+                </p>
+                <Button
+                  variant="pixel-outline"
+                  size="lg"
+                  className="mt-3 h-11 px-4 md:h-10"
+                  onClick={() => setForgetOpen(true)}
+                >
+                  Forget the owner key on this device
+                </Button>
+              </section>
+            </>
+          ) : null}
         </div>
       </main>
 
@@ -598,6 +1082,55 @@ export function PodSettingsPage() {
           you cannot record games or change these settings.
         </p>
         <p>Make sure the owner link is saved somewhere before you forget it.</p>
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={unlinkingPlayer !== null}
+        title={unlinkingPlayer ? `Unlink ${unlinkingPlayer.name}?` : "Unlink this name?"}
+        confirmLabel="Unlink name"
+        busyLabel="Unlinking…"
+        busy={unlinking}
+        error={unlinkError}
+        onConfirm={() => void confirmUnlink()}
+        onCancel={() => {
+          if (unlinking) return;
+          setUnlinkingPlayer(null);
+          setUnlinkError(null);
+        }}
+      >
+        {unlinkingPlayer ? (
+          <>
+            <p>
+              {unlinkingPlayer.name} stops being connected to the account that claimed it. The roster name and every
+              game stay exactly as they are.
+            </p>
+            <p>A new personal link can be made afterwards.</p>
+          </>
+        ) : null}
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={removingMember !== null}
+        title={removingMember ? `Remove ${removingMember.name}?` : "Remove this member?"}
+        confirmLabel="Remove member"
+        busyLabel="Removing…"
+        busy={removingMemberBusy}
+        error={removingMemberError}
+        onConfirm={() => void confirmRemoveMember()}
+        onCancel={() => {
+          if (removingMemberBusy) return;
+          setRemovingMember(null);
+          setRemovingMemberError(null);
+        }}
+      >
+        {removingMember ? (
+          <>
+            <p>
+              {removingMember.name} leaves this pod&rsquo;s accounts. Their claimed roster name, if any, stays on the
+              roster, and every game stays.
+            </p>
+            <p>They can claim a name again only with a new personal link.</p>
+          </>
+        ) : null}
       </ConfirmDialog>
     </div>
   );

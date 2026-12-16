@@ -1,3 +1,6 @@
+import { Fragment } from "react";
+import { Link } from "react-router";
+
 import { EmptyPanel } from "@/components/empty-panel";
 import { ManaPips } from "@/components/mana-pips";
 import { Button } from "@/components/ui/button";
@@ -15,9 +18,12 @@ type GameLogProps = {
   seasonLabel: string;
   canViewGames: boolean;
   isPrivate: boolean;
-  isOwner: boolean;
+  /** True for whoever may record, edit and delete games. */
+  canRecord: boolean;
   /** The pod has games in another season, so this season's emptiness is not the pod's first game. */
   hasGamesElsewhere: boolean;
+  /** Where a player's own page lives, when this pod has one. */
+  playerHref?: (playerId: string) => string | null;
   onRecordGame?: () => void;
   onEditGame?: (game: GameRecord) => void;
   onDeleteGame?: (game: GameRecord) => void;
@@ -25,6 +31,27 @@ type GameLogProps = {
 
 const SMALL_ACTION =
   "min-h-10 border-2 border-border px-2 text-[13px] font-bold uppercase tracking-[0.06em] text-ink-soft hover:border-foreground hover:text-foreground";
+
+function PlayerNameLink({
+  playerId,
+  players,
+  playerHref,
+  className,
+}: {
+  playerId: string;
+  players: readonly PlayerSummary[];
+  playerHref?: (playerId: string) => string | null;
+  className?: string;
+}) {
+  const name = players.find((player) => player.id === playerId)?.name ?? "Unknown player";
+  const href = playerHref?.(playerId) ?? null;
+  if (!href) return <span className={className}>{name}</span>;
+  return (
+    <Link to={href} className={cn(className, "hover:underline hover:underline-offset-4 focus-visible:underline")}>
+      {name}
+    </Link>
+  );
+}
 
 export function GameLog({
   games,
@@ -36,14 +63,14 @@ export function GameLog({
   seasonLabel,
   canViewGames,
   isPrivate,
-  isOwner,
+  canRecord,
   hasGamesElsewhere,
+  playerHref,
   onRecordGame,
   onEditGame,
   onDeleteGame,
 }: GameLogProps) {
   const selectedPlayer = selectedPlayerId ? players.find((player) => player.id === selectedPlayerId) : undefined;
-  const playerName = (id: string) => players.find((player) => player.id === id)?.name ?? "Unknown player";
 
   return (
     <section aria-labelledby="games-heading">
@@ -79,16 +106,18 @@ export function GameLog({
         <EmptyPanel title="The games are private" className="mt-4">
           <p>
             This pod is private. Its standings, top commanders and pairings stay public, but only the pod&rsquo;s owner
-            can see the game log.
+            and members can see the game log.
           </p>
           {isPrivate ? null : <p>The owner can change its games, and its privacy, from their own browser.</p>}
         </EmptyPanel>
       ) : games.length === 0 ? (
         <EmptyPanel
           className="mt-4"
-          title={hasGamesElsewhere ? `No games in ${seasonLabel}` : isOwner ? "Record your first game" : "No games recorded yet"}
+          title={
+            hasGamesElsewhere ? `No games in ${seasonLabel}` : canRecord ? "Record your first game" : "No games recorded yet"
+          }
           action={
-            isOwner && onRecordGame ? (
+            canRecord && onRecordGame ? (
               <Button variant="pixel" size="lg" className="h-11 px-4 md:h-10" onClick={onRecordGame}>
                 Record a game
               </Button>
@@ -100,7 +129,7 @@ export function GameLog({
               Nothing was played in {seasonLabel}. Pick another season above to look at its games, or record a game
               played in this one.
             </p>
-          ) : isOwner ? (
+          ) : canRecord ? (
             <p>
               The table is set. Add the first result of the season and the standings start keeping score. Everyone at
               the table counts, and the winner&rsquo;s commander is kept with the game.
@@ -116,9 +145,9 @@ export function GameLog({
         <ol aria-label={`Games in ${seasonLabel}, newest first`} className="mt-3 border-t-2 border-foreground">
           {games.map((game) => {
             const winnerCommander = game.table.find((seat) => seat.playerId === game.winnerId)?.commander ?? null;
-            const opponents = game.table
+            const opponentIds = game.table
               .filter((seat) => seat.playerId !== game.winnerId)
-              .map((seat) => playerName(seat.playerId));
+              .map((seat) => seat.playerId);
             const dimmed = selectedPlayerId !== null && !game.table.some((seat) => seat.playerId === selectedPlayerId);
             const unseen = unseenGameIds.has(game.id);
             const oneSidedness = oneSidednessLabel(game.oneSidedness);
@@ -132,7 +161,12 @@ export function GameLog({
 
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <span className="font-bold uppercase tracking-wide">{playerName(game.winnerId)}</span>
+                      <PlayerNameLink
+                        playerId={game.winnerId}
+                        players={players}
+                        playerHref={playerHref}
+                        className="font-bold uppercase tracking-wide"
+                      />
                       <span className="flex min-w-0 items-center gap-2 text-[15px]">
                         <ManaPips colors={winnerCommander?.colorIdentity ?? []} />
                         <span className="min-w-0 break-words text-ink-soft">
@@ -156,7 +190,19 @@ export function GameLog({
                       </span>
                     </div>
 
-                    <p className="mt-1 text-[15px] text-ink-soft">vs {opponents.join(", ")}</p>
+                    <p className="mt-1 text-[15px] text-ink-soft">
+                      vs{" "}
+                      {opponentIds.map((playerId, index) => (
+                        <Fragment key={playerId}>
+                          {index > 0 ? ", " : null}
+                          <PlayerNameLink playerId={playerId} players={players} playerHref={playerHref} />
+                        </Fragment>
+                      ))}
+                    </p>
+
+                    <p className="mt-1 text-[13px] text-ink-faint">
+                      {game.turnCount === null ? "Turn not recorded" : `Ended on turn ${game.turnCount}`}
+                    </p>
 
                     {game.howWon || oneSidedness || game.notes ? (
                       <div className="mt-1 space-y-0.5 text-[15px] leading-snug text-ink-soft">
@@ -174,7 +220,7 @@ export function GameLog({
                     ) : null}
                   </div>
 
-                  {isOwner && onEditGame && onDeleteGame ? (
+                  {canRecord && onEditGame && onDeleteGame ? (
                     <div className="flex w-full shrink-0 gap-2 sm:w-auto">
                       <button type="button" className={SMALL_ACTION} onClick={() => onEditGame(game)}>
                         Edit<span className="sr-only"> game from {formatGameDate(game.playedOn)}</span>

@@ -23,7 +23,7 @@ const commander: CommanderCard = {
   artist: "Example Artist",
 };
 
-const player: PlayerSummary = { id: "priya", name: "Priya", commander };
+const player: PlayerSummary = { id: "priya", name: "Priya", commander, claimed: true };
 
 function game(id: string, playedOn: string, createdAt: string): GameRecord {
   return {
@@ -36,6 +36,7 @@ function game(id: string, playedOn: string, createdAt: string): GameRecord {
     howWon: null,
     oneSidedness: null,
     notes: null,
+    turnCount: 7,
   };
 }
 
@@ -122,7 +123,7 @@ describe("game facts", () => {
 
   it("takes a player's colors from their usual commander", () => {
     expect(colorsForPlayer(player)).toEqual(["W", "U", "B", "G"]);
-    expect(colorsForPlayer({ id: "x", name: "X", commander: null })).toEqual([]);
+    expect(colorsForPlayer({ id: "x", name: "X", commander: null, claimed: false })).toEqual([]);
   });
 
   it("finds the commander a player used in a game", () => {

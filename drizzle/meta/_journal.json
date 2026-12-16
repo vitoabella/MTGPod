@@ -15,6 +15,13 @@
       "when": 1797418056575,
       "tag": "0001_secret_fabian_cortez",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797420604666,
+      "tag": "0002_quick_pete_wisdom",
+      "breakpoints": true
     }
   ]
 }

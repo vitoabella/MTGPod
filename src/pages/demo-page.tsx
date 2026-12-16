@@ -157,7 +157,7 @@ export function DemoPage() {
             seasonLabel={season?.label ?? ""}
             canViewGames
             isPrivate={false}
-            isOwner={false}
+            canRecord={false}
             hasGamesElsewhere={DEMO_POD.seasonIds.some((id) => id !== seasonId)}
           />
         </section>

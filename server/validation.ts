@@ -9,6 +9,7 @@ import {
   ONE_SIDEDNESS_MIN,
   isFlavorTag,
   type FlavorTag,
+  type PodRole,
 } from "../shared/api";
 import { isIsoDate } from "../shared/season";
 
@@ -36,6 +37,7 @@ export type GameDraft = {
   howWon: string | null;
   oneSidedness: number | null;
   notes: string | null;
+  turnCount: number;
 };
 
 export type CreatePlayerDraft = {
@@ -266,7 +268,20 @@ export function validateGameInput(
     }
   }
 
-  if (Object.keys(fields).length > 0 || playedOn === null) {
+  let turnCount: number | null = null;
+  const turnValue = body.turnCount;
+  if (
+    typeof turnValue === "number" &&
+    Number.isInteger(turnValue) &&
+    turnValue >= LIMITS.turnCountMin &&
+    turnValue <= LIMITS.turnCountMax
+  ) {
+    turnCount = turnValue;
+  } else {
+    fields.turnCount = `Use a whole number from ${LIMITS.turnCountMin} to ${LIMITS.turnCountMax}.`;
+  }
+
+  if (Object.keys(fields).length > 0 || playedOn === null || turnCount === null) {
     return { ok: false, fields };
   }
 
@@ -280,6 +295,7 @@ export function validateGameInput(
       howWon,
       oneSidedness,
       notes,
+      turnCount,
     },
   };
 }
@@ -395,4 +411,17 @@ export function validatePodUpdateInput(body: unknown): Validation<PodUpdateDraft
 
   if (Object.keys(fields).length > 0) return { ok: false, fields };
   return { ok: true, value };
+}
+
+const POD_ROLES: readonly PodRole[] = ["owner", "recorder", "member"];
+
+/** The role in a MemberRoleRequest. */
+export function validateMemberRoleInput(body: unknown): Validation<PodRole> {
+  if (!isRecord(body)) return { ok: false, fields: { body: "Send a JSON object." } };
+
+  const role = body.role;
+  if (typeof role !== "string" || !(POD_ROLES as readonly string[]).includes(role)) {
+    return { ok: false, fields: { role: "Use owner, recorder or member." } };
+  }
+  return { ok: true, value: role as PodRole };
 }

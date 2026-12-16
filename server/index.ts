@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { generateText as aiGenerateText } from "ai";
 
 import { getModel, isAiConfigured } from "./ai";
+import { createAccounts } from "./accounts";
 import { createApp } from "./app";
 import { auth } from "./auth";
 import { createDb } from "./db";
@@ -14,10 +15,18 @@ const aiConfigured = isAiConfigured();
 const db = createDb();
 if (!db.orm) throw new Error("The database handle is missing its Drizzle connection.");
 
+// Better Auth owns sessions; the accounts service only reads them and its user table.
+const accounts = createAccounts(async (headers) => {
+  const session = await auth.api.getSession({ headers });
+  if (!session?.user) return null;
+  return { id: session.user.id, email: session.user.email, name: session.user.name };
+}, db.orm);
+
 const app = createApp({
   db,
   store: createStore(db.orm),
   scryfall: createScryfallClient(),
+  accounts,
   auth,
   aiConfigured,
   generateText: aiConfigured

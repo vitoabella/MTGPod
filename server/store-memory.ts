@@ -6,6 +6,7 @@ import {
   type GameInput,
   type Store,
   type StoredGame,
+  type StoredMember,
   type StoredPlayer,
   type StoredPod,
 } from "./store";
@@ -28,6 +29,16 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
   const playerRows = new Map<string, StoredPlayer>();
   const gameRows = new Map<string, StoredGame>();
   const commanderRows = new Map<string, CommanderCard>();
+  const memberRows = new Map<string, StoredMember>();
+
+  const memberKey = (podId: string, userId: string) => `${podId}:${userId}`;
+  const membersOf = (podId: string) =>
+    [...memberRows.values()]
+      .filter((member) => member.podId === podId)
+      .sort(
+        (a, b) =>
+          b.createdAt.getTime() - a.createdAt.getTime() || a.userId.localeCompare(b.userId),
+      );
 
   const playersOf = (podId: string) =>
     [...playerRows.values()]
@@ -62,6 +73,10 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
           podId: pod.id,
           name: player.name,
           commanderCardId: player.commanderCardId,
+          accountId: null,
+          claimedAt: null,
+          claimTokenHash: null,
+          claimTokenCreatedAt: null,
           createdAt: stamp(),
         };
         playerRows.set(row.id, row);
@@ -75,6 +90,11 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
       return [...podRows.values()].find((pod) => pod.slug === slug) ?? null;
     },
 
+    async findPodsByIds(ids) {
+      const wanted = new Set(ids);
+      return [...podRows.values()].filter((pod) => wanted.has(pod.id));
+    },
+
     async updatePod(podId, input) {
       const pod = podRows.get(podId);
       if (!pod) return null;
@@ -82,6 +102,40 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
       if (input.tagline !== undefined) pod.tagline = input.tagline;
       if (input.isPrivate !== undefined) pod.isPrivate = input.isPrivate;
       return pod;
+    },
+
+    async findMember(podId, userId) {
+      return memberRows.get(memberKey(podId, userId)) ?? null;
+    },
+
+    async listMembers(podId) {
+      return membersOf(podId);
+    },
+
+    async membershipsForUser(userId) {
+      return [...memberRows.values()].filter((member) => member.userId === userId);
+    },
+
+    async upsertMember(podId, userId, role) {
+      const existing = memberRows.get(memberKey(podId, userId));
+      if (existing) {
+        existing.role = role;
+        return existing;
+      }
+      const member: StoredMember = { podId, userId, role, createdAt: stamp() };
+      memberRows.set(memberKey(podId, userId), member);
+      return member;
+    },
+
+    async updateMemberRole(podId, userId, role) {
+      const member = memberRows.get(memberKey(podId, userId));
+      if (!member) return null;
+      member.role = role;
+      return member;
+    },
+
+    async removeMember(podId, userId) {
+      return memberRows.delete(memberKey(podId, userId));
     },
 
     async listPlayers(podId) {
@@ -100,6 +154,10 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
         podId,
         name: input.name,
         commanderCardId: input.commanderCardId,
+        accountId: null,
+        claimedAt: null,
+        claimTokenHash: null,
+        claimTokenCreatedAt: null,
         createdAt: stamp(),
       };
       playerRows.set(player.id, player);
@@ -130,9 +188,64 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
       return true;
     },
 
+    async playerByAccount(podId, accountId) {
+      return (
+        [...playerRows.values()].find(
+          (player) => player.podId === podId && player.accountId === accountId,
+        ) ?? null
+      );
+    },
+
+    async playersClaimedBy(accountId) {
+      return [...playerRows.values()].filter((player) => player.accountId === accountId);
+    },
+
+    async createClaimLink(podId, playerId, tokenHash, createdAt) {
+      const player = playerRows.get(playerId);
+      if (!player || player.podId !== podId) return null;
+      player.claimTokenHash = tokenHash;
+      player.claimTokenCreatedAt = createdAt;
+      return player;
+    },
+
+    async claimPlayer(podId, playerId, accountId, claimedAt) {
+      const player = playerRows.get(playerId);
+      if (!player || player.podId !== podId) return null;
+      player.accountId = accountId;
+      player.claimedAt = claimedAt;
+      player.claimTokenHash = null;
+      player.claimTokenCreatedAt = null;
+      if (!memberRows.has(memberKey(podId, accountId))) {
+        memberRows.set(memberKey(podId, accountId), {
+          podId,
+          userId: accountId,
+          role: "member",
+          createdAt: stamp(),
+        });
+      }
+      return player;
+    },
+
+    async unlinkPlayer(podId, playerId) {
+      const player = playerRows.get(playerId);
+      if (!player || player.podId !== podId) return null;
+      player.accountId = null;
+      player.claimedAt = null;
+      player.claimTokenHash = null;
+      player.claimTokenCreatedAt = null;
+      return player;
+    },
+
     async listGamesInRange(podId, from, to) {
       return [...gameRows.values()]
         .filter((game) => game.podId === podId && game.playedOn >= from && game.playedOn <= to)
+        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+        .map((game) => ({ ...game, table: [...game.table] }));
+    },
+
+    async listGames(podId) {
+      return [...gameRows.values()]
+        .filter((game) => game.podId === podId)
         .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
         .map((game) => ({ ...game, table: [...game.table] }));
     },
@@ -169,6 +282,7 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
         howWon: input.howWon,
         notes: input.notes,
         oneSidedness: input.oneSidedness,
+        turnCount: input.turnCount,
         idempotencyKey,
         createdAt: at,
         updatedAt: at,
@@ -187,6 +301,7 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
       game.howWon = input.howWon;
       game.notes = input.notes;
       game.oneSidedness = input.oneSidedness;
+      game.turnCount = input.turnCount;
       game.updatedAt = stamp();
       game.table = input.table.map((seat) => ({ ...seat }));
       return { ...game, table: [...game.table] };

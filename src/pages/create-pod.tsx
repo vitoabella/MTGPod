@@ -393,7 +393,7 @@ export function CreatePodPage() {
                   <span className="min-w-0 text-base leading-snug">
                     <span className="font-bold uppercase tracking-wide">Private</span>
                     <span className="mt-0.5 block text-[15px] text-ink-soft">
-                      Only you see the games. Standings, top commanders and pairings stay public.
+                      Only you and the pod's members see the games. Standings, top commanders and pairings stay public.
                     </span>
                   </span>
                 </label>

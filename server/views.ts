@@ -35,6 +35,7 @@ export function buildPlayerSummary(
     id: player.id,
     name: player.name,
     commander: player.commanderCardId ? (cards.get(player.commanderCardId) ?? null) : null,
+    claimed: player.accountId !== null,
   };
 }
 
@@ -54,6 +55,7 @@ export function buildGameRecord(game: StoredGame, cards: ReadonlyMap<string, Com
     howWon: game.howWon,
     oneSidedness: game.oneSidedness,
     notes: game.notes,
+    turnCount: game.turnCount,
   };
 }
 

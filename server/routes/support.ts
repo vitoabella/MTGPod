@@ -5,8 +5,12 @@ import {
   OWNER_KEY_HEADER,
   type ApiError,
   type ApiErrorCode,
+  type PodAccess,
+  type PodRole,
+  type SessionUser,
 } from "../../shared/api";
 import { currentSeason, seasonById, type Season } from "../../shared/season";
+import type { Accounts } from "../accounts";
 import { UnknownCommanderError, type CommanderResolver } from "../commanders";
 import { ownerKeyMatches } from "../owner-key";
 import { ScryfallUnavailableError } from "../scryfall";
@@ -16,6 +20,7 @@ import type { FieldErrors } from "../validation";
 export type RouteDeps = {
   store: Store;
   commanders: CommanderResolver;
+  accounts: Accounts;
   now: () => Date;
 };
 
@@ -39,10 +44,19 @@ export const conflict = (c: Context, error = "That name is already taken.") =>
   fail(c, 409, "conflict", error);
 
 export const privateGames = (c: Context) =>
-  fail(c, 403, "private_games", "This pod's game log is visible only to its owner.");
+  fail(c, 403, "private_games", "This pod's game log is visible only to its owner and members.");
 
 export const scryfallUnavailable = (c: Context) =>
   fail(c, 503, "scryfall_unavailable", "Commanders can't be looked up right now.");
+
+export const signInRequired = (c: Context) =>
+  fail(c, 401, "sign_in_required", "Sign in to do this.");
+
+export const notAllowed = (c: Context, message = "You may not do this in this pod.") =>
+  fail(c, 403, "not_allowed", message);
+
+export const invalidClaimLink = (c: Context) =>
+  fail(c, 403, "invalid_claim_link", "This personal link is missing or no longer valid.");
 
 /** The JSON body, or undefined when it is missing or not JSON. */
 export function readJson(c: Context): Promise<unknown> {
@@ -67,24 +81,77 @@ export function ownerKeyFrom(c: Context): string | null {
   return key.length === 0 ? null : key;
 }
 
-/** True when the caller sent this pod's owner key. */
-export function isOwnerRequest(c: Context, pod: StoredPod): boolean {
+/** Who is asking, and what they hold for this pod. */
+export type Caller = {
+  user: SessionUser | null;
+  /** The signed-in visitor's membership role, or null. */
+  role: PodRole | null;
+  /** The roster name this account has claimed in this pod, or null. */
+  playerId: string | null;
+  keyPresent: boolean;
+  keyValid: boolean;
+};
+
+/** Resolves the signed-in visitor, their membership and their claimed name. */
+export async function callerFor(c: Context, pod: StoredPod, deps: RouteDeps): Promise<Caller> {
+  const user = await deps.accounts.sessionUser(c.req.raw.headers);
+  const membership = user ? await deps.store.findMember(pod.id, user.id) : null;
+  const claimed = user ? await deps.store.playerByAccount(pod.id, user.id) : null;
   const key = ownerKeyFrom(c);
-  return key !== null && ownerKeyMatches(key, pod.ownerKeyHash);
+
+  return {
+    user,
+    role: membership?.role ?? null,
+    playerId: claimed?.id ?? null,
+    keyPresent: key !== null,
+    keyValid: key !== null && ownerKeyMatches(key, pod.ownerKeyHash),
+  };
 }
 
+export function accessFor(pod: StoredPod, caller: Caller): PodAccess {
+  const isOwner = caller.keyValid || caller.role === "owner";
+  const canRecord = caller.keyValid || caller.role === "owner" || caller.role === "recorder";
+
+  return {
+    isOwner,
+    canRecord,
+    canViewGames: !pod.isPrivate || isOwner || caller.role !== null,
+    role: caller.role,
+    user: caller.user,
+    playerId: caller.playerId,
+  };
+}
+
+const keyRequired = (c: Context) =>
+  fail(c, 401, "owner_key_required", `Send the pod's owner key in the ${OWNER_KEY_HEADER} header.`);
+
+const notOwner = (c: Context) =>
+  fail(c, 403, "not_owner", "That owner key does not match this pod.");
+
 /**
- * Answers 401 when the owner key is missing and 403 when it is wrong.
- * Returns null when the caller may go ahead.
+ * Owner-only actions: the owner key or a signed-in owner. Someone signed in
+ * without the role gets not_allowed; anonymous callers keep the old answers.
  */
-export function requireOwner(c: Context, pod: StoredPod): Response | null {
+export function requirePodOwner(c: Context, caller: Caller): Response | null {
+  if (caller.keyValid || caller.role === "owner") return null;
+  if (caller.user !== null) return notAllowed(c);
+  if (caller.keyPresent) return notOwner(c);
+  return keyRequired(c);
+}
+
+/** Saving, editing and deleting games and players: owner key, owner or recorder. */
+export function requireRecord(c: Context, caller: Caller): Response | null {
+  if (caller.keyValid || caller.role === "owner" || caller.role === "recorder") return null;
+  if (caller.user !== null) return notAllowed(c);
+  if (caller.keyPresent) return notOwner(c);
+  return keyRequired(c);
+}
+
+/** Attaching an account to a pod needs the key itself, not only an owner role. */
+export function requireOwnerKey(c: Context, pod: StoredPod): Response | null {
   const key = ownerKeyFrom(c);
-  if (key === null) {
-    return fail(c, 401, "owner_key_required", `Send the pod's owner key in the ${OWNER_KEY_HEADER} header.`);
-  }
-  if (!ownerKeyMatches(key, pod.ownerKeyHash)) {
-    return fail(c, 403, "not_owner", "That owner key does not match this pod.");
-  }
+  if (key === null) return keyRequired(c);
+  if (!ownerKeyMatches(key, pod.ownerKeyHash)) return notOwner(c);
   return null;
 }
 

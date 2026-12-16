@@ -5,20 +5,28 @@
  */
 import {
   API,
+  CLAIM_TOKEN_HEADER,
   IDEMPOTENCY_HEADER,
   OWNER_KEY_HEADER,
   type ApiError,
   type ApiErrorCode,
+  type ClaimLinkResponse,
+  type ClaimStatusResponse,
   type CommanderCard,
   type CommanderSearchResponse,
   type CreatePodRequest,
   type CreatePodResponse,
   type GameListResponse,
+  type MePodsResponse,
+  type MemberListResponse,
+  type MemberRoleRequest,
   type PlayerInput,
   type PlayerListResponse,
   type PlayerResponse,
+  type PlayerStatsResponse,
   type PodAccess,
   type PodResponse,
+  type PodRole,
   type SaveGameRequest,
   type SaveGameResponse,
   type UpdatePlayerRequest,
@@ -34,12 +42,15 @@ export const NETWORK_ERROR_MESSAGE =
 
 const FALLBACK_MESSAGES: Record<RequestFailureCode, string> = {
   invalid: "Some details need fixing before this can be saved.",
-  owner_key_required: "This pod needs its owner link. Open the link you saved when you made the pod.",
-  not_owner: "That owner link does not match this pod. Open the link you saved when you made the pod.",
-  private_games: "Only this pod's owner can see its games.",
+  owner_key_required: "This pod needs its owner link or an owner account. Open the link you saved, or sign in as an owner.",
+  not_owner: "You are not an owner of this pod.",
+  private_games: "Only this pod's owner and members can see its games.",
   not_found: "There is no pod at this address.",
   conflict: "That change conflicts with what is already saved.",
   scryfall_unavailable: "Commander search is unavailable right now. Scryfall did not answer.",
+  sign_in_required: "Sign in to do that.",
+  not_allowed: "Your account is not allowed to do that in this pod.",
+  invalid_claim_link: "This personal link is missing or no longer valid.",
   network: NETWORK_ERROR_MESSAGE,
   unexpected: "The server returned something unexpected. Try again.",
 };
@@ -81,12 +92,14 @@ function isApiError(value: unknown): value is ApiError {
 }
 
 type RequestOptions = {
-  method?: "GET" | "POST" | "PATCH" | "DELETE";
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: unknown;
   /** Sent in the owner header, never in the URL or the body. */
   ownerKey?: string | null;
   /** Sent only when a POST may be retried; the API returns the first save for the same key. */
   idempotencyKey?: string | null;
+  /** The token from a personal link, sent only in this header. */
+  claimToken?: string | null;
   signal?: AbortSignal;
 };
 
@@ -95,6 +108,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   if (options.body !== undefined) headers["content-type"] = "application/json";
   if (options.ownerKey) headers[OWNER_KEY_HEADER] = options.ownerKey;
   if (options.idempotencyKey) headers[IDEMPOTENCY_HEADER] = options.idempotencyKey;
+  if (options.claimToken) headers[CLAIM_TOKEN_HEADER] = options.claimToken;
 
   let response: Response;
   try {
@@ -159,6 +173,11 @@ export const api = {
     return request<GameListResponse>(API.games(slug, seasonId), { ownerKey, signal });
   },
 
+  /** One player's page over every season. Public, like the pod's statistics. */
+  getPlayerStats(slug: string, playerId: string, signal?: AbortSignal): Promise<PlayerStatsResponse> {
+    return request<PlayerStatsResponse>(API.playerStats(slug, playerId), { signal });
+  },
+
   createPod(body: CreatePodRequest, signal?: AbortSignal): Promise<CreatePodResponse> {
     return request<CreatePodResponse>(API.createPod(), { method: "POST", body, signal });
   },
@@ -166,7 +185,7 @@ export const api = {
   updatePod(
     slug: string,
     body: UpdatePodRequest,
-    ownerKey: string,
+    ownerKey?: string | null,
     signal?: AbortSignal,
   ): Promise<PodResponse> {
     return request<PodResponse>(API.pod(slug), { method: "PATCH", body, ownerKey, signal });
@@ -175,7 +194,7 @@ export const api = {
   saveGame(
     slug: string,
     body: SaveGameRequest,
-    ownerKey: string,
+    ownerKey?: string | null,
     options: { idempotencyKey?: string | null; signal?: AbortSignal } = {},
   ): Promise<SaveGameResponse> {
     return request<SaveGameResponse>(API.games(slug), {
@@ -191,7 +210,7 @@ export const api = {
     slug: string,
     gameId: string,
     body: SaveGameRequest,
-    ownerKey: string,
+    ownerKey?: string | null,
     signal?: AbortSignal,
   ): Promise<SaveGameResponse> {
     return request<SaveGameResponse>(API.game(slug, gameId), {
@@ -203,11 +222,16 @@ export const api = {
   },
 
   /** The contract names no response body for a delete; whatever comes back is ignored. */
-  async deleteGame(slug: string, gameId: string, ownerKey: string, signal?: AbortSignal): Promise<void> {
+  async deleteGame(slug: string, gameId: string, ownerKey?: string | null, signal?: AbortSignal): Promise<void> {
     await request<unknown>(API.game(slug, gameId), { method: "DELETE", ownerKey, signal });
   },
 
-  addPlayer(slug: string, body: PlayerInput, ownerKey: string, signal?: AbortSignal): Promise<PlayerResponse> {
+  addPlayer(
+    slug: string,
+    body: PlayerInput,
+    ownerKey?: string | null,
+    signal?: AbortSignal,
+  ): Promise<PlayerResponse> {
     return request<PlayerResponse>(API.players(slug), {
       method: "POST",
       body,
@@ -220,7 +244,7 @@ export const api = {
     slug: string,
     playerId: string,
     body: UpdatePlayerRequest,
-    ownerKey: string,
+    ownerKey?: string | null,
     signal?: AbortSignal,
   ): Promise<PlayerResponse> {
     return request<PlayerResponse>(API.player(slug, playerId), {
@@ -232,7 +256,7 @@ export const api = {
   },
 
   /** The contract names no response body for a player delete; whatever comes back is ignored. */
-  async deletePlayer(slug: string, playerId: string, ownerKey: string, signal?: AbortSignal): Promise<void> {
+  async deletePlayer(slug: string, playerId: string, ownerKey?: string | null, signal?: AbortSignal): Promise<void> {
     await request<unknown>(API.player(slug, playerId), { method: "DELETE", ownerKey, signal });
   },
 
@@ -240,5 +264,70 @@ export const api = {
     return request<CommanderSearchResponse>(API.commanderSearch(query), { signal }).then(
       (response) => response.cards,
     );
+  },
+
+  /** Whether a personal link can still be used, and whose name it is. */
+  getClaimStatus(
+    slug: string,
+    playerId: string,
+    claimToken: string,
+    signal?: AbortSignal,
+  ): Promise<ClaimStatusResponse> {
+    return request<ClaimStatusResponse>(API.claim(slug, playerId), { claimToken, signal });
+  },
+
+  /** Claims the name for the signed-in visitor. The personal link supplies the claim token. */
+  async claimPlayer(slug: string, playerId: string, claimToken: string, signal?: AbortSignal): Promise<void> {
+    await request<unknown>(API.claim(slug, playerId), { method: "POST", claimToken, signal });
+  },
+
+  /** Owner only. Makes a new personal link; the token is returned once. */
+  createClaimLink(
+    slug: string,
+    playerId: string,
+    ownerKey?: string | null,
+    signal?: AbortSignal,
+  ): Promise<ClaimLinkResponse> {
+    return request<ClaimLinkResponse>(API.claimLink(slug, playerId), {
+      method: "POST",
+      ownerKey,
+      signal,
+    });
+  },
+
+  /** Owner only. Unlinks the claimed name from its account. */
+  async deleteClaimLink(slug: string, playerId: string, ownerKey?: string | null, signal?: AbortSignal): Promise<void> {
+    await request<unknown>(API.claimLink(slug, playerId), { method: "DELETE", ownerKey, signal });
+  },
+
+  /** Adds the signed-in visitor as an owner. Needs the pod's owner key. */
+  async attachOwner(slug: string, ownerKey: string, signal?: AbortSignal): Promise<void> {
+    await request<unknown>(API.attachOwner(slug), { method: "POST", ownerKey, signal });
+  },
+
+  getMembers(slug: string, ownerKey?: string | null, signal?: AbortSignal): Promise<MemberListResponse> {
+    return request<MemberListResponse>(API.members(slug), { ownerKey, signal });
+  },
+
+  /** Owner only. The contract names no response body; the members list is reloaded. */
+  async updateMemberRole(
+    slug: string,
+    userId: string,
+    role: PodRole,
+    ownerKey?: string | null,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    const body: MemberRoleRequest = { role };
+    await request<unknown>(API.member(slug, userId), { method: "PUT", body, ownerKey, signal });
+  },
+
+  /** Owner only. The contract names no response body. */
+  async removeMember(slug: string, userId: string, ownerKey?: string | null, signal?: AbortSignal): Promise<void> {
+    await request<unknown>(API.member(slug, userId), { method: "DELETE", ownerKey, signal });
+  },
+
+  /** The signed-in visitor's pods. Uses the session cookie; needs no owner key. */
+  getMePods(signal?: AbortSignal): Promise<MePodsResponse> {
+    return request<MePodsResponse>(API.mePods(), { signal });
   },
 };

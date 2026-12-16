@@ -59,6 +59,16 @@ describe("demo pod", () => {
     }
   });
 
+  it("keeps a turn on every new game and one older game without one", () => {
+    const withTurn = DEMO_GAMES.filter((game) => game.turnCount !== null);
+    const withoutTurn = DEMO_GAMES.filter((game) => game.turnCount === null);
+    expect(withTurn.length).toBeGreaterThan(0);
+    expect(withoutTurn).toHaveLength(1);
+    for (const game of withTurn) {
+      expect(Number.isInteger(game.turnCount), game.id).toBe(true);
+    }
+  });
+
   it("keeps the held NEW mark on a real game, won by Priya", () => {
     const unseen = DEMO_GAMES.find((game) => game.id === DEMO_UNSEEN_GAME_ID);
     expect(unseen).toBeDefined();

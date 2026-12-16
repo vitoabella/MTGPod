@@ -1,12 +1,18 @@
 import { useEffect } from "react";
-import { BrowserRouter, Route, Routes, useLocation } from "react-router";
+import { BrowserRouter, Route, Routes, useLocation, useNavigate } from "react-router";
 
+import { adoptClaimTokenFromLocation } from "@/lib/claim-token";
+import { ClaimPage } from "@/pages/claim-page";
 import { CreatePodPage } from "@/pages/create-pod";
 import { DemoPage } from "@/pages/demo-page";
 import { HomePage } from "@/pages/home";
 import { NotFoundPage } from "@/pages/not-found";
+import { PlayerPage } from "@/pages/player-page";
 import { PodPage } from "@/pages/pod-page";
 import { PodSettingsPage } from "@/pages/pod-settings";
+import { ProfilePage } from "@/pages/profile-page";
+import { SignInPage } from "@/pages/sign-in";
+import { SignUpPage } from "@/pages/sign-up";
 
 /** A tab that changes pod addresses starts at the top; in-page anchors stay put. */
 function ScrollToTop() {
@@ -20,14 +26,37 @@ function ScrollToTop() {
   return null;
 }
 
+/**
+ * A personal link pasted while the app is already open changes only the hash.
+ * Keep its token in this tab and move on to the claim page.
+ */
+function ClaimLinkAdoption() {
+  const { hash } = useLocation();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!hash.startsWith("#claim=")) return;
+    const adopted = adoptClaimTokenFromLocation();
+    if (adopted?.redirectTo) navigate(adopted.redirectTo, { replace: true });
+  }, [hash, navigate]);
+
+  return null;
+}
+
 function App() {
   return (
     <BrowserRouter>
       <ScrollToTop />
+      <ClaimLinkAdoption />
       <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/create" element={<CreatePodPage />} />
+        <Route path="/signin" element={<SignInPage />} />
+        <Route path="/signup" element={<SignUpPage />} />
+        <Route path="/me" element={<ProfilePage />} />
         <Route path="/p/:slug/settings" element={<PodSettingsPage />} />
+        <Route path="/p/:slug/players/:playerId/claim" element={<ClaimPage />} />
+        <Route path="/p/:slug/players/:playerId" element={<PlayerPage />} />
         <Route path="/p/:slug" element={<PodPage />} />
         <Route path="/demo" element={<DemoPage />} />
         <Route path="*" element={<NotFoundPage />} />

@@ -3,16 +3,22 @@ import { describe, expect, it } from "vitest";
 import type {
   AccessResponse,
   ApiError,
+  ClaimLinkResponse,
+  ClaimStatusResponse,
   CommanderCard,
   CommanderSearchResponse,
   CreatePodResponse,
   GameListResponse,
+  MePodsResponse,
+  MemberListResponse,
   PlayerListResponse,
   PlayerResponse,
   PodResponse,
   SaveGameResponse,
+  SessionUser,
   StatsResponse,
 } from "../shared/api";
+import type { Accounts } from "./accounts";
 import { createApp } from "./app";
 import { ScryfallUnavailableError, type ScryfallClient } from "./scryfall";
 import { createMemoryStore } from "./store-memory";
@@ -68,16 +74,47 @@ function fakeScryfall(
   };
 }
 
-function setup(options: { scryfall?: ScryfallClient; cards?: CommanderCard[] } = {}) {
+const USERS = {
+  alice: { id: "user-alice", email: "alice@example.com", name: "Alice" },
+  bob: { id: "user-bob", email: "bob@example.com", name: "Bob" },
+  cara: { id: "user-cara", email: "cara@example.com", name: "Cara" },
+} satisfies Record<string, SessionUser>;
+
+/** Reads a test-only header, so tests never touch Better Auth or a database. */
+function fakeAccounts(): Accounts {
+  return {
+    async sessionUser(headers) {
+      const name = headers.get("x-test-user");
+      if (!name) return null;
+      return (USERS as Record<string, SessionUser>)[name] ?? null;
+    },
+    async profiles(ids) {
+      const wanted = new Set(ids);
+      const profiles = new Map<string, SessionUser>();
+      for (const user of Object.values(USERS)) {
+        if (wanted.has(user.id)) profiles.set(user.id, user);
+      }
+      return profiles;
+    },
+  };
+}
+
+const asUser = (name: keyof typeof USERS) => ({ "x-test-user": name });
+
+function setup(
+  options: { scryfall?: ScryfallClient; cards?: CommanderCard[]; accounts?: Accounts } = {},
+) {
   const store = createMemoryStore({ now: () => NOW });
   const scryfall = options.scryfall ?? fakeScryfall(options.cards);
+  const accounts = options.accounts ?? fakeAccounts();
   const app = createApp({
     db: { query: async () => ({ rows: [] }) },
     store,
     scryfall,
+    accounts,
     now: () => NOW,
   });
-  return { app, store, scryfall };
+  return { app, store, scryfall, accounts };
 }
 
 function request(app: ReturnType<typeof createApp>, path: string, init: RequestInit = {}) {
@@ -100,9 +137,27 @@ function patch(app: ReturnType<typeof createApp>, path: string, body: unknown, h
   });
 }
 
+function put(app: ReturnType<typeof createApp>, path: string, body: unknown, headers: Record<string, string> = {}) {
+  return request(app, path, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...headers },
+    body: JSON.stringify(body),
+  });
+}
+
 const asJson = async <T>(response: Response): Promise<T> => (await response.json()) as T;
 
 const owner = (key: string) => ({ "x-owner-key": key });
+
+const fullAccess = (overrides: Partial<AccessResponse> = {}): AccessResponse => ({
+  isOwner: false,
+  canRecord: false,
+  canViewGames: true,
+  role: null,
+  user: null,
+  playerId: null,
+  ...overrides,
+});
 
 async function createPod(
   app: ReturnType<typeof createApp>,
@@ -141,6 +196,7 @@ function gameBody(players: PlayerListResponse["players"], overrides: Record<stri
     howWon: "Overrun on turn 8",
     oneSidedness: 4,
     notes: "Good game",
+    turnCount: 8,
     ...overrides,
   };
 }
@@ -167,12 +223,12 @@ describe("pods", () => {
     expect(pod?.ownerKeyHash).not.toBe(created.ownerToken);
 
     const stranger = await asJson<AccessResponse>(await request(app, `/api/pods/${slug}/access`));
-    expect(stranger).toEqual({ isOwner: false, canViewGames: true });
+    expect(stranger).toEqual(fullAccess());
 
     const withKey = await asJson<AccessResponse>(
       await request(app, `/api/pods/${slug}/access`, { headers: owner(created.ownerToken) }),
     );
-    expect(withKey).toEqual({ isOwner: true, canViewGames: true });
+    expect(withKey).toEqual(fullAccess({ isOwner: true, canRecord: true }));
 
     const withWrongKey = await asJson<AccessResponse>(
       await request(app, `/api/pods/${slug}/access`, { headers: owner("not-the-key") }),
@@ -290,12 +346,12 @@ describe("access and private pods", () => {
     );
 
     const strangerAccess = await asJson<AccessResponse>(await request(app, `/api/pods/${slug}/access`));
-    expect(strangerAccess).toEqual({ isOwner: false, canViewGames: false });
+    expect(strangerAccess).toEqual(fullAccess({ canViewGames: false }));
 
     const ownerAccess = await asJson<AccessResponse>(
       await request(app, `/api/pods/${slug}/access`, { headers: owner(created.ownerToken) }),
     );
-    expect(ownerAccess).toEqual({ isOwner: true, canViewGames: true });
+    expect(ownerAccess).toEqual(fullAccess({ isOwner: true, canRecord: true }));
 
     const games = await request(app, `/api/pods/${slug}/games`);
     expect(games.status).toBe(403);
@@ -391,7 +447,7 @@ describe("games", () => {
     const error = await asJson<ApiError>(response);
     expect(error.code).toBe("invalid");
     expect(Object.keys(error.fields ?? {})).toEqual(
-      expect.arrayContaining(["playedOn", "winnerId", "table", "flavor", "howWon", "oneSidedness", "notes"]),
+      expect.arrayContaining(["playedOn", "winnerId", "table", "flavor", "howWon", "oneSidedness", "notes", "turnCount"]),
     );
 
     const unknownPlayer = await post(
@@ -731,7 +787,7 @@ describe("pod settings", () => {
 
     // The owner key and slug did not change.
     const access = await asJson<AccessResponse>(await request(app, `${url}/access`, { headers: key }));
-    expect(access).toEqual({ isOwner: true, canViewGames: true });
+    expect(access).toEqual(fullAccess({ isOwner: true, canRecord: true }));
 
     // An empty or null tagline removes it.
     for (const tagline of ["", "   ", null]) {
@@ -923,5 +979,557 @@ describe("unknown resources", () => {
       const response = await request(app, path);
       expect(response.status).toBe(404);
     }
+  });
+});
+
+async function makeClaimLink(
+  app: ReturnType<typeof createApp>,
+  slug: string,
+  playerId: string,
+  key: Record<string, string>,
+): Promise<string> {
+  const response = await post(app, `/api/pods/${slug}/players/${playerId}/claim-link`, {}, key);
+  expect(response.status).toBe(200);
+  return (await asJson<ClaimLinkResponse>(response)).claimToken;
+}
+
+const claimHeader = (token: string) => ({ "x-claim-token": token });
+
+async function accessAs(
+  app: ReturnType<typeof createApp>,
+  slug: string,
+  user: keyof typeof USERS,
+): Promise<AccessResponse> {
+  const response = await request(app, `/api/pods/${slug}/access`, { headers: asUser(user) });
+  expect(response.status).toBe(200);
+  return asJson<AccessResponse>(response);
+}
+
+describe("turn count", () => {
+  it("requires a whole number within the limits on save and edit", async () => {
+    const { app } = setup();
+    const created = await createPod(app);
+    const players = (await roster(app, created.pod.slug)).players;
+    const url = `/api/pods/${created.pod.slug}/games`;
+    const key = owner(created.ownerToken);
+
+    for (const value of [undefined, 0, 100, 4.5, "8", null]) {
+      const body: Record<string, unknown> = gameBody(players);
+      if (value === undefined) delete body.turnCount;
+      else body.turnCount = value;
+
+      const response = await post(app, url, body, key);
+      expect(response.status).toBe(400);
+      expect((await asJson<ApiError>(response)).fields).toHaveProperty("turnCount");
+    }
+
+    const saved = await post(app, url, gameBody(players, { turnCount: 99 }), key);
+    expect(saved.status).toBe(201);
+    const game = (await asJson<SaveGameResponse>(saved)).game;
+    expect(game.turnCount).toBe(99);
+
+    const withoutTurn = gameBody(players) as Record<string, unknown>;
+    delete withoutTurn.turnCount;
+    const badEdit = await patch(app, `/api/pods/${created.pod.slug}/games/${game.id}`, withoutTurn, key);
+    expect(badEdit.status).toBe(400);
+    expect((await asJson<ApiError>(badEdit)).fields).toHaveProperty("turnCount");
+
+    const edited = await patch(
+      app,
+      `/api/pods/${created.pod.slug}/games/${game.id}`,
+      gameBody(players, { turnCount: 3 }),
+      key,
+    );
+    expect(edited.status).toBe(200);
+    expect((await asJson<SaveGameResponse>(edited)).game.turnCount).toBe(3);
+  });
+});
+
+describe("signed-in roles", () => {
+  it("attaches an account as owner with the owner key and a session", async () => {
+    const { app } = setup();
+    const created = await createPod(app);
+    const ownerUrl = `/api/pods/${created.pod.slug}/owner`;
+    const key = owner(created.ownerToken);
+
+    const noSession = await post(app, ownerUrl, {}, key);
+    expect(noSession.status).toBe(401);
+    expect((await asJson<ApiError>(noSession)).code).toBe("sign_in_required");
+
+    const noKey = await post(app, ownerUrl, {}, asUser("alice"));
+    expect(noKey.status).toBe(401);
+    expect((await asJson<ApiError>(noKey)).code).toBe("owner_key_required");
+
+    const wrongKey = await post(app, ownerUrl, {}, { ...owner("not-the-key"), ...asUser("alice") });
+    expect(wrongKey.status).toBe(403);
+    expect((await asJson<ApiError>(wrongKey)).code).toBe("not_owner");
+
+    const attached = await post(app, ownerUrl, {}, { ...key, ...asUser("alice") });
+    expect(attached.status).toBe(200);
+    expect(await asJson<AccessResponse>(attached)).toEqual(
+      fullAccess({ isOwner: true, canRecord: true, role: "owner", user: USERS.alice }),
+    );
+
+    // Attaching again changes nothing.
+    const again = await post(app, ownerUrl, {}, { ...key, ...asUser("alice") });
+    expect(again.status).toBe(200);
+    expect(await asJson<AccessResponse>(again)).toEqual(
+      fullAccess({ isOwner: true, canRecord: true, role: "owner", user: USERS.alice }),
+    );
+
+    // The session alone is enough now, and a signed-in non-owner is refused.
+    const renamed = await patch(
+      app,
+      `/api/pods/${created.pod.slug}`,
+      { name: "Renamed by its owner" },
+      asUser("alice"),
+    );
+    expect(renamed.status).toBe(200);
+
+    const denied = await patch(app, `/api/pods/${created.pod.slug}`, { name: "No" }, asUser("bob"));
+    expect(denied.status).toBe(403);
+    expect((await asJson<ApiError>(denied)).code).toBe("not_allowed");
+
+    expect(await accessAs(app, created.pod.slug, "bob")).toEqual(
+      fullAccess({ user: USERS.bob }),
+    );
+  });
+
+  it("lets a member see a private pod but not record until made a recorder", async () => {
+    const { app } = setup();
+    const created = await createPod(app, { isPrivate: true });
+    const slug = created.pod.slug;
+    const key = owner(created.ownerToken);
+    const gamesUrl = `/api/pods/${slug}/games`;
+    const players = (await roster(app, slug)).players;
+    const ben = players.find((player) => player.name === "Ben");
+    if (!ben) throw new Error("missing Ben");
+
+    // Alice owns the pod; Bob claims Ben and joins as a member.
+    await post(app, `/api/pods/${slug}/owner`, {}, { ...key, ...asUser("alice") });
+    const token = await makeClaimLink(app, slug, ben.id, key);
+    const claimed = await post(app, `/api/pods/${slug}/players/${ben.id}/claim`, {}, {
+      ...asUser("bob"),
+      ...claimHeader(token),
+    });
+    expect(claimed.status).toBe(200);
+
+    expect(await accessAs(app, slug, "bob")).toEqual(
+      fullAccess({ canViewGames: true, role: "member", user: USERS.bob, playerId: ben.id }),
+    );
+    expect(await accessAs(app, slug, "cara")).toEqual(
+      fullAccess({ canViewGames: false, user: USERS.cara }),
+    );
+
+    expect((await request(app, gamesUrl, { headers: asUser("bob") })).status).toBe(200);
+
+    const blocked = await post(app, gamesUrl, gameBody(players), asUser("bob"));
+    expect(blocked.status).toBe(403);
+    expect((await asJson<ApiError>(blocked)).code).toBe("not_allowed");
+
+    const promoted = await put(
+      app,
+      `/api/pods/${slug}/members/${USERS.bob.id}`,
+      { role: "recorder" },
+      asUser("alice"),
+    );
+    expect(promoted.status).toBe(200);
+    expect((await asJson<{ member: { role: string } }>(promoted)).member.role).toBe("recorder");
+
+    expect(await accessAs(app, slug, "bob")).toEqual(
+      fullAccess({ canRecord: true, canViewGames: true, role: "recorder", user: USERS.bob, playerId: ben.id }),
+    );
+    const savedByRecorder = await post(app, gamesUrl, gameBody(players), asUser("bob"));
+    expect(savedByRecorder.status).toBe(201);
+
+    // Wrong key without a session keeps the old answer.
+    const wrongKey = await post(app, gamesUrl, gameBody(players), owner("not-the-key"));
+    expect(wrongKey.status).toBe(403);
+    expect((await asJson<ApiError>(wrongKey)).code).toBe("not_owner");
+
+    // Removing the membership leaves the claimed name but closes the private log.
+    const removed = await request(app, `/api/pods/${slug}/members/${USERS.bob.id}`, {
+      method: "DELETE",
+      headers: asUser("alice"),
+    });
+    expect(removed.status).toBe(204);
+
+    expect(await accessAs(app, slug, "bob")).toEqual(
+      fullAccess({ canViewGames: false, user: USERS.bob, playerId: ben.id }),
+    );
+    const hidden = await request(app, gamesUrl, { headers: asUser("bob") });
+    expect(hidden.status).toBe(403);
+    expect((await asJson<ApiError>(hidden)).code).toBe("private_games");
+  });
+});
+
+describe("claiming a name", () => {
+  it("links the name from a personal link and joins the pod", async () => {
+    const { app } = setup();
+    const created = await createPod(app);
+    const slug = created.pod.slug;
+    const key = owner(created.ownerToken);
+    const players = (await roster(app, slug)).players;
+    const ben = players.find((player) => player.name === "Ben");
+    if (!ben) throw new Error("missing Ben");
+    const claimUrl = `/api/pods/${slug}/players/${ben.id}/claim`;
+
+    const firstToken = await makeClaimLink(app, slug, ben.id, key);
+
+    const status = await request(app, claimUrl, { headers: claimHeader(firstToken) });
+    expect(status.status).toBe(200);
+    expect(await asJson<ClaimStatusResponse>(status)).toMatchObject({
+      claimed: false,
+      claimedByYou: false,
+      player: { id: ben.id, claimed: false },
+    });
+
+    const anonymous = await post(app, claimUrl, {}, claimHeader(firstToken));
+    expect(anonymous.status).toBe(401);
+    expect((await asJson<ApiError>(anonymous)).code).toBe("sign_in_required");
+
+    const claimedResponse = await post(app, claimUrl, {}, {
+      ...asUser("bob"),
+      ...claimHeader(firstToken),
+    });
+    expect(claimedResponse.status).toBe(200);
+    expect((await asJson<PlayerResponse>(claimedResponse)).player).toMatchObject({
+      id: ben.id,
+      name: "Ben",
+      claimed: true,
+    });
+
+    // The link is used up once the name is linked.
+    const reused = await request(app, claimUrl, {
+      headers: { ...asUser("bob"), ...claimHeader(firstToken) },
+    });
+    expect(reused.status).toBe(403);
+    expect((await asJson<ApiError>(reused)).code).toBe("invalid_claim_link");
+
+    expect(await accessAs(app, slug, "bob")).toEqual(
+      fullAccess({ role: "member", user: USERS.bob, playerId: ben.id }),
+    );
+    const rosterNow = await roster(app, slug);
+    expect(rosterNow.players.find((player) => player.id === ben.id)?.claimed).toBe(true);
+
+    // A fresh link still works for status, and the same account claims nothing new.
+    const secondToken = await makeClaimLink(app, slug, ben.id, key);
+    const bobStatus = await request(app, claimUrl, {
+      headers: { ...asUser("bob"), ...claimHeader(secondToken) },
+    });
+    expect(await asJson<ClaimStatusResponse>(bobStatus)).toMatchObject({
+      claimed: true,
+      claimedByYou: true,
+    });
+    const aliceStatus = await request(app, claimUrl, {
+      headers: { ...asUser("alice"), ...claimHeader(secondToken) },
+    });
+    expect(await asJson<ClaimStatusResponse>(aliceStatus)).toMatchObject({
+      claimed: true,
+      claimedByYou: false,
+    });
+
+    const sameAccount = await post(app, claimUrl, {}, {
+      ...asUser("bob"),
+      ...claimHeader(secondToken),
+    });
+    expect(sameAccount.status).toBe(200);
+    expect((await asJson<PlayerResponse>(sameAccount)).player.claimed).toBe(true);
+
+    // Another account can't take the name.
+    const thirdToken = await makeClaimLink(app, slug, ben.id, key);
+    const taken = await post(app, claimUrl, {}, {
+      ...asUser("alice"),
+      ...claimHeader(thirdToken),
+    });
+    expect(taken.status).toBe(409);
+    expect((await asJson<ApiError>(taken)).code).toBe("conflict");
+
+    // Bob already has Ben, so he can't claim a second name.
+    const cyd = players.find((player) => player.name === "Cyd");
+    if (!cyd) throw new Error("missing Cyd");
+    const cydLine = await makeClaimLink(app, slug, cyd.id, key);
+    const secondName = await post(app, `/api/pods/${slug}/players/${cyd.id}/claim`, {}, {
+      ...asUser("bob"),
+      ...claimHeader(cydLine),
+    });
+    expect(secondName.status).toBe(409);
+    expect((await asJson<ApiError>(secondName)).code).toBe("conflict");
+
+    // Unlinking clears the account but keeps Bob's membership.
+    const unlinked = await request(app, `/api/pods/${slug}/players/${ben.id}/claim-link`, {
+      method: "DELETE",
+      headers: key,
+    });
+    expect(unlinked.status).toBe(204);
+    const rosterAfter = await roster(app, slug);
+    expect(rosterAfter.players.find((player) => player.id === ben.id)?.claimed).toBe(false);
+    expect(await accessAs(app, slug, "bob")).toEqual(
+      fullAccess({ role: "member", user: USERS.bob }),
+    );
+
+    // The name is free again.
+    const fourthToken = await makeClaimLink(app, slug, ben.id, key);
+    const nowAlice = await post(app, claimUrl, {}, {
+      ...asUser("alice"),
+      ...claimHeader(fourthToken),
+    });
+    expect(nowAlice.status).toBe(200);
+    expect((await asJson<PlayerResponse>(nowAlice)).player.claimed).toBe(true);
+  });
+
+  it("refuses missing and bad links, and keeps the token out of other answers", async () => {
+    const { app } = setup();
+    const created = await createPod(app);
+    const slug = created.pod.slug;
+    const key = owner(created.ownerToken);
+    const players = (await roster(app, slug)).players;
+    const ben = players.find((player) => player.name === "Ben");
+    if (!ben) throw new Error("missing Ben");
+    const claimUrl = `/api/pods/${slug}/players/${ben.id}/claim`;
+
+    const missing = await request(app, claimUrl);
+    expect(missing.status).toBe(403);
+    expect((await asJson<ApiError>(missing)).code).toBe("invalid_claim_link");
+
+    const token = await makeClaimLink(app, slug, ben.id, key);
+    const wrong = await request(app, claimUrl, { headers: claimHeader("not-the-token") });
+    expect(wrong.status).toBe(403);
+    expect((await asJson<ApiError>(wrong)).code).toBe("invalid_claim_link");
+
+    const unknownPlayer = await request(
+      app,
+      `/api/pods/${slug}/players/00000000-0000-4000-8000-000000000000/claim`,
+      { headers: claimHeader(token) },
+    );
+    expect(unknownPlayer.status).toBe(404);
+
+    // Making a new link replaces the old one.
+    const replacement = await makeClaimLink(app, slug, ben.id, key);
+    const oldLink = await request(app, claimUrl, { headers: claimHeader(token) });
+    expect(oldLink.status).toBe(403);
+    const newLink = await request(app, claimUrl, { headers: claimHeader(replacement) });
+    expect(newLink.status).toBe(200);
+
+    // The token is shown only when the link is made.
+    const rosterResponse = await request(app, `/api/pods/${slug}/players`);
+    expect(await rosterResponse.text()).not.toContain(replacement);
+    const statusResponse = await request(app, claimUrl, { headers: claimHeader(replacement) });
+    const statusText = await statusResponse.text();
+    expect(statusText).not.toContain(replacement);
+
+    // Only an owner makes, replaces or removes links.
+    const noKey = await post(app, `/api/pods/${slug}/players/${ben.id}/claim-link`, {});
+    expect(noKey.status).toBe(401);
+    expect((await asJson<ApiError>(noKey)).code).toBe("owner_key_required");
+
+    const member = await post(
+      app,
+      `/api/pods/${slug}/players/${ben.id}/claim-link`,
+      {},
+      asUser("bob"),
+    );
+    expect(member.status).toBe(403);
+    expect((await asJson<ApiError>(member)).code).toBe("not_allowed");
+
+    const memberDelete = await request(app, `/api/pods/${slug}/players/${ben.id}/claim-link`, {
+      method: "DELETE",
+      headers: asUser("bob"),
+    });
+    expect(memberDelete.status).toBe(403);
+  });
+});
+
+describe("members", () => {
+  it("lists members newest first, fills their account details, and guards roles", async () => {
+    const { app } = setup();
+    const created = await createPod(app, { isPrivate: true });
+    const slug = created.pod.slug;
+    const key = owner(created.ownerToken);
+    const membersUrl = `/api/pods/${slug}/members`;
+    const players = (await roster(app, slug)).players;
+    const ben = players.find((player) => player.name === "Ben");
+    if (!ben) throw new Error("missing Ben");
+
+    // Alice and Cara are owners; Bob joins by claiming Ben.
+    await post(app, `/api/pods/${slug}/owner`, {}, { ...key, ...asUser("alice") });
+    await post(app, `/api/pods/${slug}/owner`, {}, { ...key, ...asUser("cara") });
+    const token = await makeClaimLink(app, slug, ben.id, key);
+    await post(app, `/api/pods/${slug}/players/${ben.id}/claim`, {}, {
+      ...asUser("bob"),
+      ...claimHeader(token),
+    });
+
+    const anonymous = await request(app, membersUrl);
+    expect(anonymous.status).toBe(401);
+
+    const asMember = await request(app, membersUrl, { headers: asUser("bob") });
+    expect(asMember.status).toBe(403);
+    expect((await asJson<ApiError>(asMember)).code).toBe("not_allowed");
+
+    const list = await request(app, membersUrl, { headers: asUser("alice") });
+    expect(list.status).toBe(200);
+    const body = await asJson<MemberListResponse>(list);
+    expect(body.members.map((member) => member.userId)).toEqual([
+      USERS.bob.id,
+      USERS.cara.id,
+      USERS.alice.id,
+    ]);
+    expect(body.members[0]).toMatchObject({
+      userId: USERS.bob.id,
+      email: USERS.bob.email,
+      name: USERS.bob.name,
+      role: "member",
+      player: { id: ben.id, name: "Ben", claimed: true },
+    });
+
+    // An owner changes another member's role.
+    const promoted = await put(app, `${membersUrl}/${USERS.bob.id}`, { role: "recorder" }, asUser("alice"));
+    expect(promoted.status).toBe(200);
+    expect((await asJson<{ member: { role: string } }>(promoted)).member.role).toBe("recorder");
+
+    const invalidRole = await put(app, `${membersUrl}/${USERS.bob.id}`, { role: "king" }, asUser("alice"));
+    expect(invalidRole.status).toBe(400);
+    expect((await asJson<ApiError>(invalidRole)).fields).toHaveProperty("role");
+
+    const unknownMember = await put(app, `${membersUrl}/user-nobody`, { role: "member" }, asUser("alice"));
+    expect(unknownMember.status).toBe(404);
+
+    const selfRole = await put(app, `${membersUrl}/${USERS.alice.id}`, { role: "member" }, asUser("alice"));
+    expect(selfRole.status).toBe(403);
+    expect((await asJson<ApiError>(selfRole)).code).toBe("not_allowed");
+
+    const selfRemove = await request(app, `${membersUrl}/${USERS.alice.id}`, {
+      method: "DELETE",
+      headers: asUser("alice"),
+    });
+    expect(selfRemove.status).toBe(403);
+
+    // Removing another owner needs demoting first.
+    const removeOwner = await request(app, `${membersUrl}/${USERS.cara.id}`, {
+      method: "DELETE",
+      headers: asUser("alice"),
+    });
+    expect(removeOwner.status).toBe(409);
+    expect((await asJson<ApiError>(removeOwner)).code).toBe("conflict");
+
+    const demoted = await put(app, `${membersUrl}/${USERS.cara.id}`, { role: "member" }, asUser("alice"));
+    expect(demoted.status).toBe(200);
+    const removeDemoted = await request(app, `${membersUrl}/${USERS.cara.id}`, {
+      method: "DELETE",
+      headers: asUser("alice"),
+    });
+    expect(removeDemoted.status).toBe(204);
+
+    // Removing Bob clears his membership but keeps the name he claimed.
+    const removeBob = await request(app, `${membersUrl}/${USERS.bob.id}`, {
+      method: "DELETE",
+      headers: asUser("alice"),
+    });
+    expect(removeBob.status).toBe(204);
+    expect((await roster(app, slug)).players.find((player) => player.id === ben.id)?.claimed).toBe(true);
+    const removedAgain = await request(app, `${membersUrl}/${USERS.bob.id}`, {
+      method: "DELETE",
+      headers: asUser("alice"),
+    });
+    expect(removedAgain.status).toBe(404);
+  });
+});
+
+describe("my pods", () => {
+  it("lists membership and claimed pods, newest first", async () => {
+    const { app } = setup();
+    const first = await createPod(app);
+    const second = await createPod(app, { name: "Second Pod" });
+
+    // Alice owns the first pod.
+    await post(app, `/api/pods/${first.pod.slug}/owner`, {}, {
+      ...owner(first.ownerToken),
+      ...asUser("alice"),
+    });
+
+    // Alice claims a name in the second, then loses her membership there.
+    const secondPlayers = (await roster(app, second.pod.slug)).players;
+    const claimedPlayer = secondPlayers[0];
+    if (!claimedPlayer) throw new Error("missing player");
+    const token = await makeClaimLink(app, second.pod.slug, claimedPlayer.id, owner(second.ownerToken));
+    await post(app, `/api/pods/${second.pod.slug}/players/${claimedPlayer.id}/claim`, {}, {
+      ...asUser("alice"),
+      ...claimHeader(token),
+    });
+    const removed = await request(app, `/api/pods/${second.pod.slug}/members/${USERS.alice.id}`, {
+      method: "DELETE",
+      headers: owner(second.ownerToken),
+    });
+    expect(removed.status).toBe(204);
+
+    const anonymous = await request(app, "/api/me/pods");
+    expect(anonymous.status).toBe(401);
+    expect((await asJson<ApiError>(anonymous)).code).toBe("sign_in_required");
+
+    const response = await request(app, "/api/me/pods", { headers: asUser("alice") });
+    expect(response.status).toBe(200);
+    const body = await asJson<MePodsResponse>(response);
+    expect(body.pods.map((entry) => entry.pod.slug)).toEqual([second.pod.slug, first.pod.slug]);
+    expect(body.pods[0]?.role).toBeNull();
+    expect(body.pods[0]?.player).toMatchObject({ id: claimedPlayer.id, claimed: true });
+    expect(body.pods[1]?.role).toBe("owner");
+    expect(body.pods[1]?.player).toBeNull();
+
+    const empty = await request(app, "/api/me/pods", { headers: asUser("cara") });
+    expect(await asJson<MePodsResponse>(empty)).toEqual({ pods: [] });
+  });
+});
+
+describe("a player's page", () => {
+  it("computes a player's record over every season and stays public", async () => {
+    const { app } = setup();
+    const created = await createPod(app);
+    const players = (await roster(app, created.pod.slug)).players;
+    const key = owner(created.ownerToken);
+    const gamesUrl = `/api/pods/${created.pod.slug}/games`;
+    const ana = players.find((player) => player.name === "Ana");
+    const ben = players.find((player) => player.name === "Ben");
+    if (!ana || !ben) throw new Error("missing players");
+
+    await post(app, gamesUrl, gameBody(players, { playedOn: "2026-11-02" }), key);
+    await post(
+      app,
+      gamesUrl,
+      gameBody(players, { playedOn: "2026-05-10", winnerId: ben.id }),
+      key,
+    );
+
+    const response = await request(
+      app,
+      `/api/pods/${created.pod.slug}/players/${ana.id}/stats`,
+    );
+    expect(response.status).toBe(200);
+    const { stats } = await asJson<{ stats: import("../shared/stats").PlayerOverview }>(response);
+
+    expect(stats.player).toMatchObject({ id: ana.id, name: "Ana" });
+    expect(stats.games).toBe(2);
+    expect(stats.wins).toBe(1);
+    expect(stats.rate).toBe(0.5);
+    expect(stats.seasons).toEqual([
+      { seasonId: "2026-09", games: 1, wins: 1 },
+      { seasonId: "2026-05", games: 1, wins: 0 },
+    ]);
+    expect(stats.commanders[0]).toMatchObject({
+      commander: { id: atraxa.id },
+      games: 2,
+      wins: 1,
+    });
+    expect(stats.partners.map((entry) => entry.partner.name)).toEqual(["Ben", "Cyd"]);
+    expect(stats.partners.every((entry) => entry.games === 2)).toBe(true);
+
+    const unknown = await request(
+      app,
+      `/api/pods/${created.pod.slug}/players/00000000-0000-4000-8000-000000000000/stats`,
+    );
+    expect(unknown.status).toBe(404);
+
+    const malformed = await request(app, `/api/pods/${created.pod.slug}/players/nope/stats`);
+    expect(malformed.status).toBe(404);
   });
 });

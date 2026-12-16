@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 
-import type { CreatePodResponse, PodResponse, StatsResponse } from "../../shared/api";
+import type { AccessResponse, CreatePodResponse, PodResponse, StatsResponse } from "../../shared/api";
 import { computeCommanderLeaders, computePairTally, computeStandings } from "../../shared/stats";
 import { buildGameRecord, buildPodSummary, buildPlayerSummary, commanderCards, commanderIdsInGames, commanderIdsInPlayers } from "../views";
 import { generateOwnerKey, hashOwnerKey } from "../owner-key";
@@ -8,14 +8,15 @@ import { generateSlug } from "../slug";
 import { PlayerNameConflictError, SlugConflictError, type StoredPod } from "../store";
 import { validatePodInput, validatePodUpdateInput } from "../validation";
 import {
+  accessFor,
+  callerFor,
   commanderFailure,
   conflict,
   invalid,
-  isOwnerRequest,
   notFound,
   podForSlug,
   readJson,
-  requireOwner,
+  requirePodOwner,
   seasonFromQuery,
   type RouteDeps,
 } from "./support";
@@ -93,7 +94,7 @@ export function createPodRoutes(deps: RouteDeps) {
   app.patch("/pods/:slug", async (c) => {
     const pod = await podForSlug(store, c.req.param("slug"));
     if (!pod) return notFound(c);
-    const denied = requireOwner(c, pod);
+    const denied = requirePodOwner(c, await callerFor(c, pod, deps));
     if (denied) return denied;
 
     const draft = validatePodUpdateInput(await readJson(c));
@@ -111,8 +112,9 @@ export function createPodRoutes(deps: RouteDeps) {
     const pod = await podForSlug(store, c.req.param("slug"));
     if (!pod) return notFound(c);
 
-    const isOwner = isOwnerRequest(c, pod);
-    return c.json({ isOwner, canViewGames: !pod.isPrivate || isOwner });
+    const caller = await callerFor(c, pod, deps);
+    const body: AccessResponse = accessFor(pod, caller);
+    return c.json(body);
   });
 
   app.get("/pods/:slug/stats", async (c) => {

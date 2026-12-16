@@ -35,9 +35,9 @@ const krenko: CommanderCard = {
 };
 
 const players: PlayerSummary[] = [
-  { id: "priya", name: "Priya", commander: atraxa },
-  { id: "sam", name: "Sam", commander: krenko },
-  { id: "alex", name: "Alex", commander: null },
+  { id: "priya", name: "Priya", commander: atraxa, claimed: true },
+  { id: "sam", name: "Sam", commander: krenko, claimed: false },
+  { id: "alex", name: "Alex", commander: null, claimed: false },
 ];
 
 function validForm(): GameFormValues {
@@ -48,6 +48,7 @@ function validForm(): GameFormValues {
       { playerId: "sam", commander: krenko },
     ],
     winnerId: "priya",
+    turnCount: "7",
   };
 }
 
@@ -113,6 +114,14 @@ describe("validateGameForm", () => {
     expect(errors.howWon).toBeDefined();
     expect(errors.notes).toBeDefined();
   });
+
+  it("requires a whole turn within the shared limits", () => {
+    expect(validateGameForm({ ...validForm(), turnCount: "" }, today).turnCount).toMatch(/Enter the turn/);
+    expect(validateGameForm({ ...validForm(), turnCount: "0" }, today).turnCount).toMatch(/1 to 99/);
+    expect(validateGameForm({ ...validForm(), turnCount: "100" }, today).turnCount).toMatch(/1 to 99/);
+    expect(validateGameForm({ ...validForm(), turnCount: "4.5" }, today).turnCount).toMatch(/whole turn/);
+    expect(validateGameForm({ ...validForm(), turnCount: "99" }, today).turnCount).toBeUndefined();
+  });
 });
 
 describe("formToSaveGame", () => {
@@ -136,6 +145,7 @@ describe("formToSaveGame", () => {
       howWon: "Poison counters",
       oneSidedness: 4,
       notes: null,
+      turnCount: 7,
     });
   });
 
@@ -170,6 +180,7 @@ describe("gameToForm", () => {
       howWon: "Goblins",
       oneSidedness: 3,
       notes: "A long one.",
+      turnCount: 3,
     };
 
     expect(gameToForm(record)).toEqual({
@@ -183,7 +194,28 @@ describe("gameToForm", () => {
       howWon: "Goblins",
       oneSidedness: "3",
       notes: "A long one.",
+      turnCount: "3",
     });
+  });
+
+  it("leaves the turn empty for a game saved before turns were asked", () => {
+    const record: GameRecord = {
+      id: "g-old",
+      playedOn: "2026-05-07",
+      createdAt: "2026-05-07T20:00:00.000Z",
+      winnerId: "sam",
+      table: [
+        { playerId: "priya", commander: atraxa },
+        { playerId: "sam", commander: krenko },
+      ],
+      flavor: [],
+      howWon: null,
+      oneSidedness: null,
+      notes: null,
+      turnCount: null,
+    };
+
+    expect(gameToForm(record).turnCount).toBe("");
   });
 });
 
@@ -207,6 +239,7 @@ describe("mapApiFieldErrors", () => {
   it("understands dotted paths as well as brackets", () => {
     expect(mapApiFieldErrors({ "table.0.playerId": "Not on the roster." }).table).toBe("Not on the roster.");
     expect(mapApiFieldErrors({ "flavor[0]": "Already used." }).flavor).toBe("Already used.");
+    expect(mapApiFieldErrors({ turnCount: "Pick a turn." }).turnCount).toBe("Pick a turn.");
   });
 
   it("keeps the first message per input and ignores unknown paths", () => {

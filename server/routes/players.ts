@@ -1,10 +1,12 @@
 import { Hono } from "hono";
 
-import type { CommanderCard, PlayerListResponse, PlayerResponse } from "../../shared/api";
-import { buildPlayerSummary, commanderCards, commanderIdsInPlayers } from "../views";
+import type { CommanderCard, PlayerListResponse, PlayerResponse, PlayerStatsResponse } from "../../shared/api";
+import { computePlayerOverview } from "../../shared/stats";
+import { buildGameRecord, buildPlayerSummary, commanderCards, commanderIdsInGames, commanderIdsInPlayers } from "../views";
 import { PlayerNameConflictError } from "../store";
 import { validateCreatePlayerInput, validateUpdatePlayerInput } from "../validation";
 import {
+  callerFor,
   commanderFailure,
   conflict,
   invalid,
@@ -12,7 +14,7 @@ import {
   notFound,
   podForSlug,
   readJson,
-  requireOwner,
+  requireRecord,
   type RouteDeps,
 } from "./support";
 
@@ -32,10 +34,38 @@ export function createPlayerRoutes(deps: RouteDeps) {
     return c.json(body);
   });
 
+  app.get("/pods/:slug/players/:playerId/stats", async (c) => {
+    const pod = await podForSlug(store, c.req.param("slug"));
+    if (!pod) return notFound(c);
+
+    const playerId = c.req.param("playerId");
+    if (!isUuid(playerId)) return notFound(c);
+    const player = await store.findPlayer(pod.id, playerId);
+    if (!player) return notFound(c);
+
+    const roster = await store.listPlayers(pod.id);
+    const games = await store.listGames(pod.id);
+    const cards = await commanderCards(store, [
+      ...commanderIdsInPlayers(roster),
+      ...commanderIdsInGames(games),
+    ]);
+
+    const players = roster.map((entry) => buildPlayerSummary(entry, cards));
+    const records = games.map((game) => buildGameRecord(game, cards));
+    const summary = players.find((entry) => entry.id === player.id);
+    if (!summary) return notFound(c);
+
+    // The player's page covers every game of the pod, not only one season.
+    const body: PlayerStatsResponse = {
+      stats: computePlayerOverview(summary, players, records),
+    };
+    return c.json(body);
+  });
+
   app.post("/pods/:slug/players", async (c) => {
     const pod = await podForSlug(store, c.req.param("slug"));
     if (!pod) return notFound(c);
-    const denied = requireOwner(c, pod);
+    const denied = requireRecord(c, await callerFor(c, pod, deps));
     if (denied) return denied;
 
     const draft = validateCreatePlayerInput(await readJson(c));
@@ -69,7 +99,7 @@ export function createPlayerRoutes(deps: RouteDeps) {
   app.patch("/pods/:slug/players/:playerId", async (c) => {
     const pod = await podForSlug(store, c.req.param("slug"));
     if (!pod) return notFound(c);
-    const denied = requireOwner(c, pod);
+    const denied = requireRecord(c, await callerFor(c, pod, deps));
     if (denied) return denied;
 
     const playerId = c.req.param("playerId");
@@ -109,7 +139,7 @@ export function createPlayerRoutes(deps: RouteDeps) {
   app.delete("/pods/:slug/players/:playerId", async (c) => {
     const pod = await podForSlug(store, c.req.param("slug"));
     if (!pod) return notFound(c);
-    const denied = requireOwner(c, pod);
+    const denied = requireRecord(c, await callerFor(c, pod, deps));
     if (denied) return denied;
 
     const playerId = c.req.param("playerId");

@@ -200,6 +200,31 @@ export function RecordGameDialog({ open, players, game = null, onClose, onSave, 
           <p className="text-[13px] leading-snug text-ink-faint">Today or earlier. Games belong to the season their date falls in.</p>
         </div>
 
+        <div className="space-y-2">
+          <label htmlFor="game-turn" className={LABEL}>
+            Turn the game ended
+          </label>
+          <input
+            id="game-turn"
+            type="number"
+            inputMode="numeric"
+            min={LIMITS.turnCountMin}
+            max={LIMITS.turnCountMax}
+            step={1}
+            value={values.turnCount}
+            onChange={(event) => patch({ turnCount: event.target.value })}
+            aria-invalid={Boolean(errors.turnCount)}
+            aria-describedby={errors.turnCount ? "game-turn-error" : "game-turn-hint"}
+            className={cn(FIELD, errors.turnCount && "border-destructive")}
+          />
+          <FieldError id="game-turn-error" message={errors.turnCount} />
+          <p id="game-turn-hint" className="text-[13px] leading-snug text-ink-faint">
+            {editing && game?.turnCount === null
+              ? "This game was saved before turns were kept. Add the turn to save any change."
+              : `A whole number from ${LIMITS.turnCountMin} to ${LIMITS.turnCountMax}.`}
+          </p>
+        </div>
+
         <fieldset className="space-y-2" aria-describedby={errors.table ? "game-table-error" : undefined}>
           <legend className={LABEL}>At the table</legend>
           <p className="text-[15px] text-ink-soft">

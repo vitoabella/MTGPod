@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { CommanderCard, GameRecord, PlayerSummary } from "./api";
-import { computeCommanderLeaders, computePairTally, computeStandings, topPartners } from "./stats";
+import { computeCommanderLeaders, computePairTally, computePlayerOverview, computeStandings, topPartners } from "./stats";
 
 const card = (id: string, name: string): CommanderCard => ({
   id,
@@ -17,10 +17,10 @@ const KRENKO = card("krenko", "Krenko, Mob Boss");
 const ATRAXA = card("atraxa", "Atraxa, Praetors' Voice");
 const EDGAR = card("edgar", "Edgar Markov");
 
-const alex: PlayerSummary = { id: "alex", name: "Alex", commander: EDGAR };
-const sam: PlayerSummary = { id: "sam", name: "Sam", commander: KRENKO };
-const priya: PlayerSummary = { id: "priya", name: "Priya", commander: ATRAXA };
-const maya: PlayerSummary = { id: "maya", name: "Maya", commander: null };
+const alex: PlayerSummary = { id: "alex", name: "Alex", commander: EDGAR, claimed: false };
+const sam: PlayerSummary = { id: "sam", name: "Sam", commander: KRENKO, claimed: true };
+const priya: PlayerSummary = { id: "priya", name: "Priya", commander: ATRAXA, claimed: false };
+const maya: PlayerSummary = { id: "maya", name: "Maya", commander: null, claimed: false };
 const players = [alex, sam, priya, maya];
 
 function game(id: string, winnerId: string, tableIds: string[], commanders: Record<string, CommanderCard> = {}): GameRecord {
@@ -34,7 +34,12 @@ function game(id: string, winnerId: string, tableIds: string[], commanders: Reco
     howWon: null,
     oneSidedness: null,
     notes: null,
+    turnCount: 12,
   };
+}
+
+function datedGame(id: string, playedOn: string, winnerId: string, tableIds: string[], commanders: Record<string, CommanderCard> = {}): GameRecord {
+  return { ...game(id, winnerId, tableIds, commanders), playedOn };
 }
 
 describe("computeStandings", () => {
@@ -127,5 +132,63 @@ describe("topPartners", () => {
     expect(partners.find((entry) => entry.player.id === "alex")).toMatchObject({ partner: { name: "Sam" }, games: 2 });
     expect(partners.find((entry) => entry.player.id === "maya")).toMatchObject({ partner: { name: "Priya" }, games: 1 });
     expect(partners).toHaveLength(4);
+  });
+});
+
+describe("computePlayerOverview", () => {
+  const games = [
+    datedGame("g1", "2026-07-04", "alex", ["alex", "sam", "priya"], { alex: EDGAR, sam: KRENKO }),
+    datedGame("g2", "2026-12-01", "alex", ["alex", "sam"], { alex: EDGAR }),
+    datedGame("g3", "2026-12-08", "sam", ["sam", "alex", "maya"], { alex: KRENKO, sam: KRENKO }),
+    datedGame("g4", "2026-12-10", "priya", ["priya", "maya"]),
+  ];
+
+  it("counts the player's games and wins and ignores games they did not sit down for", () => {
+    const overview = computePlayerOverview(alex, players, games);
+
+    expect(overview).toMatchObject({ games: 3, wins: 2, rate: 2 / 3 });
+    expect(overview.player.name).toBe("Alex");
+  });
+
+  it("groups the record by season, newest season first", () => {
+    const seasons = computePlayerOverview(alex, players, games).seasons;
+
+    expect(seasons).toEqual([
+      { seasonId: "2026-09", games: 2, wins: 1 },
+      { seasonId: "2026-05", games: 1, wins: 1 },
+    ]);
+  });
+
+  it("ranks commanders by wins, then games, then name", () => {
+    const commanders = computePlayerOverview(alex, players, games).commanders;
+
+    expect(commanders.map((line) => [line.commander.name, line.games, line.wins])).toEqual([
+      ["Edgar Markov", 2, 2],
+      ["Krenko, Mob Boss", 1, 0],
+    ]);
+  });
+
+  it("leaves out seats that recorded no commander", () => {
+    const commanders = computePlayerOverview(alex, players, [
+      datedGame("g1", "2026-12-01", "alex", ["alex", "sam"]),
+    ]).commanders;
+
+    expect(commanders).toEqual([]);
+  });
+
+  it("lists tablemates by games shared, most first, without the player themselves", () => {
+    const partners = computePlayerOverview(alex, players, games).partners;
+
+    expect(partners.map((entry) => [entry.partner.name, entry.games])).toEqual([
+      ["Sam", 3],
+      ["Maya", 1],
+      ["Priya", 1],
+    ]);
+  });
+
+  it("gives an empty record to a player with no games", () => {
+    const overview = computePlayerOverview(alex, players, []);
+
+    expect(overview).toMatchObject({ games: 0, wins: 0, rate: 0, seasons: [], commanders: [], partners: [] });
   });
 });

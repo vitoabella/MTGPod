@@ -35,10 +35,15 @@ export type GameFormValues = {
   /** "" or "1" through "5", as a select holds it. */
   oneSidedness: string;
   notes: string;
+  /** The turn the game ended on, as a text input holds it. Empty for old games. */
+  turnCount: string;
 };
 
 export type GameFormErrors = Partial<
-  Record<"playedOn" | "table" | "winnerId" | "flavor" | "howWon" | "oneSidedness" | "notes" | "form", string>
+  Record<
+    "playedOn" | "table" | "winnerId" | "flavor" | "howWon" | "oneSidedness" | "notes" | "turnCount" | "form",
+    string
+  >
 >;
 
 export function blankGameForm(today: string = todayIso()): GameFormValues {
@@ -50,6 +55,7 @@ export function blankGameForm(today: string = todayIso()): GameFormValues {
     howWon: "",
     oneSidedness: "",
     notes: "",
+    turnCount: "",
   };
 }
 
@@ -62,6 +68,8 @@ export function gameToForm(game: GameRecord): GameFormValues {
     howWon: game.howWon ?? "",
     oneSidedness: game.oneSidedness === null ? "" : String(game.oneSidedness),
     notes: game.notes ?? "",
+    // Games recorded before turns were asked keep an empty field and must fill it in to be saved.
+    turnCount: game.turnCount === null ? "" : String(game.turnCount),
   };
 }
 
@@ -121,6 +129,15 @@ export function validateGameForm(values: GameFormValues, today: string = todayIs
     errors.notes = `Keep notes to ${LIMITS.notes} characters.`;
   }
 
+  if (!values.turnCount.trim()) {
+    errors.turnCount = "Enter the turn the game ended on.";
+  } else {
+    const turn = Number(values.turnCount);
+    if (!Number.isInteger(turn) || turn < LIMITS.turnCountMin || turn > LIMITS.turnCountMax) {
+      errors.turnCount = `Enter a whole turn from ${LIMITS.turnCountMin} to ${LIMITS.turnCountMax}.`;
+    }
+  }
+
   return errors;
 }
 
@@ -144,6 +161,7 @@ export function formToSaveGame(values: GameFormValues): SaveGameRequest {
     howWon: howWon ? howWon : null,
     oneSidedness: score !== null && Number.isFinite(score) ? score : null,
     notes: notes ? notes : null,
+    turnCount: Number(values.turnCount),
   };
 }
 
@@ -157,6 +175,7 @@ const FIELD_TARGETS: Record<string, keyof GameFormErrors> = {
   howWon: "howWon",
   oneSidedness: "oneSidedness",
   notes: "notes",
+  turnCount: "turnCount",
 };
 
 /** Map paths like `table[0].commanderCardId` or `table.0.playerId` onto the form's own fields. */

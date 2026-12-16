@@ -42,11 +42,36 @@ export const players = pgTable(
     name: text("name").notNull(),
     /** The commander the player usually plays, as a Scryfall card id. */
     commanderCardId: text("commander_card_id"),
+    /** The account that claimed this name, if any. */
+    accountId: text("account_id"),
+    claimedAt: timestamp("claimed_at", { withTimezone: true }),
+    /** SHA-256 hex of the personal link token; cleared when the name is claimed. */
+    claimTokenHash: text("claim_token_hash"),
+    claimTokenCreatedAt: timestamp("claim_token_created_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     // A player's name is unique within a pod, ignoring case.
     uniqueIndex("players_pod_name_unique").on(table.podId, sql`lower(${table.name})`),
+    index("players_account_id_idx").on(table.accountId),
+  ],
+);
+
+/** Accounts that are members of a pod, and what they may do there. */
+export const podMembers = pgTable(
+  "pod_members",
+  {
+    podId: uuid("pod_id")
+      .notNull()
+      .references(() => pods.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull(),
+    role: text("role").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.podId, table.userId], name: "pod_members_pkey" }),
+    index("pod_members_user_id_idx").on(table.userId),
+    check("pod_members_role_valid", sql`${table.role} in ('owner', 'recorder', 'member')`),
   ],
 );
 
@@ -82,6 +107,8 @@ export const games = pgTable(
     howWon: text("how_won"),
     notes: text("notes"),
     oneSidedness: integer("one_sidedness"),
+    /** The turn the game ended on. Null for games recorded before it was asked. */
+    turnCount: integer("turn_count"),
     /** Set when the save request carried an idempotency key. Never shown in responses. */
     idempotencyKey: text("idempotency_key"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -95,6 +122,10 @@ export const games = pgTable(
     check(
       "games_one_sidedness_range",
       sql`${table.oneSidedness} is null or (${table.oneSidedness} between 1 and 5)`,
+    ),
+    check(
+      "games_turn_count_range",
+      sql`${table.turnCount} is null or (${table.turnCount} between 1 and 99)`,
     ),
   ],
 );
@@ -124,3 +155,4 @@ export type PlayerRow = typeof players.$inferSelect;
 export type CommanderRow = typeof commanders.$inferSelect;
 export type GameRow = typeof games.$inferSelect;
 export type GamePlayerRow = typeof gamePlayers.$inferSelect;
+export type PodMemberRow = typeof podMembers.$inferSelect;

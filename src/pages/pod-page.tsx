@@ -12,6 +12,7 @@ import { Standings } from "@/components/standings";
 import { ErrorPanel, LoadingPanel, MissingScreen } from "@/components/status-panels";
 import { Button } from "@/components/ui/button";
 import { api, isApiRequestError, messageForError } from "@/lib/api";
+import { playerPagePath } from "@/lib/claim-token";
 import { adoptOwnerToken, forgetOwnerKey, ownerLink, readOwnerKey } from "@/lib/owner-key";
 import {
   defaultSeasonId,
@@ -277,7 +278,6 @@ export function PodPage() {
   }
 
   async function handleSaveGame(body: SaveGameRequest, draft: GameSaveDraft): Promise<SaveGameResponse> {
-    if (!ownerKey) throw new Error("This browser does not hold this pod's owner key.");
     const response = editingGame
       ? await api.updateGame(slug, editingGame.id, body, ownerKey)
       : await api.saveGame(slug, body, ownerKey, { idempotencyKey: draft.idempotencyKey });
@@ -293,7 +293,6 @@ export function PodPage() {
   }
 
   async function handleAddPlayer(input: PlayerInput) {
-    if (!ownerKey) throw new Error("This browser does not hold this pod's owner key.");
     const response = await api.addPlayer(slug, input, ownerKey);
     setPodData((current) =>
       current ? { ...current, players: [...current.players, response.player] } : current,
@@ -304,7 +303,7 @@ export function PodPage() {
   }
 
   async function handleDeleteGame() {
-    if (!ownerKey || !deletingGame) return;
+    if (!deletingGame) return;
     setDeleting(true);
     setDeleteError(null);
     try {
@@ -367,8 +366,8 @@ export function PodPage() {
   }
 
   const { pod, players, access } = podData;
-  const showOwnerTools = access.isOwner && ownerKey;
   const hasGamesElsewhere = pod.seasonIds.some((id) => id !== seasonId);
+  const playerHref = (playerId: string) => playerPagePath(slug, playerId);
 
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground">
@@ -387,7 +386,7 @@ export function PodPage() {
           </>
         }
         action={
-          access.isOwner ? (
+          access.canRecord ? (
             <Button
               variant="pixel"
               size="lg"
@@ -414,7 +413,7 @@ export function PodPage() {
               <span className="border border-border px-1.5 py-0.5">{pod.isPrivate ? "Private pod" : "Public pod"}</span>
               <span>
                 {pod.isPrivate
-                  ? "Games belong to the owner. Standings and stats stay public."
+                  ? "Only the pod's members see the games. Standings and stats stay public."
                   : "Anyone with the link can see the games."}
               </span>
             </p>
@@ -445,30 +444,49 @@ export function PodPage() {
           </div>
         </div>
 
-        {showOwnerTools ? (
-          <section aria-label="Owner tools" className="mt-4 border-2 border-foreground px-4 py-3">
+        {access.canRecord ? (
+          <section
+            aria-label={access.isOwner ? "Owner tools" : "Recording tools"}
+            className="mt-4 border-2 border-foreground px-4 py-3"
+          >
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               <p className="text-[15px]">
-                <span className="font-bold uppercase tracking-wide">You own this pod.</span>{" "}
-                <span className="text-ink-soft">This browser holds the owner key.</span>
+                <span className="font-bold uppercase tracking-wide">
+                  {access.isOwner ? "You own this pod." : "You can record games here."}
+                </span>{" "}
+                <span className="text-ink-soft">
+                  {access.isOwner
+                    ? ownerKey
+                      ? "This browser holds the owner key."
+                      : access.user
+                        ? `Signed in as ${access.user.name}.`
+                        : "Your account is an owner of this pod."
+                    : access.user
+                      ? `Signed in as ${access.user.name}.`
+                      : "This browser holds the owner key."}
+                </span>
               </p>
               <div className="ml-auto flex flex-wrap items-center gap-2">
-                <Button
-                  variant="pixel-outline"
-                  size="lg"
-                  className="h-11 px-3 md:h-10"
-                  asChild
-                >
-                  <Link to={`${podPath(slug)}/settings`}>Pod settings</Link>
-                </Button>
-                <Button
-                  variant="pixel-outline"
-                  size="lg"
-                  className="h-11 px-3 md:h-10"
-                  onClick={() => void copyOwnerLink()}
-                >
-                  {copyState === "copied" ? "Copied" : "Copy owner link"}
-                </Button>
+                {access.isOwner ? (
+                  <Button
+                    variant="pixel-outline"
+                    size="lg"
+                    className="h-11 px-3 md:h-10"
+                    asChild
+                  >
+                    <Link to={`${podPath(slug)}/settings`}>Pod settings</Link>
+                  </Button>
+                ) : null}
+                {access.isOwner && ownerKey ? (
+                  <Button
+                    variant="pixel-outline"
+                    size="lg"
+                    className="h-11 px-3 md:h-10"
+                    onClick={() => void copyOwnerLink()}
+                  >
+                    {copyState === "copied" ? "Copied" : "Copy owner link"}
+                  </Button>
+                ) : null}
                 <Button
                   variant="pixel-outline"
                   size="lg"
@@ -484,7 +502,7 @@ export function PodPage() {
                 Link copied. It works like a password: keep it to yourself.
               </p>
             ) : null}
-            {copyState === "failed" ? (
+            {copyState === "failed" && ownerKey ? (
               <div className="mt-3 space-y-1.5">
                 <p className="text-[13px] text-destructive">
                   The browser would not copy for you. Select this link and copy it by hand.
@@ -493,7 +511,7 @@ export function PodPage() {
                   readOnly
                   rows={3}
                   aria-label="Your owner link"
-                  value={ownerLink(slug, ownerKey ?? "")}
+                  value={ownerLink(slug, ownerKey)}
                   onFocus={(event) => event.currentTarget.select()}
                   className="block w-full resize-none break-all border-2 border-border bg-background px-2 py-2 text-[15px] leading-snug text-ink-soft"
                 />
@@ -526,6 +544,7 @@ export function PodPage() {
                 onSelectPlayer={(playerId) =>
                   setSelectedPlayerId((current) => (current === playerId ? null : playerId))
                 }
+                playerHref={playerHref}
               />
             </section>
 
@@ -549,8 +568,9 @@ export function PodPage() {
                 seasonLabel={season?.label ?? ""}
                 canViewGames={access.canViewGames}
                 isPrivate={pod.isPrivate}
-                isOwner={access.isOwner}
+                canRecord={access.canRecord}
                 hasGamesElsewhere={hasGamesElsewhere}
+                playerHref={playerHref}
                 onRecordGame={() => {
                   setEditingGame(null);
                   setRecording(true);
@@ -578,11 +598,11 @@ export function PodPage() {
         </p>
         <p className="mt-1">
           Seasons run January–April, May–August and September–December.{" "}
-          {pod.isPrivate ? "This pod is private: the owner sees every game." : "This pod is public: anyone with the link can see every game."}
+          {pod.isPrivate ? "This pod is private: its owner and members see every game." : "This pod is public: anyone with the link can see every game."}
         </p>
       </SiteFooter>
 
-      {access.isOwner ? (
+      {access.canRecord ? (
         <RecordGameDialog
           open={recording || editingGame !== null}
           players={players}
@@ -595,7 +615,7 @@ export function PodPage() {
         />
       ) : null}
 
-      {access.isOwner ? (
+      {access.canRecord ? (
         <AddPlayerDialog open={addingPlayer} onClose={() => setAddingPlayer(false)} onCreate={handleAddPlayer} />
       ) : null}
 
