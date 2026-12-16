@@ -9,7 +9,7 @@ related_targets: ["src/components/site-header.tsx","src/lib/leaderboard-view.ts"
 
 ## Scope
 
-The public board of pods at `/leaderboard`, renamed from Leaderboard to Pods: a 960px column headed "Pods", with an All time / This season switch above a table that ranks pods by their own trophy points. The top bar's link to it reads Pods, its breadcrumb reads "Home › Pods", and its document title is "Pods · MTGPod". The address stays `/leaderboard`.
+The public board of pods at `/leaderboard`, renamed from Leaderboard to Pods: a 960px column headed "Pods", with an All time / This season switch above a table that ranks pods by their trophy points. A pod's figure is its own trophies plus the trophies its players earned in that pod. The top bar's link to it reads Pods, its breadcrumb reads "Home › Pods", and its document title is "Pods · MTGPod". The address stays `/leaderboard`.
 
 ## Mode
 
@@ -30,7 +30,7 @@ The demo pod's own page shows the board's cell shape (2nd of 14 pods) as sample 
 ## Constraints
 
 - Readable at 390px, 768px and 1440px without sideways scrolling.
-- A pod belongs only to its own trophies; players' points are information and never affect rank.
+- A pod's points are its own trophies plus the trophies its players earned in that pod; a player's trophies from other pods never count.
 - Only pods with five recorded games are listed, and the five-game floor is repeated in the footer.
 
 ## Direction
@@ -43,7 +43,7 @@ The app's chosen Arcade High Score direction, applied to a second screen: the ca
 
 ## Direction contract
 
-**THESIS:** One ranked list of pods, read like a score table: rank, pod, points, players' points, games, trophies. The screen refuses cards, tiles and any comparison graphic.
+**THESIS:** One ranked list of pods, read like a score table: rank, pod, points, games, trophies. The screen refuses cards, tiles and any comparison graphic.
 
 **OWN-WORLD:** Cabinet black ground, cream and soft inks, Jersey numerals for rank and points, 2px rules, no radius; Arcade Gold reserved for first place and the frame of the chosen scope.
 

@@ -35,8 +35,6 @@ export type StoredPod = {
   accent: PodAccent;
   pattern: PodPattern;
   ownerKeyHash: string;
-  /** Trophy ids the owner switched off. */
-  disabledTrophies: string[];
   /** Null until trophies have been worked out for this pod. */
   trophiesStartedAt: Date | null;
   createdAt: Date;
@@ -184,7 +182,6 @@ export interface Store {
       pattern?: PodPattern;
     },
   ): Promise<StoredPod | null>;
-  setDisabledTrophies(podId: string, disabled: string[]): Promise<StoredPod | null>;
   markTrophiesStarted(podId: string, at: Date): Promise<StoredPod | null>;
 
   findMember(podId: string, userId: string): Promise<StoredMember | null>;
@@ -201,9 +198,8 @@ export interface Store {
   awardsForGames(podId: string, gameIds: string[]): Promise<StoredAward[]>;
   /**
    * How many pods hold each trophy: one grouped count over the pods with at
-   * least `minGames` recorded games, leaving out the trophies a pod switched
-   * off. Every awarded trophy is present, with 0 when none of those pods holds
-   * it.
+   * least `minGames` recorded games. Every awarded trophy is present, with 0
+   * when none of those pods holds it.
    */
   countPodsHoldingTrophies(minGames: number): Promise<TrophyRarity>;
   /** Raises a trophy's step, or inserts it. Never lowers an earned step. */
@@ -487,15 +483,6 @@ export function createStore(db: Database): Store {
       return pod ?? null;
     },
 
-    async setDisabledTrophies(podId, disabled) {
-      const [pod] = await db
-        .update(pods)
-        .set({ disabledTrophies: disabled })
-        .where(eq(pods.id, podId))
-        .returning();
-      return pod ?? null;
-    },
-
     async markTrophiesStarted(podId, at) {
       const [started] = await db
         .update(pods)
@@ -747,15 +734,10 @@ export function createStore(db: Database): Store {
           pods: sql<string>`count(distinct ${trophyAwards.podId})`,
         })
         .from(trophyAwards)
-        .innerJoin(pods, eq(pods.id, trophyAwards.podId))
         .where(
-          and(
-            inArray(
-              trophyAwards.podId,
-              ranked.map((row) => row.podId),
-            ),
-            // A switched-off trophy is not held toward rarity.
-            sql`not (${trophyAwards.trophyId} = any(${pods.disabledTrophies}))`,
+          inArray(
+            trophyAwards.podId,
+            ranked.map((row) => row.podId),
           ),
         )
         .groupBy(trophyAwards.trophyId);

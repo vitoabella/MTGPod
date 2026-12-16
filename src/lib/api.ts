@@ -37,7 +37,6 @@ import {
   type PodTrophiesResponse,
   type SaveGameRequest,
   type SaveGameResponse,
-  type TrophySettingsRequest,
   type UpdatePlayerRequest,
   type UpdatePodRequest,
 } from "@shared/api";
@@ -467,21 +466,6 @@ export const api = {
   /** The pod's trophies. Public, like its statistics. */
   getTrophies(slug: string, ownerKey?: string | null, signal?: AbortSignal): Promise<PodTrophiesResponse> {
     return request<PodTrophiesResponse>(API.trophies(slug), { ownerKey, signal });
-  },
-
-  /** Owner only. Sends the complete set of switched-off trophy ids. */
-  async updateTrophySettings(
-    slug: string,
-    body: TrophySettingsRequest,
-    ownerKey?: string | null,
-    signal?: AbortSignal,
-  ): Promise<PodTrophiesResponse | null> {
-    return request<PodTrophiesResponse | null>(API.trophySettings(slug), {
-      method: "PUT",
-      body,
-      ownerKey,
-      signal,
-    });
   },
 
   /** The pod leaderboard. Public. */

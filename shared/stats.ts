@@ -395,7 +395,7 @@ export type PodOverview = {
   gameNights: number;
   /** Every trophy the pod and its players hold. */
   trophies: number;
-  /** The points of the pod's own trophies. */
+  /** The pod's points: its own trophies plus the trophies its players earned in this pod. */
   podPoints: number;
   /** The mean bracket of the games that have one, tenths included, or null when none does. */
   averageBracket: number | null;
@@ -411,8 +411,12 @@ export type PodOverview = {
   topWinRate: BestWinRate | null;
   /** Null while no run reaches `LIMITS.winRunGames` wins. */
   longestRun: WinRun | null;
-  /** Null while the pod holds no trophy that counts points. */
-  rarestTrophy: RarestTrophy | null;
+  /**
+   * The pod's own rarest trophies, at most `LIMITS.rarestTrophies` of them, in
+   * the order the pod's name badges show them. Empty while the pod holds no
+   * trophy that counts points. A player's trophies never appear here.
+   */
+  rarestTrophies: RarestTrophy[];
 };
 
 /** The parts of `PodTrophiesResponse` the pod record is worked out from. */
@@ -425,36 +429,36 @@ function trophyOrderOf(trophyId: string): number {
 }
 
 /**
- * The rarest trophy among the ones that count points: the one the fewest ranked
- * pods hold. While too few pods are ranked, its step decides instead, highest
- * first. Ties go to the higher step, then to display order.
+ * The pod's own rarest trophies that count points: the ones the fewest ranked
+ * pods hold first. While too few pods are ranked, the highest step decides
+ * instead. Ties go to the higher step, then points, then display order. A
+ * player's trophies never count, however rare they are.
  */
-function rarestOf(awards: readonly TrophyState[], rarity: TrophyRarity): RarestTrophy | null {
+function rarestTrophiesOf(awards: readonly TrophyState[], rarity: TrophyRarity): RarestTrophy[] {
   const ranked = rarity.rankedPods >= LIMITS.rarityMinPods;
-  let best: RarestTrophy | null = null;
 
-  for (const award of awards) {
-    if (award.points <= 0 || trophyById(award.trophyId) === undefined) continue;
-    const candidate: RarestTrophy = {
+  return awards
+    .filter(
+      (award) =>
+        award.owner === "pod" && award.points > 0 && trophyById(award.trophyId) !== undefined,
+    )
+    .map((award) => ({
       trophyId: award.trophyId,
       tier: award.tier,
       points: award.points,
       podCount: ranked ? (rarity.podsByTrophy[award.trophyId] ?? 0) : null,
-    };
-
-    if (best === null || rarestFirst(candidate, best)) best = candidate;
-  }
-
-  return best;
+    }))
+    .sort(rarestFirst)
+    .slice(0, LIMITS.rarestTrophies);
 }
 
-function rarestFirst(candidate: RarestTrophy, best: RarestTrophy): boolean {
+function rarestFirst(candidate: RarestTrophy, best: RarestTrophy): number {
   if (candidate.podCount !== null && best.podCount !== null && candidate.podCount !== best.podCount) {
-    return candidate.podCount < best.podCount;
+    return candidate.podCount - best.podCount;
   }
-  if (candidate.tier !== best.tier) return candidate.tier > best.tier;
-  if (candidate.points !== best.points) return candidate.points > best.points;
-  return trophyOrderOf(candidate.trophyId) < trophyOrderOf(best.trophyId);
+  if (candidate.tier !== best.tier) return best.tier - candidate.tier;
+  if (candidate.points !== best.points) return best.points - candidate.points;
+  return trophyOrderOf(candidate.trophyId) - trophyOrderOf(best.trophyId);
 }
 
 /**
@@ -525,7 +529,7 @@ export function computePodOverview(input: {
     mostWins,
     topWinRate,
     longestRun: longest && longest.wins >= LIMITS.winRunGames ? longest : null,
-    rarestTrophy: rarestOf(trophies.awards, trophies.rarity),
+    rarestTrophies: rarestTrophiesOf(trophies.awards, trophies.rarity),
   };
 }
 

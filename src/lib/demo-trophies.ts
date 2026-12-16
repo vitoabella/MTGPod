@@ -122,14 +122,15 @@ export function computeDemoTrophies(
       playerPoints[award.playerId] = (playerPoints[award.playerId] ?? 0) + award.points;
     }
   }
+  // The pod's points include the trophies its players earned in this pod.
+  const combinedPoints =
+    podPoints + Object.values(playerPoints).reduce((sum, points) => sum + points, 0);
 
   return {
     response: {
-      trophies: [...BUILT_TROPHIES],
       awards,
-      disabled: [],
       points: {
-        pod: podPoints,
+        pod: combinedPoints,
         players: playerPoints,
       },
       // Sample data: the demo pod is not ranked against real pods.

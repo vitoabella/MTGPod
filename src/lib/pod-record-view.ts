@@ -4,7 +4,7 @@
  * a misleading zero or a rarity count while too few pods are ranked.
  */
 import { LIMITS } from "@shared/api";
-import type { BestWinRate, MostWins, RarestTrophy, WinRun } from "@shared/stats";
+import type { BestWinRate, MostWins, WinRun } from "@shared/stats";
 
 import { seasonByIdOrNull } from "@/lib/season-view";
 
@@ -92,9 +92,4 @@ export function longestRunText(name: string | null, run: WinRun | null): string 
 export function rarityText(podCount: number | null, rankedPods: number): string | null {
   if (podCount === null || rankedPods < LIMITS.rarityMinPods) return null;
   return `Held by ${podCount} of ${rankedPods} ${rankedPods === 1 ? "pod" : "pods"}`;
-}
-
-/** The rarest trophy is only worth a plaque while it counts points. */
-export function rarestTrophyOf(rarest: RarestTrophy | null): RarestTrophy | null {
-  return rarest && rarest.points > 0 ? rarest : null;
 }

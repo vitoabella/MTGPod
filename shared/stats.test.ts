@@ -345,7 +345,7 @@ describe("computePodOverview", () => {
       mostWins: null,
       topWinRate: null,
       longestRun: null,
-      rarestTrophy: null,
+      rarestTrophies: [],
     });
   });
 
@@ -371,7 +371,7 @@ describe("computePodOverview", () => {
       mostWins: { playerId: "alex", wins: 3, share: 3 / 4 },
       topWinRate: null,
       longestRun: null,
-      rarestTrophy: null,
+      rarestTrophies: [],
     });
   });
 
@@ -464,7 +464,7 @@ describe("computePodOverview", () => {
     expect(computePodOverview({ players, games, trophies: NO_TROPHIES }).longestRun).toBeNull();
   });
 
-  it("picks the trophy the fewest ranked pods hold", () => {
+  it("picks the trophies the fewest ranked pods hold, rarest first", () => {
     const trophies = {
       awards: [award("rule-0", 0, 100), award("the-99", 2, 800), award("elder-dragon", 0, 800)],
       points: { pod: 1700, players: {} },
@@ -477,12 +477,54 @@ describe("computePodOverview", () => {
     const overview = computePodOverview({ players, games: [], trophies });
 
     expect(overview).toMatchObject({ trophies: 3, podPoints: 1700 });
-    expect(overview.rarestTrophy).toEqual({
-      trophyId: "elder-dragon",
-      tier: 0,
-      points: 800,
-      podCount: 2,
-    });
+    expect(overview.rarestTrophies).toEqual([
+      { trophyId: "elder-dragon", tier: 0, points: 800, podCount: 2 },
+      { trophyId: "the-99", tier: 2, points: 800, podCount: 9 },
+      { trophyId: "rule-0", tier: 0, points: 100, podCount: 14 },
+    ]);
+  });
+
+  it("shows at most three rarest trophies", () => {
+    const trophies = {
+      awards: [
+        award("rule-0", 0, 100),
+        award("the-99", 10, 900),
+        award("elder-dragon", 2, 800),
+        award("command-zone", 0, 300),
+      ],
+      points: { pod: 2100, players: {} },
+      rarity: {
+        rankedPods: 14,
+        podsByTrophy: { "rule-0": 14, "the-99": 9, "elder-dragon": 3, "command-zone": 7 },
+      },
+    };
+
+    const trophiesShown = computePodOverview({ players, games: [], trophies }).rarestTrophies;
+
+    expect(trophiesShown).toHaveLength(LIMITS.rarestTrophies);
+    expect(trophiesShown.map((entry) => entry.trophyId)).toEqual([
+      "elder-dragon",
+      "command-zone",
+      "the-99",
+    ]);
+  });
+
+  it("never shows a player's trophy among the pod's rarest", () => {
+    const trophies = {
+      awards: [
+        award("rule-0", 0, 100),
+        { ...award("first-win", 0, 5000), owner: "player" as const, playerId: "alex" },
+      ],
+      points: { pod: 5100, players: { alex: 5000 } },
+      rarity: {
+        rankedPods: 14,
+        podsByTrophy: { "rule-0": 14, "first-win": 1 },
+      },
+    };
+
+    expect(computePodOverview({ players, games: [], trophies }).rarestTrophies).toEqual([
+      { trophyId: "rule-0", tier: 0, points: 100, podCount: 14 },
+    ]);
   });
 
   it("picks the highest step instead while too few pods are ranked", () => {
@@ -495,24 +537,22 @@ describe("computePodOverview", () => {
       },
     };
 
-    expect(computePodOverview({ players, games: [], trophies }).rarestTrophy).toEqual({
-      trophyId: "the-99",
-      tier: 2,
-      points: 800,
-      podCount: null,
-    });
+    expect(computePodOverview({ players, games: [], trophies }).rarestTrophies).toEqual([
+      { trophyId: "the-99", tier: 2, points: 800, podCount: null },
+      { trophyId: "rule-0", tier: 0, points: 100, podCount: null },
+    ]);
   });
 
-  it("leaves a switched-off trophy out of the rarest plaque", () => {
+  it("leaves a trophy that counts no points out of the rarest", () => {
     const trophies = {
       awards: [award("rule-0", 0, 100), award("the-99", 2, 0)],
       points: { pod: 100, players: {} },
       rarity: { rankedPods: 14, podsByTrophy: { "rule-0": 14, "the-99": 9 } },
     };
 
-    expect(computePodOverview({ players, games: [], trophies }).rarestTrophy).toMatchObject({
-      trophyId: "rule-0",
-    });
+    expect(computePodOverview({ players, games: [], trophies }).rarestTrophies).toMatchObject([
+      { trophyId: "rule-0" },
+    ]);
   });
 });
 

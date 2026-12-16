@@ -10,7 +10,7 @@ import {
   trophyCategoryGroups,
   trophyShowcase,
 } from "./trophy-view";
-import { BUILT_TROPHIES, type TrophyDefinition } from "@shared/trophies";
+import { BUILT_TROPHIES } from "@shared/trophies";
 import type { GameRecord, TrophyState } from "@shared/api";
 
 function state(overrides: Partial<TrophyState> = {}): TrophyState {
@@ -41,42 +41,46 @@ describe("award states", () => {
 });
 
 describe("the showcase", () => {
-  it("keeps every pod trophy in display order and locks the unearned ones", () => {
-    const items = trophyShowcase(BUILT_TROPHIES, [state()], [], "pod");
-    const rule = items.find((item) => item.definition.id === "rule-0");
-    const the99 = items.find((item) => item.definition.id === "the-99");
+  it("returns only the earned pod trophies, in display order", () => {
+    const items = trophyShowcase(
+      [
+        state({ trophyId: "the-99", tier: 2, points: 800 }),
+        state({ trophyId: "rule-0", tier: 0, points: 100 }),
+      ],
+      "pod",
+    );
 
-    expect(items).toHaveLength(14);
-    expect(rule).toMatchObject({ earned: true, locked: false, tierLabel: "First game", points: 100 });
-    expect(the99).toMatchObject({ earned: false, locked: true, tierLabel: null, points: 0 });
+    expect(items.map((item) => item.definition.id)).toEqual(["rule-0", "the-99"]);
+    expect(items[1]).toMatchObject({ tierLabel: "100 games", points: 800 });
+    expect(items[1]?.state.tier).toBe(2);
   });
 
-  it("keeps a switched-off trophy earned but at zero points", () => {
-    const item = trophyShowcase(BUILT_TROPHIES, [state()], ["rule-0"], "pod")[0];
-    expect(item).toMatchObject({ earned: true, disabled: true, points: 0 });
-  });
-
-  it("hides a locked secret trophy behind a bare square", () => {
-    const secret: TrophyDefinition = {
-      id: "secret-thing",
-      name: "Secret Thing",
-      owner: "pod",
-      category: "moment",
-      blurb: "A secret.",
-      tiers: [{ label: "Once", points: 100 }],
-      secret: true,
-      built: true,
-    };
-    const [item] = trophyShowcase([secret], [], [], "pod");
-    expect(item).toMatchObject({ locked: true, secretLocked: true, points: 0 });
+  it("draws no unknown trophy and no unearned one", () => {
+    const items = trophyShowcase([state({ trophyId: "not-a-trophy" })], "pod");
+    expect(items).toEqual([]);
+    expect(trophyShowcase([], "pod")).toEqual([]);
   });
 
   it("shows only the asked player's player trophies", () => {
     const award = state({ trophyId: "first-win", owner: "player", playerId: "sam" });
-    const items = trophyShowcase(BUILT_TROPHIES, [award], [], "player", "sam");
-    expect(items.find((item) => item.definition.id === "first-win")?.earned).toBe(true);
-    expect(items.filter((item) => item.earned)).toHaveLength(1);
+    const items = trophyShowcase(
+      [award, state({ trophyId: "first-win", owner: "player", playerId: "maya" })],
+      "player",
+      "sam",
+    );
+    expect(items.map((item) => item.definition.id)).toEqual(["first-win"]);
     expect(items.every((item) => item.definition.owner === "player")).toBe(true);
+  });
+
+  it("keeps the pod's trophies apart from a player's", () => {
+    const awards = [
+      state({ trophyId: "rule-0" }),
+      state({ trophyId: "first-win", owner: "player", playerId: "sam" }),
+    ];
+    expect(trophyShowcase(awards, "pod").map((item) => item.definition.id)).toEqual(["rule-0"]);
+    expect(trophyShowcase(awards, "player", "sam").map((item) => item.definition.id)).toEqual([
+      "first-win",
+    ]);
   });
 });
 
@@ -105,7 +109,7 @@ describe("replay and labels", () => {
     });
   });
 
-  it("replays a switched-off trophy at its earned step's points", () => {
+  it("replays a trophy at its earned step's points", () => {
     expect(replayAward(state({ points: 0 })).points).toBe(100);
   });
 

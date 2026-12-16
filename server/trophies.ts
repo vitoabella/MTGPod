@@ -96,14 +96,11 @@ async function awardAll(
   archive: boolean,
   now: Date,
 ): Promise<void> {
-  const disabled = new Set(pod.disabledTrophies);
   const games = await ruleGames(store, storedGames);
   const rulePlayers = ruleRoster(roster);
   const gamesById = new Map(storedGames.map((game) => [game.id, game]));
 
   for (const trophy of BUILT_TROPHIES) {
-    if (disabled.has(trophy.id)) continue;
-
     for (const playerId of ownersOf(trophy.id, roster)) {
       const tier = supportedTier(trophy.id, playerId, rulePlayers, games);
       if (tier < 0) continue;
@@ -178,7 +175,6 @@ export async function awardNewTrophies(
   const roster = await store.listPlayers(pod.id);
   const games = await ruleGames(store, storedGames);
   const rulePlayers = ruleRoster(roster);
-  const disabled = new Set(pod.disabledTrophies);
   const existing = new Map(
     (await store.listAwards(pod.id)).map(
       (award) => [`${award.trophyId}|${award.ownerKey}`, award] as const,
@@ -187,8 +183,6 @@ export async function awardNewTrophies(
   const events: TrophyAwardEvent[] = [];
 
   for (const trophy of BUILT_TROPHIES) {
-    if (disabled.has(trophy.id)) continue;
-
     for (const playerId of ownersOf(trophy.id, roster)) {
       const ownerKey = ownerKeyOf(playerId);
       const supported = supportedTier(trophy.id, playerId, rulePlayers, games);
@@ -229,12 +223,12 @@ export async function computePodTrophies(
   const roster = await store.listPlayers(pod.id);
   const games = await ruleGames(store, await store.listGames(pod.id));
   const rulePlayers = ruleRoster(roster);
-  const disabled = new Set(pod.disabledTrophies);
   const awards = sortAwards(await store.listAwards(pod.id), roster);
 
   const states: TrophyState[] = [];
   const playerPoints: Record<string, number> = {};
-  let podPoints = 0;
+  /** The pod's own points, and every player's, added together at the end. */
+  let points = 0;
 
   for (const award of awards) {
     const trophy = trophyById(award.trophyId);
@@ -242,37 +236,33 @@ export async function computePodTrophies(
 
     const supported = supportedTier(trophy.id, award.playerId, rulePlayers, games);
     const effectiveTier = Math.min(award.tier, supported);
-    const points =
-      disabled.has(trophy.id) || effectiveTier < 0 ? 0 : trophyPoints(trophy.id, effectiveTier);
+    const awardPoints = effectiveTier < 0 ? 0 : trophyPoints(trophy.id, effectiveTier);
 
     states.push({
       trophyId: award.trophyId,
       owner: award.owner,
       playerId: award.playerId,
       tier: award.tier,
-      points,
+      points: awardPoints,
       // The state shows when the trophy was first earned, not its latest raise.
       earnedAt: award.firstEarnedAt.toISOString(),
       fromArchive: award.fromArchive,
     });
 
-    if (award.owner === "pod") {
-      podPoints += points;
-    } else if (award.playerId) {
-      playerPoints[award.playerId] = (playerPoints[award.playerId] ?? 0) + points;
+    points += awardPoints;
+    if (award.owner === "player" && award.playerId) {
+      playerPoints[award.playerId] = (playerPoints[award.playerId] ?? 0) + awardPoints;
     }
   }
 
   // Only players with points are listed.
-  for (const [playerId, points] of Object.entries(playerPoints)) {
-    if (points === 0) delete playerPoints[playerId];
+  for (const [playerId, playerPointTotal] of Object.entries(playerPoints)) {
+    if (playerPointTotal === 0) delete playerPoints[playerId];
   }
 
   return {
-    trophies: [...BUILT_TROPHIES],
     awards: states,
-    disabled: [...pod.disabledTrophies],
-    points: { pod: podPoints, players: playerPoints },
+    points: { pod: points, players: playerPoints },
     rarity: await store.countPodsHoldingTrophies(LIMITS.rankedPodGames),
   };
 }
@@ -331,31 +321,26 @@ export async function computeLeaderboard(
     const roster = await store.listPlayers(pod.id);
     const rulePlayers = ruleRoster(roster);
     const ruleGameList = await ruleGames(store, games);
-    const disabled = new Set(pod.disabledTrophies);
     const awards = await store.listAwards(pod.id);
     const counted =
       scope === "season"
         ? awards.filter((award) => award.earnedAt >= seasonStart && award.earnedAt < seasonEnd)
         : awards;
 
-    let podPoints = 0;
-    let playerPoints = 0;
+    // A pod's points are its own trophies plus the trophies its players earned
+    // in this pod. A player's trophies from their other pods are never counted.
+    let points = 0;
     for (const award of counted) {
-      if (disabled.has(award.trophyId)) continue;
       const supported = supportedTier(award.trophyId, award.playerId, rulePlayers, ruleGameList);
       const effectiveTier = Math.min(award.tier, supported);
       if (effectiveTier < 0) continue;
 
-      const points = trophyPoints(award.trophyId, effectiveTier);
-      if (award.owner === "pod") podPoints += points;
-      else playerPoints += points;
+      points += trophyPoints(award.trophyId, effectiveTier);
     }
 
     rows.push({
       pod: await buildPodSummary(store, pod, now),
-      // The board ranks by the pod's own points; players' points are informational.
-      points: podPoints,
-      playerPoints,
+      points,
       games: games.length,
       players: roster.length,
       trophies: counted.length,

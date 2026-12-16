@@ -108,7 +108,7 @@ function gameInput(playerIds: string[], winnerId: string, index: number): GameIn
 }
 
 describe("the in-memory store's trophy rarity", () => {
-  it("counts how many ranked pods hold each trophy and leaves out switched-off ones", async () => {
+  it("counts how many ranked pods hold each trophy", async () => {
     const store = createMemoryStore();
     const ranked = await store.createPod({
       slug: "ranked-pod",
@@ -154,8 +154,5 @@ describe("the in-memory store's trophy rarity", () => {
     expect(rarity.podsByTrophy["elder-dragon"]).toBe(0);
     // Every awarded trophy is present, so a screen never has to guess.
     expect(rarity.podsByTrophy["brewer"]).toBe(0);
-
-    await store.setDisabledTrophies(ranked.pod.id, ["rule-0"]);
-    expect((await store.countPodsHoldingTrophies(5)).podsByTrophy["rule-0"]).toBe(0);
   });
 });

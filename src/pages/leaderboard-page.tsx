@@ -72,8 +72,9 @@ export function LeaderboardPage() {
         <Breadcrumbs items={[{ label: "Home", to: "/" }, { label: PODS_BOARD_NAME }]} className="mb-4" />
         <h1 className="font-display text-4xl leading-none md:text-6xl">{PODS_BOARD_NAME}</h1>
         <p className="mt-2 max-w-prose text-[15px] leading-relaxed text-ink-soft">
-          Pods ranked by their own trophy points across every game and season. The points their players hold sit in a
-          separate column, for information only; a pod&rsquo;s points never include its players&apos; points.
+          Pods ranked by their trophy points across every game and season. A pod&rsquo;s points come from its own
+          trophies and from the trophies its players earned in that pod; a player&rsquo;s trophies from other pods never
+          count.
         </p>
 
         <div className="mt-6 flex flex-wrap items-end justify-between gap-x-4 gap-y-3 border-y-2 border-foreground py-3">
@@ -158,7 +159,6 @@ export function LeaderboardPage() {
                           </span>{" "}
                           pod points
                         </span>
-                        <span>{entry.playerPoints.toLocaleString("en-US")} player points</span>
                         <span>{entry.games} games</span>
                         <span>{entry.trophies} trophies</span>
                       </div>
@@ -171,7 +171,7 @@ export function LeaderboardPage() {
             <div className="mt-5 hidden overflow-x-auto sm:block">
               <table className="w-full border-collapse text-left">
               <caption className="sr-only">
-                Pods ranked by their own trophy points, {seasonText.toLowerCase()}
+                Pods ranked by their trophy points, {seasonText.toLowerCase()}
               </caption>
               <thead>
                 <tr className="border-b-2 border-foreground">
@@ -181,11 +181,8 @@ export function LeaderboardPage() {
                   <th scope="col" className={HEADER}>
                     Pod
                   </th>
-                  <th scope="col" className={cn(HEADER, "w-14 pr-1 text-right md:w-20")}>
+                  <th scope="col" className={cn(HEADER, "w-14 pr-1 text-right md:w-24")}>
                     Pod points
-                  </th>
-                  <th scope="col" className={cn(HEADER, "w-20 pr-1 text-right md:w-24")}>
-                    Players&apos; points
                   </th>
                   <th scope="col" className={cn(HEADER, "w-12 pr-1 text-right md:w-16")}>
                     Games
@@ -225,11 +222,6 @@ export function LeaderboardPage() {
                       <span className={NUMBER}>{entry.points.toLocaleString("en-US")}</span>
                     </td>
                     <td className="py-3 pr-1 text-right align-top">
-                      <span className="text-[15px] text-ink-soft">
-                        {entry.playerPoints.toLocaleString("en-US")}
-                      </span>
-                    </td>
-                    <td className="py-3 pr-1 text-right align-top">
                       <span className="text-[15px] text-ink-soft">{entry.games}</span>
                     </td>
                     <td className="py-3 text-right align-top">
@@ -246,7 +238,7 @@ export function LeaderboardPage() {
 
       <SiteFooter>
         <p>
-          MTGPod · Pods with {LEADERBOARD_MIN_GAMES} games or more, ranked by their own trophy points.{" "}
+          MTGPod · Pods with {LEADERBOARD_MIN_GAMES} games or more, ranked by their trophy points.{" "}
           <Link to="/" className="underline underline-offset-4 hover:text-foreground">
             Open a pod
           </Link>

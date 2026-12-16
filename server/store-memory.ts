@@ -71,7 +71,6 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
         accent: "gold",
         pattern: "grid",
         ownerKeyHash: input.ownerKeyHash,
-        disabledTrophies: [],
         trophiesStartedAt: null,
         createdAt: stamp(),
       };
@@ -124,13 +123,6 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
       if (input.isPrivate !== undefined) pod.isPrivate = input.isPrivate;
       if (input.accent !== undefined) pod.accent = input.accent;
       if (input.pattern !== undefined) pod.pattern = input.pattern;
-      return pod;
-    },
-
-    async setDisabledTrophies(podId, disabled) {
-      const pod = podRows.get(podId);
-      if (!pod) return null;
-      pod.disabledTrophies = [...disabled];
       return pod;
     },
 
@@ -322,8 +314,6 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
       const holders = new Map<string, Set<string>>();
       for (const award of awardRows.values()) {
         if (!ranked.has(award.podId)) continue;
-        const pod = podRows.get(award.podId);
-        if (!pod || pod.disabledTrophies.includes(award.trophyId)) continue;
         if (!(award.trophyId in podsByTrophy)) continue;
         const pods = holders.get(award.trophyId) ?? new Set<string>();
         pods.add(award.podId);

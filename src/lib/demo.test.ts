@@ -185,8 +185,11 @@ describe("demo pod", () => {
     expect(overview.topWinRate).not.toBeNull();
     expect(overview.longestRun?.wins).toBeGreaterThanOrEqual(LIMITS.winRunGames);
 
-    // The sample rarity gives the demo a rare trophy worth showing.
-    expect(overview.rarestTrophy).toMatchObject({ trophyId: "elder-dragon", podCount: 1 });
+    // The sample rarity gives the demo rare trophies worth showing beside its name.
+    expect(overview.rarestTrophies[0]).toMatchObject({ trophyId: "elder-dragon", podCount: 1 });
+    expect(overview.rarestTrophies.length).toBeGreaterThan(0);
+    expect(overview.rarestTrophies.length).toBeLessThanOrEqual(LIMITS.rarestTrophies);
+    expect(overview.rarestTrophies.every((entry) => entry.podCount !== null)).toBe(true);
   });
 
   it("keeps a long history across every one of its seasons", () => {    expect(DEMO_GAMES).toHaveLength(37);
@@ -245,7 +248,7 @@ describe("demo pod", () => {
     }
   });
 
-  it("keeps a few trophies visibly locked", () => {
+  it("leaves a few trophies unearned, so the shelves never invent one", () => {
     const earned = new Set(DEMO_TROPHY_DATA.response.awards.map((award) => award.trophyId));
     expect(earned.has("wubrg")).toBe(true);
     expect(earned.has("battlecruiser")).toBe(false);
@@ -253,7 +256,7 @@ describe("demo pod", () => {
     expect(earned.has("winner")).toBe(false);
   });
 
-  it("keeps the pod's points away from its players' points", () => {
+  it("counts the pod's points from its own trophies and its players' trophies from this pod", () => {
     const response = DEMO_TROPHY_DATA.response;
     const podPoints = response.awards
       .filter((award) => award.owner === "pod")
@@ -264,8 +267,9 @@ describe("demo pod", () => {
         playerPoints[award.playerId] = (playerPoints[award.playerId] ?? 0) + award.points;
       }
     }
+    const playersTotal = Object.values(playerPoints).reduce((sum, points) => sum + points, 0);
 
-    expect(response.points.pod).toBe(podPoints);
+    expect(response.points.pod).toBe(podPoints + playersTotal);
     expect(response.points.players).toEqual(playerPoints);
     expect("total" in response.points).toBe(false);
   });

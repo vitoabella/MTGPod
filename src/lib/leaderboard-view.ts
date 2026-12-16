@@ -1,6 +1,6 @@
 /**
- * The wording of the board of pods: the page that ranks pods by their own
- * trophy points, and the small pieces of text it prints.
+ * The wording of the board of pods: the page that ranks pods by their trophy
+ * points, and the small pieces of text it prints.
  */
 import { seasonLabel } from "@/lib/season-view";
 

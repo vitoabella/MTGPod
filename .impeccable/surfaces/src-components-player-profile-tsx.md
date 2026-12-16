@@ -40,6 +40,7 @@ The demo pod: dressed banners for Alex, Priya and Sam, and the defaults for Jord
 - Official card images are never used or altered. Commanders appear as their generated pixel sprites.
 - Sprites stand still when the system asks for reduced motion.
 - The banner is a picture and takes no text.
+- The trophy case under the page draws only the trophies earned in this pod, as 32px badges on the same shelf the pod page uses; no unearned trophy is shown.
 
 ## Direction
 

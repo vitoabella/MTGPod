@@ -2058,7 +2058,7 @@ describe("the pod record", () => {
       mostWins: null,
       topWinRate: null,
       longestRun: null,
-      rarestTrophy: null,
+      rarestTrophies: [],
     });
   });
 
@@ -2088,9 +2088,10 @@ describe("the pod record", () => {
     expect(overview.trophies).toBeGreaterThan(0);
     expect(overview.podPoints).toBeGreaterThan(0);
 
-    // Too few ranked pods: the rarest plaque names the highest step instead.
-    expect(overview.rarestTrophy?.podCount).toBeNull();
-    expect(overview.rarestTrophy?.trophyId).toBeTruthy();
+    // Too few ranked pods: the rarest badges name the highest steps instead.
+    expect(overview.rarestTrophies[0]?.podCount).toBeNull();
+    expect(overview.rarestTrophies[0]?.trophyId).toBeTruthy();
+    expect(overview.rarestTrophies.length).toBeLessThanOrEqual(3);
   });
 
   it("fills every figure once a pod has enough games", async () => {
@@ -2125,7 +2126,7 @@ describe("the pod record", () => {
       topWinRate: { playerId: players[0]?.id, games: 10, wins: 10, rate: 1 },
       longestRun: { playerId: players[0]?.id, wins: 10 },
     });
-    expect(overview.rarestTrophy).not.toBeNull();
+    expect(overview.rarestTrophies.length).toBeGreaterThan(0);
   });
 
   it("is public even for a private pod, and names no date of play", async () => {
@@ -2185,19 +2186,17 @@ describe("trophy rarity", () => {
     expect(state.rarity.podsByTrophy["elder-dragon"]).toBe(0);
   });
 
-  it("counts a switched-off trophy for no pod", async () => {
+  it("counts a trophy once for each ranked pod that holds it", async () => {
     const { app } = setup();
-    const created = await podWithGames(app, 5, "Switched Off");
-    const off = await put(
-      app,
-      `/api/pods/${created.pod.slug}/trophies/settings`,
-      { disabled: ["rule-0"] },
-      owner(created.ownerToken),
-    );
-    expect(off.status).toBe(200);
+    const first = await podWithGames(app, 5, "Ranked One");
+    await podWithGames(app, 5, "Ranked Two");
 
-    const state = await trophiesOf(app, created.pod.slug);
-    expect(state.rarity.podsByTrophy["rule-0"]).toBe(0);
+    const state = await trophiesOf(app, first.pod.slug);
+    expect(state.rarity.rankedPods).toBe(2);
+    expect(state.rarity.podsByTrophy["rule-0"]).toBe(2);
+    // Neither pod's own trophy answer carries switches or definitions.
+    expect(state).not.toHaveProperty("disabled");
+    expect(state).not.toHaveProperty("trophies");
   });
 });
 

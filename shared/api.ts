@@ -4,7 +4,7 @@
  */
 
 import type { GameSort } from "./game-history";
-import type { TrophyDefinition, TrophyOwner } from "./trophies";
+import type { TrophyOwner } from "./trophies";
 
 export type ManaColor = "W" | "U" | "B" | "R" | "G";
 
@@ -156,6 +156,8 @@ export const LIMITS = {
   rankedPodGames: 5,
   /** Fewest ranked pods before any trophy shows how many pods hold it. */
   rarityMinPods: 5,
+  /** Most of the pod's rarest trophies shown beside its name. */
+  rarestTrophies: 3,
   /** Fewest games a player needs before their win rate can be the pod's best. */
   topWinRateGames: 10,
   /** Fewest wins in a row before a run can be the pod's longest. */
@@ -265,7 +267,7 @@ export type TrophyState = {
   tier: number;
   /**
    * The points this trophy counts for now: the highest earned step that the
-   * pod's games still support, or 0 while the trophy is switched off.
+   * pod's games still support, or 0 when they no longer support any step.
    */
   points: number;
   /** When the trophy was first earned, as an ISO date-time. */
@@ -275,16 +277,15 @@ export type TrophyState = {
 
 /** A pod's trophies. Public, like its statistics. */
 export type PodTrophiesResponse = {
-  /** Every trophy that is awarded, in display order. */
-  trophies: TrophyDefinition[];
   /** One entry for each trophy that has been earned, by the pod or by a player. */
   awards: TrophyState[];
-  /** The ids of the trophies the owner switched off. */
-  disabled: string[];
   points: {
-    /** The points of the pod's own trophies. Its players' points are never included. */
+    /**
+     * The pod's points: its own trophies plus the trophies its players earned
+     * in this pod. A player's trophies from their other pods never count.
+     */
     pod: number;
-    /** Points by player id. Only players with points are listed. */
+    /** Points by player id, from awards stored for this pod. Only players with points are listed. */
     players: Record<string, number>;
   };
   /** How many pods hold each trophy. */
@@ -304,24 +305,20 @@ export type TrophyRarity = {
    *
    * While `rankedPods` is below `LIMITS.rarityMinPods`, these counts say
    * nothing useful: no trophy shows how many pods hold it, and the rarest
-   * trophy is the one with the highest step instead.
+   * trophies are the ones with the highest steps instead.
    */
   podsByTrophy: Record<string, number>;
-};
-
-export type TrophySettingsRequest = {
-  /** The ids of every trophy that is switched off. */
-  disabled: string[];
 };
 
 /** One pod on the leaderboard. Only pods with at least five recorded games are listed. */
 export type LeaderboardEntry = {
   rank: number;
   pod: PodSummary;
-  /** The points of the pod's own trophies. The board is ranked by this. */
+  /**
+   * The pod's points: its own trophies plus the trophies its players earned in
+   * this pod. The board is ranked by this.
+   */
   points: number;
-  /** The points of all the pod's players added together, shown for information only. */
-  playerPoints: number;
   games: number;
   players: number;
   /** How many trophies the pod and its players hold. */
@@ -661,8 +658,6 @@ export const API = {
   mePods: () => "/api/me/pods",
   /** The pod's trophies (`PodTrophiesResponse`). */
   trophies: (slug: string) => `${API.pod(slug)}/trophies`,
-  /** GET reads and PUT (owner) changes the pod's trophy switches (`TrophySettingsRequest`). */
-  trophySettings: (slug: string) => `${API.trophies(slug)}/settings`,
   /** The pod leaderboard (`LeaderboardResponse`); `scope` is "all" or "season". */
   leaderboard: (scope?: "all" | "season") => `/api/leaderboard${scope ? `?scope=${scope}` : ""}`,
 } as const;

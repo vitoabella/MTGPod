@@ -12,6 +12,7 @@ import { Hint } from "@/components/hint";
 import { PixelSelect } from "@/components/pixel-select";
 import { PixelTooltip } from "@/components/pixel-tooltip";
 import { PodRecord } from "@/components/pod-record";
+import { PodTrophyBadges } from "@/components/pod-trophy-badges";
 import { PlayerPreviewProvider } from "@/components/player-preview";
 import { PodStats } from "@/components/pod-stats";
 import { RecordGameDialog } from "@/components/record-game-dialog";
@@ -684,7 +685,17 @@ export function PodPage() {
 
         <div className="mt-3 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
           <div className="min-w-0">
-            <h1 className="font-display text-4xl leading-none break-words md:text-5xl">{pod.name}</h1>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <h1 className="font-display text-4xl leading-none break-words md:text-5xl">{pod.name}</h1>
+              {overview && trophies ? (
+                <PodTrophyBadges
+                  rarestTrophies={overview.rarestTrophies}
+                  awards={trophies.awards}
+                  rarity={trophies.rarity}
+                  onReplay={(state) => setAwardsToPlay([replayAward(state, String(Date.now()))])}
+                />
+              ) : null}
+            </div>
             <p className="mt-1.5 text-[15px] text-ink-soft">
               {pod.tagline ?? "Commander games, recorded by hand after play"}
             </p>
@@ -838,9 +849,7 @@ export function PodPage() {
                 players={players}
                 place={place}
                 placeStatus={placeStatus}
-                rankedPods={trophies?.rarity.rankedPods ?? 0}
                 statsHref={`${podPath(slug)}/stats`}
-                trophyRoomHref="#trophies"
               />
             ) : null}
           </Board>
@@ -947,7 +956,6 @@ export function PodPage() {
               trophies={trophies}
               players={players}
               playerHref={playerHref}
-              settingsHref={access.isOwner ? `${podPath(slug)}/settings#trophies` : null}
               onReplay={(state) => setAwardsToPlay([replayAward(state, String(Date.now()))])}
             />
           ) : null}

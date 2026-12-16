@@ -36,11 +36,6 @@ export const pods = pgTable("pods", {
   pattern: text("pattern").$type<PodPattern>().notNull().default("grid"),
   /** SHA-256 hex of the owner key. The key itself is never stored. */
   ownerKeyHash: text("owner_key_hash").notNull(),
-  /** Trophy ids the owner switched off. */
-  disabledTrophies: text("disabled_trophies")
-    .array()
-    .notNull()
-    .default(sql`'{}'::text[]`),
   /** When trophies first began counting for this pod. Null until they are worked out. */
   trophiesStartedAt: timestamp("trophies_started_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

@@ -67,7 +67,7 @@ Confirmed statistics:
 - An All time choice at the end of the Season menu on a pod's page, which shows the standings, the top commander and the most-paired pair over every season together
 - The person each player has played with the most, now on the statistics page
 - Each player's own record over every season: games, wins, commanders and tablemates
-- The pod's record over every season: games and game nights, trophies and pod points, the average bracket, how many seasons and since when, the player with the most wins and their share of all wins, the pod's place among pods, the best win rate, the longest run of wins and the rarest trophy
+- The pod's record over every season: games and game nights, trophies and pod points, the average bracket, how many seasons and since when, the player with the most wins and their share of all wins, the pod's place among pods, the best win rate, the longest run of wins and the three rarest trophies, which also stand beside the pod's name.
 - How many ranked pods hold each trophy, shown only once at least five pods are ranked
 - A detailed statistics page at `/p/<slug>/stats`, with the demo's own at `/demo/stats`: each season, every commander, head-to-head pairs, how long games run, the brackets played, the flavor tags, runs of wins, the busiest nights, the favorite weekday and who each player has played most with
 
@@ -94,9 +94,9 @@ Confirmed trophies:
 
 - The first 22 trophies from `docs/achievements.md` are awarded by the API right after a game is saved or edited. Each one plays its own award scene, badge and sound.
 - The pod's trophies are shown in the trophy room on the pod page, one shelf for the pod and one for each player, and each player's trophies on the player's page. The game history shows the trophies each game earned.
-- The trophy room shows full plaques while fewer than ten trophies are earned and icons alone from ten, with a switch the visitor may set and this browser remembers. Locked trophies sit together in one quiet row, and a secret trophy stays a closed square.
-- The Pods page ranks pods with at least five recorded games by trophy points, for all time and for the current season. A pod's points count only its own trophies; each player's points are their own.
-- The owner can switch trophies off for the pod. A badge is kept forever, while its points follow the games that still exist.
+- The trophy room shows icons only, with the pod's points on the left and the pod's trophies on the right. Only earned trophies are shown; there is no list of trophies still to earn.
+- The Pods page ranks pods with at least five recorded games by trophy points, for all time and for the current season. - A pod's points are its own trophies plus the trophies its players earned in that pod; a player's trophies from their other pods never count.
+- Every trophy is always on for every pod. A badge is kept forever, while its points follow the games that still exist.
 - A pod that already had games when trophies arrived gets everything those games earned, marked as coming from the archive.
 
 Decided, not built yet:

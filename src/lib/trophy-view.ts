@@ -1,25 +1,18 @@
 /**
  * Turning the API's trophy states into what the trophy case draws: which
- * trophies belong to a pod or a player, whether they are earned or locked,
- * which category they sit in, and what a replay should play.
+ * trophies belong to a pod or a player, what a replay should play, and the
+ * words a badge card uses.
  */
-import { TROPHY_CATEGORY_LABELS, trophyById, type TrophyCategory, type TrophyDefinition, type TrophyOwner } from "@shared/trophies";
+import { BUILT_TROPHIES, TROPHY_CATEGORY_LABELS, trophyById, type TrophyCategory, type TrophyDefinition, type TrophyOwner } from "@shared/trophies";
 import type { GameAward, GameRecord, TrophyAwardEvent, TrophyState } from "@shared/api";
 
+/** One earned trophy as a shelf draws it. Unearned trophies are never shown. */
 export type TrophyShowcaseItem = {
   definition: TrophyDefinition;
-  /** The earned state, or null while the trophy is still locked. */
-  state: TrophyState | null;
-  earned: boolean;
-  /** True when the trophy has never been earned. */
-  locked: boolean;
-  /** A secret trophy is drawn as a square with no name and no points. */
-  secretLocked: boolean;
-  /** The owner switched this trophy off for the pod. */
-  disabled: boolean;
-  /** The label of the highest earned step, such as "50 games". */
+  state: TrophyState;
+  /** The label of the earned step, such as "50 games". */
   tierLabel: string | null;
-  /** The points the trophy counts for now; 0 while it is switched off. */
+  /** The points the trophy counts for now. */
   points: number;
 };
 
@@ -45,34 +38,43 @@ export function awardStatesByTrophy(awards: readonly TrophyState[]): Map<string,
   return states;
 }
 
-/** Every trophy of one owner, in display order, with its current earned state. */
+const TROPHY_ORDER = new Map(BUILT_TROPHIES.map((trophy, index) => [trophy.id, index]));
+
+/** Turns one earned state into its shelf item, or null for a trophy this app does not know. */
+export function showcaseItemFor(state: TrophyState): TrophyShowcaseItem | null {
+  const definition = trophyById(state.trophyId);
+  if (!definition) return null;
+  return {
+    definition,
+    state,
+    tierLabel: definition.tiers[state.tier]?.label ?? null,
+    points: state.points,
+  };
+}
+
+function orderOf(trophyId: string): number {
+  return TROPHY_ORDER.get(trophyId) ?? Number.MAX_SAFE_INTEGER;
+}
+
+/**
+ * The trophies of one owner that have been earned, in display order. Only earned
+ * trophies are returned: an unearned trophy is not drawn anywhere.
+ */
 export function trophyShowcase(
-  definitions: readonly TrophyDefinition[],
   awards: readonly TrophyState[],
-  disabledIds: readonly string[],
   owner: TrophyOwner,
   playerId: string | null = null,
 ): TrophyShowcaseItem[] {
-  const states = awardStatesByTrophy(awards);
-  const disabled = new Set(disabledIds);
-
-  return definitions
-    .filter((definition) => definition.owner === owner)
-    .map((definition) => {
-      const state = states.get(awardKey(owner, playerId, definition.id)) ?? null;
-      const tier = state ? definition.tiers[state.tier] : undefined;
-      const switchedOff = disabled.has(definition.id);
-      return {
-        definition,
-        state,
-        earned: state !== null,
-        locked: state === null,
-        secretLocked: definition.secret && state === null,
-        disabled: switchedOff,
-        tierLabel: tier?.label ?? null,
-        points: switchedOff ? 0 : state?.points ?? 0,
-      };
-    });
+  return awards
+    .filter((award) => award.owner === owner && award.playerId === playerId)
+    .flatMap((state) => {
+      const item = showcaseItemFor(state);
+      return item ? [item] : [];
+    })
+    .sort(
+      (first, second) =>
+        orderOf(first.definition.id) - orderOf(second.definition.id),
+    );
 }
 
 /** A trophy list grouped by category, in the order the trophies first appear. */
@@ -106,7 +108,7 @@ export function replayAward(state: TrophyState, nonce = "replay"): TrophyAwardEv
     owner: state.owner,
     playerId: state.playerId,
     tier: state.tier,
-    // A switched-off trophy counts zero now, but its award was earned at its step's value.
+    // The award replays at the points its step carries.
     points: definition?.tiers[state.tier]?.points ?? state.points,
     gameId: "",
     earnedAt: state.earnedAt,
@@ -127,7 +129,7 @@ export function gameAwardEvent(game: GameRecord, award: GameAward, index: number
   };
 }
 
-/** The points a game's badge was earned at: its step's value, even if the trophy is switched off now. */
+/** The points a game's badge was earned at: its step's value. */
 export function awardPoints(award: GameAward): number {
   return trophyById(award.trophyId)?.tiers[award.tier]?.points ?? 0;
 }

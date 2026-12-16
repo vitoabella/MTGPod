@@ -11,6 +11,7 @@ import { PixelSelect } from "@/components/pixel-select";
 import { PixelTooltip } from "@/components/pixel-tooltip";
 import { PlayerPreviewProvider } from "@/components/player-preview";
 import { PodRecord } from "@/components/pod-record";
+import { PodTrophyBadges } from "@/components/pod-trophy-badges";
 import { PodStats } from "@/components/pod-stats";
 import { SeasonCountdown } from "@/components/season-countdown";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
@@ -216,7 +217,15 @@ export function DemoPage() {
 
         <div className="mt-3 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
           <div className="min-w-0">
-            <h1 className="font-display text-4xl leading-none break-words md:text-5xl">{DEMO_POD.name}</h1>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <h1 className="font-display text-4xl leading-none break-words md:text-5xl">{DEMO_POD.name}</h1>
+              <PodTrophyBadges
+                rarestTrophies={overview.rarestTrophies}
+                awards={DEMO_TROPHY_DATA.response.awards}
+                rarity={DEMO_TROPHY_DATA.response.rarity}
+                onReplay={(state) => setAwardsToPlay([replayAward(state, String(Date.now()))])}
+              />
+            </div>
             <p className="mt-1.5 text-[15px] text-ink-soft">{DEMO_POD.tagline}</p>
             <p className="mt-2 flex items-center gap-2 text-[13px] uppercase tracking-[0.08em] text-ink-faint">
               <PixelTooltip label="What the demo pod is" content="Sample data. Nothing here is saved.">
@@ -274,9 +283,7 @@ export function DemoPage() {
               players={DEMO_PLAYERS}
               place={DEMO_LEADERBOARD_PLACE}
               placeStatus="ready"
-              rankedPods={DEMO_TROPHY_DATA.response.rarity.rankedPods}
               statsHref="/demo/stats"
-              trophyRoomHref="#trophies"
             />
           </Board>
 
@@ -352,7 +359,6 @@ export function DemoPage() {
             trophies={DEMO_TROPHY_DATA.response}
             players={DEMO_PLAYERS}
             playerHref={demoPlayerHref}
-            settingsHref={null}
             onReplay={(state) => setAwardsToPlay([replayAward(state, String(Date.now()))])}
           />
         </Board>

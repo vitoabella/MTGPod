@@ -13,7 +13,6 @@ import type {
   SaveGameResponse,
   SessionUser,
 } from "../shared/api";
-import { BUILT_TROPHIES } from "../shared/trophies";
 import type { Accounts } from "./accounts";
 import { createApp } from "./app";
 import type { ScryfallClient } from "./scryfall";
@@ -188,12 +187,13 @@ async function createStoredPod(
   store: Store,
   players: string[],
   name = "Stored Pod",
+  isPrivate = false,
 ): Promise<{ pod: StoredPod; playerIds: string[] }> {
   const created = await store.createPod({
     slug: generateSlug(),
     name,
     tagline: null,
-    isPrivate: false,
+    isPrivate,
     ownerKeyHash: "0".repeat(64),
     players: players.map((player) => ({ name: player, commanderCardId: null })),
   });
@@ -244,9 +244,11 @@ describe("awarding on save and edit", () => {
     );
 
     const state = await trophies(app, created.pod.slug);
-    expect(state.trophies).toHaveLength(BUILT_TROPHIES.length);
+    // The answer carries no trophy definitions and no switches.
+    expect(state).not.toHaveProperty("trophies");
+    expect(state).not.toHaveProperty("disabled");
     // The winning game also makes the winner the archenemy of the whole table.
-    expect(state.points).toEqual({ pod: 100, players: { [players[0]?.id ?? ""]: 900 } });
+    expect(state.points).toEqual({ pod: 1000, players: { [players[0]?.id ?? ""]: 900 } });
     expect(trophiesFor(state, "rule-0")).toMatchObject({ tier: 0, points: 100, fromArchive: false });
     expect(trophiesFor(state, "first-win")?.playerId).toBe(players[0]?.id);
 
@@ -278,8 +280,12 @@ describe("awarding on save and edit", () => {
 
     const state = await trophies(app, created.pod.slug);
     expect(trophiesFor(state, "the-99")).toMatchObject({ tier: 0, points: 200 });
-    // Rule 0, The 99, and Arch Nemesis (every pair has shared all ten games).
-    expect(state.points.pod).toBe(600);
+    // Rule 0, The 99 and Arch Nemesis (every pair has shared all ten games),
+    // plus the winner's First Win, Grinder and Archenemy.
+    expect(state.points.pod).toBeGreaterThan(600);
+    expect(state.points.pod).toBe(
+      600 + Object.values(state.points.players).reduce((sum, points) => sum + points, 0),
+    );
   });
 
   it("awards a step after an edit, and the edit response carries the game's awards", async () => {
@@ -367,76 +373,58 @@ describe("awarding on save and edit", () => {
   });
 });
 
-describe("switched-off trophies and points", () => {
-  it("never awards a switched-off trophy and reports it as disabled", async () => {
+describe("points and the trophies answer", () => {
+  it("awards every trophy its games earn, with no switches to turn one off", async () => {
     const { app } = setup();
     const created = await createPod(app);
-    const settingsUrl = `/api/pods/${created.pod.slug}/trophies/settings`;
-    const key = owner(created.ownerToken);
-
-    const settings = await put(app, settingsUrl, { disabled: ["first-win", "saga"] }, key);
-    expect(settings.status).toBe(200);
-    expect((await asJson<PodTrophiesResponse>(settings)).disabled).toEqual(["first-win", "saga"]);
-
     const players = (await roster(app, created.pod.slug)).players;
+
     const saved = await saveGame(
       app,
       created.pod.slug,
       created.ownerToken,
       gameBody(players, { howWon: "A story" }),
     );
-    expect(saved.awards.map((award) => award.trophyId)).toContain("rule-0");
-    expect(saved.awards.map((award) => award.trophyId)).not.toContain("first-win");
-    expect(saved.awards.map((award) => award.trophyId)).not.toContain("saga");
+    const ids = saved.awards.map((award) => award.trophyId);
 
-    const state = await trophies(app, created.pod.slug);
-    expect(trophiesFor(state, "first-win")).toBeUndefined();
-    expect(trophiesFor(state, "saga")).toBeUndefined();
-
-    // Switching everything on lets the next save catch up.
-    const enabled = await put(app, settingsUrl, { disabled: [] }, key);
-    expect(enabled.status).toBe(200);
-    const catchUp = await saveGame(app, created.pod.slug, created.ownerToken, gameBody(players));
-    expect(catchUp.awards.map((award) => award.trophyId)).toEqual(
-      expect.arrayContaining(["first-win", "saga"]),
-    );
+    expect(ids).toEqual(expect.arrayContaining(["rule-0", "saga", "first-win"]));
   });
 
-  it("keeps an earned badge when switched off but counts no points", async () => {
-    const { app } = setup();
-    const created = await createPod(app);
-    const players = (await roster(app, created.pod.slug)).players;
-    await saveGame(app, created.pod.slug, created.ownerToken, gameBody(players));
-
-    const before = await trophies(app, created.pod.slug);
-    expect(before.points.pod).toBe(100);
-
-    const off = await put(
-      app,
-      `/api/pods/${created.pod.slug}/trophies/settings`,
-      { disabled: ["rule-0"] },
-      owner(created.ownerToken),
-    );
-    expect(off.status).toBe(200);
-    const after = await asJson<PodTrophiesResponse>(off);
-    expect(trophiesFor(after, "rule-0")).toMatchObject({ tier: 0, points: 0 });
-    expect(after.points.pod).toBe(0);
-  });
-
-  it("rejects an id that is not a built trophy", async () => {
+  it("no longer answers the trophy switches route", async () => {
     const { app } = setup();
     const created = await createPod(app);
 
     const response = await put(
       app,
       `/api/pods/${created.pod.slug}/trophies/settings`,
-      { disabled: ["not-a-trophy"] },
+      { disabled: ["rule-0"] },
       owner(created.ownerToken),
     );
-    expect(response.status).toBe(400);
-    const error = await asJson<ApiError>(response);
-    expect(error.code).toBe("invalid");
-    expect(error.fields).toHaveProperty("disabled[0]");
+    expect(response.status).toBe(404);
+  });
+
+  it("adds the pod's own trophies and the trophies its players earned here", async () => {
+    const { app } = setup();
+    const created = await createPod(app);
+    const players = (await roster(app, created.pod.slug)).players;
+    await saveGame(
+      app,
+      created.pod.slug,
+      created.ownerToken,
+      gameBody(players, { howWon: "A story" }),
+    );
+
+    const state = await trophies(app, created.pod.slug);
+    const podOwn = state.awards
+      .filter((award) => award.owner === "pod")
+      .reduce((sum, award) => sum + award.points, 0);
+    const playersTotal = Object.values(state.points.players).reduce((sum, points) => sum + points, 0);
+
+    expect(podOwn).toBeGreaterThan(0);
+    expect(playersTotal).toBeGreaterThan(0);
+    expect(state.points.pod).toBe(podOwn + playersTotal);
+    expect(state).not.toHaveProperty("trophies");
+    expect(state).not.toHaveProperty("disabled");
   });
 
   it("drops the points when the only supporting game is deleted", async () => {
@@ -528,44 +516,76 @@ describe("the archive", () => {
 });
 
 describe("the leaderboard", () => {
+  type SeedAward = {
+    trophyId: string;
+    owner?: "pod" | "player";
+    playerIndex?: number;
+    tier?: number;
+    earnedAt?: Date;
+  };
+
+  /** A pod with recorded games and exactly the awards a test asks for. */
   async function podWithGames(
-    app: ReturnType<typeof createApp>,
+    store: Store,
     games: number,
-    options: { isPrivate?: boolean; winnerIndex?: number; disabled?: string[] } = {},
-  ) {
-    const created = await createPod(app, { isPrivate: options.isPrivate ?? false });
-    if (options.disabled) {
-      const settings = await put(
-        app,
-        `/api/pods/${created.pod.slug}/trophies/settings`,
-        { disabled: options.disabled },
-        owner(created.ownerToken),
-      );
-      expect(settings.status).toBe(200);
-    }
-    const players = (await roster(app, created.pod.slug)).players;
+    awards: SeedAward[] = [],
+    options: { name?: string; isPrivate?: boolean } = {},
+  ): Promise<{ pod: StoredPod; playerIds: string[] }> {
+    const { pod, playerIds } = await createStoredPod(
+      store,
+      ["Ana", "Ben", "Cyd"],
+      options.name ?? "Board Pod",
+      options.isPrivate ?? false,
+    );
     for (let index = 0; index < games; index += 1) {
-      await saveGame(
-        app,
-        created.pod.slug,
-        created.ownerToken,
-        gameBody(players, { winnerId: players[options.winnerIndex ?? 0]?.id }),
+      await store.createGame(
+        pod.id,
+        {
+          ...storedGameInput(playerIds, playerIds[0] ?? ""),
+          playedOn: `2026-11-${String(index + 1).padStart(2, "0")}`,
+        },
+        null,
       );
     }
-    return created;
+    await store.markTrophiesStarted(pod.id, NOW);
+
+    for (const entry of awards) {
+      const owner = entry.owner ?? "pod";
+      const playerId = owner === "player" ? (playerIds[entry.playerIndex ?? 0] ?? null) : null;
+      await store.awardStep({
+        podId: pod.id,
+        trophyId: entry.trophyId,
+        owner,
+        playerId,
+        ownerKey: playerId ? `player:${playerId}` : "pod",
+        tier: entry.tier ?? 0,
+        gameId: null,
+        earnedAt: entry.earnedAt ?? NOW,
+        fromArchive: false,
+      });
+    }
+
+    return { pod, playerIds };
   }
 
-  it("lists pods with five games, ranks by pod points and shares ranks on ties", async () => {
-    const { app } = setup();
-    // Keep two pod trophies and the first win, so pod and player points differ.
-    const keep = new Set(["rule-0", "the-99", "first-win"]);
-    const disabled = BUILT_TROPHIES.filter((trophy) => !keep.has(trophy.id)).map(
-      (trophy) => trophy.id,
+  it("lists pods with five games, ranks by their combined points and shares ranks on ties", async () => {
+    const { app, store } = setup();
+    const leader = await podWithGames(
+      store,
+      10,
+      [
+        { trophyId: "rule-0" },
+        { trophyId: "the-99", tier: 0 },
+        { trophyId: "first-win", owner: "player", playerIndex: 0 },
+      ],
+      { name: "Leader Pod" },
     );
-    const leader = await podWithGames(app, 10, { disabled });
-    const tiedA = await podWithGames(app, 5, { isPrivate: true, disabled });
-    const tiedB = await podWithGames(app, 5, { disabled });
-    await podWithGames(app, 4, { disabled }); // Too few games to be listed.
+    const tiedA = await podWithGames(store, 5, [{ trophyId: "rule-0" }], {
+      name: "Tied A",
+      isPrivate: true,
+    });
+    const tiedB = await podWithGames(store, 5, [{ trophyId: "rule-0" }], { name: "Tied B" });
+    await podWithGames(store, 4, [{ trophyId: "rule-0" }], { name: "Too Few" });
 
     const response = await request(app, "/api/leaderboard");
     expect(response.status).toBe(200);
@@ -576,7 +596,6 @@ describe("the leaderboard", () => {
         rank: number;
         pod: { slug: string; name: string; isPrivate: boolean };
         points: number;
-        playerPoints: number;
         games: number;
         players: number;
         trophies: number;
@@ -591,48 +610,44 @@ describe("the leaderboard", () => {
 
     const firstTied = body.pods.find((entry) => entry.pod.slug === tiedA.pod.slug);
     const secondTied = body.pods.find((entry) => entry.pod.slug === tiedB.pod.slug);
-    expect(body.pods[0]?.points).toBe(300); // rule 0 + the 99
-    expect(body.pods[0]?.playerPoints).toBe(100); // first win
-    expect(firstTied?.points).toBe(100); // rule 0
-    expect(firstTied?.playerPoints).toBe(100);
+    // Rule 0, The 99 and the player's First Win all count toward the pod.
+    expect(body.pods[0]?.points).toBe(400);
+    expect(firstTied?.points).toBe(100);
     expect(secondTied?.points).toBe(100);
     expect(body.pods[0]).toMatchObject({ games: 10, players: 3, trophies: 3 });
-    expect(firstTied).toMatchObject({ games: 5, players: 3, trophies: 2 });
+    expect(firstTied).toMatchObject({ games: 5, players: 3, trophies: 1 });
     expect(firstTied?.pod.isPrivate).toBe(true);
-    expect(firstTied?.pod.name).toBe("Trophy Pod");
+    expect(firstTied?.pod.name).toBe("Tied A");
     expect(secondTied?.pod.isPrivate).toBe(false);
+    // No separate players' figure travels to the board any more.
+    expect(body.pods[0]).not.toHaveProperty("playerPoints");
   });
 
-  it("ranks by the pod's own points, not by its players' points", async () => {
-    const { app } = setup();
+  it("ranks by the combined points, so a player's trophies count for their pod", async () => {
+    const { app, store } = setup();
 
-    // A: many player trophies, only Rule 0 of its own.
-    const keepPodOnly = new Set(["rule-0"]);
-    const disabledA = BUILT_TROPHIES.filter(
-      (trophy) => trophy.owner === "pod" && !keepPodOnly.has(trophy.id),
-    ).map((trophy) => trophy.id);
-    const playerHeavy = await podWithGames(app, 10, { disabled: disabledA });
+    // A: one pod trophy and two player trophies, 1,000 points in all.
+    const playerHeavy = await podWithGames(store, 10, [
+      { trophyId: "rule-0" },
+      { trophyId: "first-win", owner: "player", playerIndex: 0 },
+      { trophyId: "archenemy", owner: "player", playerIndex: 0 },
+    ]);
 
-    // B: two pod trophies, no player trophies.
-    const keepB = new Set(["rule-0", "the-99"]);
-    const disabledB = BUILT_TROPHIES.filter((trophy) => !keepB.has(trophy.id)).map(
-      (trophy) => trophy.id,
-    );
-    const podHeavy = await podWithGames(app, 10, { disabled: disabledB });
+    // B: three of its own, 600 points in all.
+    const podHeavy = await podWithGames(store, 10, [
+      { trophyId: "rule-0" },
+      { trophyId: "the-99", tier: 0 },
+      { trophyId: "arch-nemesis", tier: 0 },
+    ]);
 
     const body = await asJson<{
-      pods: {
-        rank: number;
-        pod: { slug: string };
-        points: number;
-        playerPoints: number;
-      }[];
+      pods: { rank: number; pod: { slug: string }; points: number }[];
     }>(await request(app, "/api/leaderboard"));
     const playerEntry = body.pods.find((entry) => entry.pod.slug === playerHeavy.pod.slug);
     const podEntry = body.pods.find((entry) => entry.pod.slug === podHeavy.pod.slug);
 
-    expect(podEntry).toMatchObject({ rank: 1, points: 300, playerPoints: 0 });
-    expect(playerEntry).toMatchObject({ rank: 2, points: 100, playerPoints: 3000 });
+    expect(playerEntry).toMatchObject({ rank: 1, points: 1000 });
+    expect(podEntry).toMatchObject({ rank: 2, points: 600 });
   });
 
   it("counts only awards earned in the current season for scope=season", async () => {
@@ -668,20 +683,21 @@ describe("the leaderboard", () => {
     });
 
     const all = await asJson<{
-      pods: { pod: { slug: string }; points: number; playerPoints: number; trophies: number }[];
+      pods: { pod: { slug: string }; points: number; trophies: number }[];
       seasonId: string | null;
       scope: string;
     }>(await request(app, "/api/leaderboard"));
     const season = await asJson<{
-      pods: { pod: { slug: string }; points: number; playerPoints: number; trophies: number }[];
+      pods: { pod: { slug: string }; points: number; trophies: number }[];
       seasonId: string | null;
       scope: string;
     }>(await request(app, "/api/leaderboard?scope=season"));
 
     const allEntry = all.pods.find((entry) => entry.pod.slug === pod.slug);
     const seasonEntry = season.pods.find((entry) => entry.pod.slug === pod.slug);
-    expect(allEntry).toMatchObject({ points: 100, playerPoints: 100, trophies: 2 });
-    expect(seasonEntry).toMatchObject({ points: 0, playerPoints: 100, trophies: 1 });
+    // All time adds the old pod trophy and this season's player trophy.
+    expect(allEntry).toMatchObject({ points: 200, trophies: 2 });
+    expect(seasonEntry).toMatchObject({ points: 100, trophies: 1 });
     expect(season.seasonId).toBe(CURRENT_SEASON);
     expect(season.scope).toBe("season");
   });

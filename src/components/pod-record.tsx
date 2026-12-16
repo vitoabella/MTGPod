@@ -1,6 +1,5 @@
 import { Link } from "react-router";
 
-import { TrophyBadge } from "@/components/awards/trophy-badge";
 import { PixelTooltip } from "@/components/pixel-tooltip";
 import { SectionHeading } from "@/components/section-heading";
 import { ACCENT_TEXT } from "@/lib/pod-skin";
@@ -10,10 +9,7 @@ import {
   formatAverageBracket,
   longestRunText,
   mostWinsLine,
-  ordinal,
   podPlaceCell,
-  rarestTrophyOf,
-  rarityText,
   topWinRateText,
 } from "@/lib/pod-record-view";
 import { formatTrophyPoints } from "@/lib/trophy-view";
@@ -21,7 +17,6 @@ import { cn } from "@/lib/utils";
 import type { PlayerSummary } from "@shared/api";
 import { LIMITS } from "@shared/api";
 import type { PodOverview } from "@shared/stats";
-import { trophyById } from "@shared/trophies";
 
 const LABEL = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft";
 const NUMERAL = "mt-1 font-display text-5xl leading-none";
@@ -34,12 +29,8 @@ type PodRecordProps = {
   place: { rank: number; pods: number } | null;
   /** Where the place answer stands, so the cell never invents or denies a place. */
   placeStatus: "loading" | "ready" | "error";
-  /** How many pods the board ranks, for the rarest trophy's count. */
-  rankedPods?: number;
   /** Where the detailed statistics page lives. */
   statsHref: string;
-  /** The trophy room's anchor on this page. */
-  trophyRoomHref: string;
 };
 
 function nameOf(players: readonly PlayerSummary[], playerId: string | null | undefined): string | null {
@@ -71,7 +62,7 @@ function Cell({
   );
 }
 
-/** One of the three small plaques under the record. */
+/** One of the two small plaques under the record. */
 function Plaque({
   label,
   explanation,
@@ -98,18 +89,15 @@ function Plaque({
 }
 
 /**
- * The pod record: a full-width band of numbers from every season, three small
+ * The pod record: a full-width band of numbers from every season, two small
  * plaques under it and a quiet way to the detailed statistics.
  */
-export function PodRecord({ overview, players, place, placeStatus, rankedPods = 0, statsHref, trophyRoomHref }: PodRecordProps) {
+export function PodRecord({ overview, players, place, placeStatus, statsHref }: PodRecordProps) {
   const average = formatAverageBracket(overview.averageBracket);
   const seasonsLine = firstSeasonLine(overview.firstSeason);
   const mostWinsName = nameOf(players, overview.mostWins?.playerId);
   const rateName = nameOf(players, overview.topWinRate?.playerId);
   const runName = nameOf(players, overview.longestRun?.playerId);
-  const rarest = rarestTrophyOf(overview.rarestTrophy);
-  const rarestDefinition = rarest ? trophyById(rarest.trophyId) : undefined;
-  const heldBy = rarest ? rarityText(rarest.podCount, rankedPods) : null;
 
   const board =
     placeStatus === "ready"
@@ -121,7 +109,7 @@ export function PodRecord({ overview, players, place, placeStatus, rankedPods = 
             line: placeStatus === "loading" ? "Reading the board…" : "Place unavailable right now",
           };
 
-  const ribbons = [
+  const plaques = [
     {
       label: "Top win rate",
       explanation: `The best win rate in the pod among players with at least 10 games.`,
@@ -185,32 +173,12 @@ export function PodRecord({ overview, players, place, placeStatus, rankedPods = 
         <Cell label="Among pods" value={board.value} line={board.line} />
       </div>
 
-      <div
-        className={cn("mt-0.5 grid gap-0.5 bg-border", rarest ? "sm:grid-cols-3" : "sm:grid-cols-2")}
-      >
-        {ribbons.map((ribbon) => (
-          <Plaque key={ribbon.label} label={ribbon.label} explanation={ribbon.explanation}>
-            {ribbon.body}
+      <div className="mt-0.5 grid gap-0.5 bg-border sm:grid-cols-2">
+        {plaques.map((plaque) => (
+          <Plaque key={plaque.label} label={plaque.label} explanation={plaque.explanation}>
+            {plaque.body}
           </Plaque>
         ))}
-
-        {rarest && rarestDefinition ? (
-          <Link
-            to={trophyRoomHref}
-            className="flex min-w-0 items-center gap-2 bg-background px-3 py-2.5 hover:bg-card focus-visible:bg-card"
-          >
-            <TrophyBadge trophyId={rarest.trophyId} tier={rarest.tier} size={32} />
-            <span className="min-w-0">
-              <span className="block text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft">
-                Rarest trophy
-              </span>
-              <span className="mt-0.5 block break-words text-[15px] leading-snug">{rarestDefinition.name}</span>
-              <span className="block text-[13px] leading-snug text-ink-faint">
-                {heldBy ?? rarestDefinition.tiers[rarest.tier]?.label ?? ordinal(rarest.tier + 1)}
-              </span>
-            </span>
-          </Link>
-        ) : null}
       </div>
     </section>
   );
