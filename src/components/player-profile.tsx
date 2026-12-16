@@ -1,0 +1,189 @@
+import { Link } from "react-router";
+
+import { ManaPips } from "@/components/mana-pips";
+import { RateBar } from "@/components/rate-bar";
+import { ErrorPanel } from "@/components/status-panels";
+import { PlayerTrophyShelf } from "@/components/trophy-case";
+import { colorsForPlayer } from "@/lib/pod-view";
+import { seasonLabel } from "@/lib/season-view";
+import { cn } from "@/lib/utils";
+import type { PlayerSummary, PodTrophiesResponse, TrophyState } from "@shared/api";
+import type { PlayerOverview } from "@shared/stats";
+
+const HEADING = "font-display text-3xl leading-none md:text-4xl";
+const LABEL = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft";
+
+type PlayerTrophyStatus = "loading" | "ready" | "error";
+
+type PlayerProfileProps = {
+  player: PlayerSummary;
+  overview: PlayerOverview;
+  /** The pod's name and address, for the heading and the return line. */
+  podName: string;
+  podHref: string;
+  trophies: PodTrophiesResponse | null;
+  trophyStatus: PlayerTrophyStatus;
+  trophyError: string;
+  onRetryTrophies: () => void;
+  playerHref: (playerId: string) => string;
+  onReplay: (state: TrophyState) => void;
+};
+
+/** The loaded player page body, shared by a real pod and the demo pod. */
+export function PlayerProfile({
+  player,
+  overview,
+  podName,
+  podHref,
+  trophies,
+  trophyStatus,
+  trophyError,
+  onRetryTrophies,
+  playerHref,
+  onReplay,
+}: PlayerProfileProps) {
+  const commander = player.commander;
+
+  return (
+    <>
+      <p className={LABEL}>Player</p>
+      <div className="mt-1 flex flex-wrap items-end gap-x-4 gap-y-2">
+        <h1 className="font-display text-4xl leading-none break-words md:text-6xl">{player.name}</h1>
+        {player.claimed ? (
+          <span className="border border-border px-1.5 py-0.5 text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft">
+            Claimed
+          </span>
+        ) : null}
+      </div>
+      <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] text-ink-soft">
+        <ManaPips colors={colorsForPlayer(player)} />
+        <span className="min-w-0 break-words">{commander?.name ?? "No commander yet"}</span>
+        <span aria-hidden="true">·</span>
+        <Link to={podHref} className="underline underline-offset-4 hover:text-foreground">
+          {podName}
+        </Link>
+      </p>
+
+      <section aria-label="This player's record" className="mt-7 grid gap-3 sm:grid-cols-3">
+        <div className="border-2 border-border p-3">
+          <p className={LABEL}>Games</p>
+          <p className="mt-1 font-display text-5xl leading-none">{overview.games}</p>
+        </div>
+        <div className="border-2 border-border p-3">
+          <p className={LABEL}>Wins</p>
+          <p className="mt-1 font-display text-5xl leading-none text-gold">{overview.wins}</p>
+        </div>
+        <div className="border-2 border-border p-3">
+          <p className={LABEL}>Win rate</p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <RateBar value={overview.rate} />
+            <span className="text-[15px] text-ink-soft">{Math.round(overview.rate * 100)}%</span>
+          </div>
+        </div>
+      </section>
+
+      <div className="mt-9 grid gap-x-8 gap-y-9 md:grid-cols-2">
+        <section aria-labelledby="player-seasons-heading" className="min-w-0">
+          <h2 id="player-seasons-heading" className={HEADING}>
+            Seasons
+          </h2>
+          {overview.seasons.length === 0 ? (
+            <p className="mt-3 border-t-2 border-foreground pt-3 text-[15px] text-ink-soft">
+              No games recorded for this name yet.
+            </p>
+          ) : (
+            <ul aria-label="Seasons this player played" className="mt-3 border-t-2 border-foreground">
+              {overview.seasons.map((line) => (
+                <li
+                  key={line.seasonId}
+                  className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b-2 border-border py-2.5"
+                >
+                  <span className="text-base">{seasonLabel(line.seasonId)}</span>
+                  <span className="text-[15px] text-ink-soft">
+                    {line.games} {line.games === 1 ? "game" : "games"} · {line.wins}{" "}
+                    {line.wins === 1 ? "win" : "wins"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section aria-labelledby="player-partners-heading" className="min-w-0">
+          <h2 id="player-partners-heading" className={HEADING}>
+            Most shared table
+          </h2>
+          {overview.partners.length === 0 ? (
+            <p className="mt-3 border-t-2 border-foreground pt-3 text-[15px] text-ink-soft">
+              Nobody has shared a table with this name yet.
+            </p>
+          ) : (
+            <ul aria-label="Players who shared a table most often" className="mt-3 border-t-2 border-foreground">
+              {overview.partners.map((line) => (
+                <li
+                  key={line.partner.id}
+                  className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b-2 border-border py-2.5"
+                >
+                  <Link
+                    to={playerHref(line.partner.id)}
+                    className="text-base font-bold uppercase tracking-wide hover:underline hover:underline-offset-4"
+                  >
+                    {line.partner.name}
+                  </Link>
+                  <span className="text-[15px] text-ink-soft">
+                    {line.games} {line.games === 1 ? "game" : "games"} together
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+
+      <section aria-labelledby="player-commanders-heading" className="mt-9 min-w-0">
+        <h2 id="player-commanders-heading" className={HEADING}>
+          Commanders
+        </h2>
+        {overview.commanders.length === 0 ? (
+          <p className="mt-3 border-t-2 border-foreground pt-3 text-[15px] text-ink-soft">
+            No commander was recorded for these games.
+          </p>
+        ) : (
+          <ul aria-label="Commanders this player used" className="mt-3 border-t-2 border-foreground">
+            {overview.commanders.map((line) => (
+              <li
+                key={line.commander.id}
+                className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b-2 border-border py-2.5"
+              >
+                <ManaPips colors={line.commander.colorIdentity} />
+                <span className={cn("min-w-0 flex-1 break-words text-base")}>{line.commander.name}</span>
+                <span className="text-[15px] text-ink-soft">
+                  {line.wins} {line.wins === 1 ? "win" : "wins"} in {line.games}{" "}
+                  {line.games === 1 ? "game" : "games"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {trophyStatus === "loading" ? (
+        <p className="mt-9 border-2 border-border p-4 text-[15px] text-ink-soft">Loading the trophy case…</p>
+      ) : trophyStatus === "error" ? (
+        <div className="mt-9">
+          <ErrorPanel title="The trophy case did not load" message={trophyError} onRetry={onRetryTrophies} />
+        </div>
+      ) : trophies ? (
+        <PlayerTrophyShelf trophies={trophies} playerId={player.id} onReplay={onReplay} />
+      ) : null}
+
+      <p className="mt-8 text-[13px] leading-relaxed text-ink-faint">
+        This page keeps its record across every season.{" "}
+        <Link to={podHref} className="underline underline-offset-4 hover:text-foreground">
+          Back to {podName}
+        </Link>
+        .
+      </p>
+    </>
+  );
+}

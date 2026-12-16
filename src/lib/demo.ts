@@ -3,6 +3,7 @@
  * runs through the same components as a real pod and always looks the same.
  */
 import type { CommanderCard, FlavorTag, GameAward, GameRecord, ManaColor, PlayerSummary, PodSummary } from "@shared/api";
+import { computeDemoTrophies } from "@/lib/demo-trophies";
 
 function card(id: string, name: string, colorIdentity: ManaColor[], manaCost: string): CommanderCard {
   return { id, name, colorIdentity, manaCost, typeLine: null, imageUrl: null, artist: null };
@@ -13,7 +14,7 @@ export const DEMO_POD: PodSummary = {
   name: "Thursday Night Pod",
   tagline: "Commander games, recorded by hand after play",
   isPrivate: false,
-  seasonIds: ["2026-09", "2026-05"],
+  seasonIds: ["2026-09", "2026-05", "2026-01", "2025-09", "2025-05", "2025-01"],
 };
 
 const EDGAR = card("demo-edgar", "Edgar Markov", ["W", "B", "R"], "{3}{W}{B}{R}");
@@ -22,10 +23,15 @@ const ATRAXA = card("demo-atraxa", "Atraxa, Praetors' Voice", ["W", "U", "B", "G
 const TALRAND = card("demo-talrand", "Talrand, Sky Summoner", ["U"], "{2}{U}{U}");
 const MEREN = card("demo-meren", "Meren of Clan Nel Toth", ["B", "G"], "{2}{B}{G}");
 const RHYS = card("demo-rhys", "Rhys the Redeemed", ["G", "W"], "{G/W}");
+const KENRITH = card("demo-kenrith", "Kenrith, the Returned King", ["W", "U", "B", "R", "G"], "{4}{W}");
+const WINOTA = card("demo-winota", "Winota, Joiner of Forces", ["W", "R"], "{2}{R}{W}");
+const KESS = card("demo-kess", "Kess, Dissident Mage", ["U", "B", "R"], "{1}{U}{B}{R}");
+const OMNATH = card("demo-omnath", "Omnath, Locus of Creation", ["W", "U", "R", "G"], "{1}{G}{W}{U}{R}");
+const ZUR = card("demo-zur", "Zur the Enchanter", ["W", "U", "B"], "{1}{W}{U}{B}");
 
 export const DEMO_PLAYERS: PlayerSummary[] = [
   { id: "alex", name: "Alex", commander: EDGAR, claimed: true },
-  { id: "sam", name: "Sam", commander: KRENKO, claimed: true },
+  { id: "sam", name: "Sam", commander: KRENKO, claimed: false },
   { id: "priya", name: "Priya", commander: ATRAXA, claimed: true },
   { id: "jordan", name: "Jordan", commander: TALRAND, claimed: false },
   { id: "maya", name: "Maya", commander: MEREN, claimed: false },
@@ -57,13 +63,15 @@ type DemoGameInput = {
   turnCount?: number | null;
   /** The trophies the game earned or raised. Most demo games have none. */
   awards?: GameAward[];
+  /** A commander this player used instead of their usual one. */
+  commanders?: Partial<Record<string, CommanderCard>>;
 };
 
 function buildGames(prefix: string, inputs: readonly DemoGameInput[]): GameRecord[] {
   return inputs.map((input, index) => {
     const table = [input.winner, ...input.others].map((playerId) => ({
       playerId,
-      commander: COMMANDERS[playerId] ?? null,
+      commander: input.commanders?.[playerId] ?? COMMANDERS[playerId] ?? null,
     }));
 
     return {
@@ -82,7 +90,7 @@ function buildGames(prefix: string, inputs: readonly DemoGameInput[]): GameRecor
   });
 }
 
-export const DEMO_GAMES: GameRecord[] = [
+const DEMO_GAME_SEEDS: GameRecord[] = [
   ...buildGames("s12", [
     { date: "2026-09-03", winner: "priya", others: ["alex", "sam", "maya"], howWon: "Poison counters", oneSidedness: 3 },
     {
@@ -201,7 +209,114 @@ export const DEMO_GAMES: GameRecord[] = [
     },
     { date: "2026-08-27", winner: "theo", others: ["alex", "maya", "priya"], howWon: "Tokens at dawn", oneSidedness: 2 },
   ]),
+  ...buildGames("s12b", [
+    {
+      date: "2026-11-22",
+      winner: "priya",
+      others: ["alex", "sam", "jordan", "maya", "theo"],
+      howWon: "The whole table fell to poison",
+      oneSidedness: 3,
+      turnCount: 12,
+      notes: "Every seat at one table, and Atraxa outlasted all of it.",
+    },
+  ]),
+  ...buildGames("s12c", [
+    {
+      date: "2026-12-15",
+      winner: "sam",
+      others: ["priya", "alex", "maya"],
+      flavor: ["Turn 1 Sol Ring"],
+      howWon: "Goblins, then dragons",
+      oneSidedness: 4,
+      turnCount: 14,
+      commanders: { sam: WINOTA, priya: OMNATH },
+      notes: "Sam borrowed two decks and made both of them look unfair.",
+    },
+    {
+      date: "2026-12-15",
+      winner: "sam",
+      others: ["jordan", "theo", "priya"],
+      howWon: "A counterspell war that Sam won",
+      oneSidedness: 2,
+      turnCount: 9,
+      commanders: { sam: KESS },
+    },
+    {
+      date: "2026-12-15",
+      winner: "sam",
+      others: ["alex", "maya", "theo"],
+      howWon: "The king returned",
+      oneSidedness: 3,
+      turnCount: 11,
+      commanders: { sam: KENRITH },
+      notes: "The last game of the year, and the longest good night.",
+    },
+  ]),
+  ...buildGames("s09h", [
+    {
+      date: "2025-11-15",
+      winner: "alex",
+      others: ["priya", "sam", "jordan"],
+      howWon: "Vampires before blockers",
+      oneSidedness: 4,
+      turnCount: 9,
+    },
+    {
+      date: "2025-11-15",
+      winner: "maya",
+      others: ["priya", "sam", "theo"],
+      howWon: "Meren ground it out",
+      oneSidedness: 2,
+      turnCount: 12,
+    },
+    {
+      date: "2025-11-15",
+      winner: "theo",
+      others: ["priya", "sam", "alex"],
+      howWon: "Tokens at the last moment",
+      oneSidedness: 3,
+      turnCount: 13,
+      notes: "Three games, three winners, one long Saturday.",
+    },
+  ]),
+  ...buildGames("s07", [
+    {
+      date: "2025-02-06",
+      winner: "jordan",
+      others: ["priya", "sam", "maya"],
+      howWon: "Drakes in the long game",
+      oneSidedness: 2,
+      turnCount: 10,
+    },
+    {
+      date: "2025-06-12",
+      winner: "maya",
+      others: ["priya", "sam", "alex"],
+      howWon: "Reanimation, eventually",
+      oneSidedness: 3,
+      turnCount: 12,
+    },
+    {
+      date: "2026-02-19",
+      winner: "alex",
+      others: ["priya", "sam", "theo"],
+      howWon: "Zur found the answer",
+      oneSidedness: 4,
+      turnCount: 11,
+      commanders: { alex: ZUR },
+      notes: "Alex's first game with Zur, and the table still talks about it.",
+    },
+  ]),
 ];
+
+/** The trophies the demo's own games support, with the games that completed each step. */
+export const DEMO_TROPHY_DATA = computeDemoTrophies(DEMO_PLAYERS, DEMO_GAME_SEEDS);
+
+/** The same games with the badges the trophy rules put on them. */
+export const DEMO_GAMES: GameRecord[] = DEMO_GAME_SEEDS.map((game) => ({
+  ...game,
+  awards: DEMO_TROPHY_DATA.awardsByGame.get(game.id) ?? [],
+}));
 
 /** The demonstration keeps one held NEW mark so the state is always visible. */
 export const DEMO_UNSEEN_GAME_ID = "s12-18";

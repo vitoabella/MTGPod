@@ -1,16 +1,20 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
 
+import { AwardScreen } from "@/components/awards/award-screen";
 import { GameLog } from "@/components/game-log";
 import { PodStats } from "@/components/pod-stats";
 import { SeasonCountdown } from "@/components/season-countdown";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { Standings } from "@/components/standings";
+import { TrophyCase } from "@/components/trophy-case";
 import { Button } from "@/components/ui/button";
-import { DEMO_GAMES, DEMO_PLAYERS, DEMO_POD, DEMO_UNSEEN_GAME_ID } from "@/lib/demo";
+import { DEMO_GAMES, DEMO_PLAYERS, DEMO_POD, DEMO_TROPHY_DATA, DEMO_UNSEEN_GAME_ID } from "@/lib/demo";
 import { gameCountLabel, seasonByIdOrNull, seasonIdForDate, seasonOptions } from "@/lib/season-view";
 import { sortGamesNewestFirst } from "@/lib/pod-view";
+import { replayAward } from "@/lib/trophy-view";
 import { useDocumentTitle } from "@/lib/use-document-title";
+import type { TrophyAwardEvent } from "@shared/api";
 import {
   computeCommanderLeaders,
   computePairTally,
@@ -25,9 +29,11 @@ export function DemoPage() {
   const [extraSeasonId, setExtraSeasonId] = useState<string | null>(null);
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
   const [unseenGameIds, setUnseenGameIds] = useState<ReadonlySet<string>>(() => new Set([DEMO_UNSEEN_GAME_ID]));
+  const [awardsToPlay, setAwardsToPlay] = useState<TrophyAwardEvent[]>([]);
 
   useDocumentTitle("Thursday Night Pod · demo · MTGPod");
 
+  const demoPlayerHref = (playerId: string) => `/demo/players/${encodeURIComponent(playerId)}`;
   const season = seasonByIdOrNull(seasonId);
 
   const seasonGames = useMemo(
@@ -66,6 +72,7 @@ export function DemoPage() {
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground">
       <SiteHeader
+        account={false}
         nav={
           <>
             <a href="#standings" className={NAV_LINK}>
@@ -76,6 +83,9 @@ export function DemoPage() {
             </a>
             <a href="#stats" className={NAV_LINK}>
               Stats
+            </a>
+            <a href="#trophies" className={NAV_LINK}>
+              Trophies
             </a>
           </>
         }
@@ -134,6 +144,7 @@ export function DemoPage() {
             onSelectPlayer={(playerId) =>
               setSelectedPlayerId((current) => (current === playerId ? null : playerId))
             }
+            playerHref={demoPlayerHref}
           />
         </section>
 
@@ -159,14 +170,25 @@ export function DemoPage() {
             isPrivate={false}
             canRecord={false}
             hasGamesElsewhere={DEMO_POD.seasonIds.some((id) => id !== seasonId)}
+            playerHref={demoPlayerHref}
           />
         </section>
       </main>
 
+      <section id="trophies" className="mx-auto w-full max-w-6xl px-4 pb-10 md:px-6">
+        <TrophyCase
+          trophies={DEMO_TROPHY_DATA.response}
+          players={DEMO_PLAYERS}
+          playerHref={demoPlayerHref}
+          settingsHref={null}
+          onReplay={(state) => setAwardsToPlay([replayAward(state, String(Date.now()))])}
+        />
+      </section>
+
       <SiteFooter>
         <p>
-          Sample data: {DEMO_GAMES.length} games across {DEMO_POD.seasonIds.length} seasons for a made-up pod. Nothing
-          here is saved, and the record form is turned off on this page.
+          Sample data: {DEMO_GAMES.length} games across {DEMO_POD.seasonIds.length} seasons for a made-up pod, with the
+          trophies those games earn. Nothing here is saved, and the record form is turned off on this page.
         </p>
         <p className="mt-1">
           The real pod pages hold the same screen with its own games.{" "}
@@ -176,6 +198,10 @@ export function DemoPage() {
           to start one.
         </p>
       </SiteFooter>
+
+      {awardsToPlay.length > 0 ? (
+        <AwardScreen awards={awardsToPlay} players={DEMO_PLAYERS} onDone={() => setAwardsToPlay([])} />
+      ) : null}
     </div>
   );
 }

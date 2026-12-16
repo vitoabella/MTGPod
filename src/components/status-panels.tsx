@@ -46,16 +46,19 @@ export function ErrorPanel({
 /** A whole screen for an address that leads nowhere. */
 export function MissingScreen({
   title = "No pod at this address",
+  account = true,
   children,
 }: {
   title?: string;
+  /** False on the demo, which must not call the API for a session. */
+  account?: boolean;
   children: ReactNode;
 }) {
   useDocumentTitle(`${title} · MTGPod`);
 
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground">
-      <SiteHeader />
+      <SiteHeader account={account} />
       <main id="content" className="mx-auto w-full max-w-6xl flex-1 px-4 py-10 md:px-6 md:py-16">
         <h1 className="font-display text-4xl leading-none md:text-6xl">{title}</h1>
         <div className="mt-4 max-w-prose space-y-3 text-base text-ink-soft">{children}</div>

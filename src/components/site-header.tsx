@@ -21,6 +21,11 @@ type SiteHeaderProps = {
    * where they are (for example while an unsaved owner link is on screen).
    */
   homeGuard?: () => boolean;
+  /**
+   * False on the demo, which must not call the API: the account corner becomes a
+   * plain "Demo" label instead of a session lookup.
+   */
+  account?: boolean;
 };
 
 /** The account corner: a quiet sign-in link, or the visitor's name and its two actions. */
@@ -71,7 +76,7 @@ function HeaderAccount() {
 }
 
 /** The cabinet's top bar: gold wordmark, quiet section links, one action and the account. */
-export function SiteHeader({ nav, action, homeTo = "/", homeGuard }: SiteHeaderProps) {
+export function SiteHeader({ nav, action, homeTo = "/", homeGuard, account = true }: SiteHeaderProps) {
   return (
     <header className="border-b-2 border-border">
       <a
@@ -104,7 +109,11 @@ export function SiteHeader({ nav, action, homeTo = "/", homeGuard }: SiteHeaderP
         <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-3">
           {action}
           <SoundToggle className="h-11 px-3 md:h-10" />
-          <HeaderAccount />
+          {account ? (
+            <HeaderAccount />
+          ) : (
+            <span className="text-[13px] font-bold uppercase tracking-[0.08em] text-ink-faint">Demo</span>
+          )}
         </div>
       </div>
     </header>

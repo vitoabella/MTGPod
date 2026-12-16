@@ -4,16 +4,31 @@ import {
   DEMO_GAMES,
   DEMO_PLAYERS,
   DEMO_POD,
+  DEMO_TROPHY_DATA,
   DEMO_UNSEEN_GAME_ID,
   DEMO_UNSEEN_WINNER_ID,
 } from "./demo";
 import { seasonIdForDate } from "./season-view";
-import { trophyById } from "@shared/trophies";
+import { BUILT_TROPHIES, trophyById } from "@shared/trophies";
+import { gameThatCompletedTier, supportedTier } from "@shared/trophy-rules";
+
+const ROSTER = DEMO_PLAYERS.map((player) => ({ id: player.id }));
 
 describe("demo pod", () => {
   it("lists its seasons newest first and labels them", () => {
-    expect(DEMO_POD.seasonIds).toEqual(["2026-09", "2026-05"]);
+    expect(DEMO_POD.seasonIds).toEqual([
+      "2026-09",
+      "2026-05",
+      "2026-01",
+      "2025-09",
+      "2025-05",
+      "2025-01",
+    ]);
     expect(DEMO_POD.isPrivate).toBe(false);
+  });
+
+  it("gives one or two players a claimed name", () => {
+    expect(DEMO_PLAYERS.filter((player) => player.claimed)).toHaveLength(2);
   });
 
   it("gives every player a unique id and a commander that matches their colors", () => {
@@ -86,10 +101,68 @@ describe("demo pod", () => {
     expect(unseen?.winnerId).toBe(DEMO_UNSEEN_WINNER_ID);
   });
 
-  it("splits its games between both seasons", () => {
-    const inFirst = DEMO_GAMES.filter((game) => seasonIdForDate(game.playedOn) === "2026-09");
-    const inSecond = DEMO_GAMES.filter((game) => seasonIdForDate(game.playedOn) === "2026-05");
-    expect(inFirst.length).toBe(18);
-    expect(inSecond.length).toBe(9);
+  it("keeps a long history across every one of its seasons", () => {
+    expect(DEMO_GAMES).toHaveLength(37);
+    const counts = new Map<string, number>();
+    for (const game of DEMO_GAMES) {
+      const seasonId = seasonIdForDate(game.playedOn);
+      if (seasonId) counts.set(seasonId, (counts.get(seasonId) ?? 0) + 1);
+    }
+    expect([...counts.entries()].sort()).toEqual([
+      ["2025-01", 1],
+      ["2025-05", 1],
+      ["2025-09", 3],
+      ["2026-01", 1],
+      ["2026-05", 9],
+      ["2026-09", 22],
+    ]);
+  });
+
+  it("shows exactly the trophy steps its games support", () => {
+    for (const trophy of BUILT_TROPHIES) {
+      const owners = trophy.owner === "pod" ? [null] : ROSTER.map((player) => player.id);
+      for (const playerId of owners) {
+        const supported = supportedTier(trophy.id, playerId, ROSTER, DEMO_GAMES);
+        const state = DEMO_TROPHY_DATA.response.awards.find(
+          (award) => award.trophyId === trophy.id && award.playerId === playerId,
+        );
+
+        if (supported < 0) {
+          expect(state, `${trophy.id} ${playerId ?? "pod"} should stay locked`).toBeUndefined();
+          continue;
+        }
+
+        expect(state, `${trophy.id} ${playerId ?? "pod"} should be earned`).toBeDefined();
+        expect(state?.tier).toBe(supported);
+        expect(state?.points).toBe(trophy.tiers[supported]?.points);
+      }
+    }
+  });
+
+  it("puts every shown badge on the game that completed its step", () => {
+    const shown = DEMO_GAMES.flatMap((game) =>
+      game.awards.map((award) => ({ gameId: game.id, award })),
+    );
+    expect(shown).toHaveLength(DEMO_TROPHY_DATA.response.awards.length);
+
+    for (const { gameId, award } of shown) {
+      expect(trophyById(award.trophyId), award.trophyId).toBeDefined();
+      const completedBy = gameThatCompletedTier(
+        award.trophyId,
+        award.playerId,
+        ROSTER,
+        DEMO_GAMES,
+        award.tier,
+      );
+      expect(completedBy, `${award.trophyId} badge`).toBe(gameId);
+    }
+  });
+
+  it("keeps a few trophies visibly locked", () => {
+    const earned = new Set(DEMO_TROPHY_DATA.response.awards.map((award) => award.trophyId));
+    expect(earned.has("wubrg")).toBe(true);
+    expect(earned.has("battlecruiser")).toBe(false);
+    expect(earned.has("the-general")).toBe(false);
+    expect(earned.has("winner")).toBe(false);
   });
 });

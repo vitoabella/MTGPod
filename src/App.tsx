@@ -5,6 +5,7 @@ import { adoptClaimTokenFromLocation } from "@/lib/claim-token";
 import { ClaimPage } from "@/pages/claim-page";
 import { CreatePodPage } from "@/pages/create-pod";
 import { DemoPage } from "@/pages/demo-page";
+import { DemoPlayerPage } from "@/pages/demo-player-page";
 import { HomePage } from "@/pages/home";
 import { LeaderboardPage } from "@/pages/leaderboard-page";
 import { NotFoundPage } from "@/pages/not-found";
@@ -61,6 +62,7 @@ function App() {
         <Route path="/p/:slug/players/:playerId" element={<PlayerPage />} />
         <Route path="/p/:slug" element={<PodPage />} />
         <Route path="/demo" element={<DemoPage />} />
+        <Route path="/demo/players/:playerId" element={<DemoPlayerPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </BrowserRouter>
