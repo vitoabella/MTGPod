@@ -29,7 +29,7 @@ are in `PRODUCT.md`, the look is in `DESIGN.md`, and the trophies are in
 - A player's page shows their record over every season, and My profile lists
   the pods someone belongs to.
 
-## Phase 3: Trophies (first build done)
+## Phase 3: Trophies (done)
 
 - Trophies are awarded right after a game is saved, and each one plays its own
   award scene and sound on the award screen.
@@ -42,13 +42,9 @@ are in `PRODUCT.md`, the look is in `DESIGN.md`, and the trophies are in
 - The owner can switch trophies off for the pod.
 - A pod can have several owners: the owner adds an account by its email in the
   pod settings.
-
-Still to add in this phase, after the first build:
-
-- Previewing all awards: a gallery for the developer of the app only. It shows
-  every built trophy, each of its steps, its badge, its award scene and its
-  sound, so a trophy can be checked without earning it. It exists only while
-  the app is run in development mode, and players never see it or reach it.
+- A gallery of every award, for the developer of the app only. It exists only
+  while the app is run in development mode, at `/dev/trophies`, and players
+  never see it or reach it.
 
 ## Phase 4: The game history
 

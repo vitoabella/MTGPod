@@ -35,6 +35,7 @@ The project is a React web app with a separate API server and a Postgres databas
 | `bunx auth@latest migrate --yes` | Applies Better Auth table changes |
 | `bun run db:generate` then `bun run db:migrate` | Turns a change to the tables in `server/schema.ts` into a migration file, then applies it |
 | `.\setup.ps1 -Status` / `.\setup.ps1 -StopDev` | Setup progress / stop dev servers |
+| `/dev/trophies` while `bun run dev` runs | The developer's gallery of every trophy and its award. It is left out of production builds. |
 
 ## Stack
 

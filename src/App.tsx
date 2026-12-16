@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { BrowserRouter, Route, Routes, useLocation, useNavigate } from "react-router";
 
 import { adoptClaimTokenFromLocation } from "@/lib/claim-token";
@@ -15,6 +15,15 @@ import { PodSettingsPage } from "@/pages/pod-settings";
 import { ProfilePage } from "@/pages/profile-page";
 import { SignInPage } from "@/pages/sign-in";
 import { SignUpPage } from "@/pages/sign-up";
+
+/**
+ * The trophy gallery is a developer tool. The `DEV` check and the dynamic
+ * import keep both the route and the page's code out of a production build.
+ * Nothing on the site links to it; the developer types the address.
+ */
+const DevTrophyGalleryPage = import.meta.env.DEV
+  ? lazy(() => import("@/pages/dev-trophy-gallery"))
+  : null;
 
 /** A tab that changes pod addresses starts at the top; in-page anchors stay put. */
 function ScrollToTop() {
@@ -63,6 +72,16 @@ function App() {
         <Route path="/p/:slug" element={<PodPage />} />
         <Route path="/demo" element={<DemoPage />} />
         <Route path="/demo/players/:playerId" element={<DemoPlayerPage />} />
+        {DevTrophyGalleryPage && (
+          <Route
+            path="/dev/trophies"
+            element={
+              <Suspense fallback={null}>
+                <DevTrophyGalleryPage />
+              </Suspense>
+            }
+          />
+        )}
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </BrowserRouter>
