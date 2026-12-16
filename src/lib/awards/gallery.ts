@@ -33,6 +33,9 @@ export const DEV_PLAYER: PlayerSummary = {
   name: "Test Pilot",
   commander: null,
   claimed: false,
+  tagline: null,
+  accent: null,
+  pinnedCommander: null,
 };
 
 export const DEV_PLAYERS: PlayerSummary[] = [DEV_PLAYER];

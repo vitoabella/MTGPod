@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { CommanderSearch } from "@/components/commander-search";
-import { ManaPips } from "@/components/mana-pips";
+import { CommanderLabel } from "@/components/commander-label";
 import { Button } from "@/components/ui/button";
 import { isApiRequestError, messageForError } from "@/lib/api";
 import {
@@ -169,8 +169,13 @@ export function PlayerSettingsRow({
 
       <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 text-[15px] text-ink-soft">
-          <ManaPips colors={player.commander?.colorIdentity ?? []} />
-          <span className="min-w-0 break-words">{player.commander?.name ?? "No commander yet"}</span>
+          <CommanderLabel
+            card={player.commander}
+            size={26}
+            showPips
+            className="min-w-0"
+            nameClassName="text-ink-soft"
+          />
         </div>
 
         <div className="flex flex-wrap items-center gap-2">

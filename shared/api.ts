@@ -20,7 +20,32 @@ export type CommanderCard = {
   /** Address of Scryfall's small image of the whole card. */
   imageUrl: string | null;
   artist: string | null;
+  /** The code of the set the card image comes from, for example "2x2". */
+  setCode: string | null;
+  /** The name of that set, for example "Double Masters 2022". */
+  setName: string | null;
 };
+
+/**
+ * The accent color a pod or a player may choose. Each is one of the five mana
+ * colors, or the arcade gold the design starts with.
+ */
+export type PodAccent = "gold" | "white" | "blue" | "black" | "red" | "green";
+
+export const POD_ACCENTS: readonly PodAccent[] = ["gold", "white", "blue", "black", "red", "green"];
+
+/** The pattern behind a pod's page. */
+export type PodPattern = "grid" | "scanlines" | "stars" | "plain";
+
+export const POD_PATTERNS: readonly PodPattern[] = ["grid", "scanlines", "stars", "plain"];
+
+/** How a pod's page is dressed. */
+export type PodSkin = {
+  accent: PodAccent;
+  pattern: PodPattern;
+};
+
+export const DEFAULT_POD_SKIN: PodSkin = { accent: "gold", pattern: "grid" };
 
 /** The flavor details a game can be tagged with. The full list is still to be decided. */
 export const FLAVOR_TAGS = ["Turn 1 Sol Ring", "One-sided win"] as const;
@@ -40,6 +65,8 @@ export const LIMITS = {
   podName: 60,
   podTagline: 120,
   playerName: 40,
+  /** Longest line a player may show on their page. */
+  playerTagline: 120,
   playersPerPod: 16,
   /** Fewest and most players at one table. */
   tableMin: 2,
@@ -67,6 +94,8 @@ export type PodSummary = {
   isPrivate: boolean;
   /** Ids of the seasons that have recorded games, newest first. The current season is always included. */
   seasonIds: string[];
+  /** How the pod's page is dressed. */
+  skin: PodSkin;
 };
 
 export type PlayerSummary = {
@@ -76,6 +105,12 @@ export type PlayerSummary = {
   commander: CommanderCard | null;
   /** True when someone has claimed this name by linking it to their account. */
   claimed: boolean;
+  /** A line the player chose for their page, such as a motto. */
+  tagline: string | null;
+  /** The accent the player chose for their page, or null for the pod's accent. */
+  accent: PodAccent | null;
+  /** The commander the player pinned to the top of their page. */
+  pinnedCommander: CommanderCard | null;
 };
 
 export type GamePlayer = {
@@ -274,6 +309,12 @@ export type { PlayerOverview } from "./stats";
 export type UpdatePlayerRequest = {
   name?: string;
   commanderCardId?: string | null;
+  /** A line for the player's page. Null or an empty line removes it. */
+  tagline?: string | null;
+  /** The accent of the player's page. Null returns to the pod's accent. */
+  accent?: PodAccent | null;
+  /** The commander pinned to the top of the player's page. Null removes it. */
+  pinnedCommanderCardId?: string | null;
 };
 
 /**
@@ -284,6 +325,8 @@ export type UpdatePodRequest = {
   name?: string;
   tagline?: string | null;
   isPrivate?: boolean;
+  accent?: PodAccent;
+  pattern?: PodPattern;
 };
 
 export type PodResponse = { pod: PodSummary };

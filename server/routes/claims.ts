@@ -9,7 +9,7 @@ import {
 } from "../../shared/api";
 import { claimTokenMatches, generateClaimToken, hashClaimToken } from "../claim-token";
 import type { StoredPlayer } from "../store";
-import { buildPlayerSummary, commanderCards } from "../views";
+import { buildPlayerSummary, commanderCards, commanderIdsInPlayers } from "../views";
 import {
   callerFor,
   conflict,
@@ -42,7 +42,7 @@ export function createClaimRoutes(deps: RouteDeps) {
   const { store, now } = deps;
 
   async function summaryOf(player: StoredPlayer) {
-    const cards = await commanderCards(store, player.commanderCardId ? [player.commanderCardId] : []);
+    const cards = await commanderCards(deps.commanders, commanderIdsInPlayers([player]));
     return buildPlayerSummary(player, cards);
   }
 

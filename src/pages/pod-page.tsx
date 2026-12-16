@@ -29,6 +29,8 @@ import {
   type HistoryChoices,
 } from "@/lib/game-history-view";
 import { adoptOwnerToken, forgetOwnerKey, ownerLink, readOwnerKey } from "@/lib/owner-key";
+import { podSkinOf, podSkinStyle } from "@/lib/pod-skin";
+import { playSaveChime, playTap } from "@/lib/sound";
 import {
   defaultSeasonId,
   gameCountLabel,
@@ -143,7 +145,8 @@ export function PodPage() {
   const filteredHistory = hasHistoryChoices(historyChoices);
 
   const setSeason = useCallback(
-    (id: string) => {
+    (id: string, silent = false) => {
+      if (!silent) playTap();
       if (podData && !podData.pod.seasonIds.includes(id)) setExtraSeasonId(id);
       setSearchParams(
         (previous) => {
@@ -160,6 +163,14 @@ export function PodPage() {
 
   const changeHistory = useCallback(
     (patch: Partial<HistoryChoices>) => {
+      if (
+        patch.playerId !== undefined ||
+        patch.flavor !== undefined ||
+        patch.allSeasons !== undefined ||
+        patch.sort !== undefined
+      ) {
+        playTap();
+      }
       setSearchParams(
         (previous) => writeHistoryChoices(previous, { ...readHistoryChoices(previous), ...patch }),
         { replace: true },
@@ -169,6 +180,7 @@ export function PodPage() {
   );
 
   const clearHistory = useCallback(() => {
+    playTap();
     setSearchParams((previous) => writeHistoryChoices(previous, DEFAULT_HISTORY_CHOICES), { replace: true });
     setSelectedPlayerId(null);
   }, [setSearchParams]);
@@ -406,6 +418,7 @@ export function PodPage() {
     try {
       await navigator.clipboard.writeText(ownerLink(slug, ownerKey));
       setCopyState("copied");
+      playTap();
     } catch {
       setCopyState("failed");
     }
@@ -428,6 +441,7 @@ export function PodPage() {
       anchor.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       setExportNotice("CSV downloaded.");
+      playSaveChime();
     } catch (error) {
       setExportError(messageForError(error));
     } finally {
@@ -442,9 +456,10 @@ export function PodPage() {
 
     setPodData((current) => (current ? { ...current, pod: response.pod } : current));
     const savedSeason = seasonIdForDate(response.game.playedOn);
-    if (savedSeason) setSeason(savedSeason);
+    if (savedSeason) setSeason(savedSeason, true);
     setSeasonReload((current) => current + 1);
     setTrophyReload((current) => current + 1);
+    playSaveChime();
     setAwardsToPlay(response.awards);
     setFlashPlayerId(response.game.winnerId);
     setRecording(false);
@@ -536,9 +551,10 @@ export function PodPage() {
   const { pod, players, access } = podData;
   const hasGamesElsewhere = pod.seasonIds.some((id) => id !== seasonId);
   const playerHref = (playerId: string) => playerPagePath(slug, playerId);
+  const skin = podSkinOf(pod);
 
   return (
-    <div className="flex min-h-dvh flex-col bg-background text-foreground">
+    <div className="flex min-h-dvh flex-col bg-background text-foreground" style={podSkinStyle(skin)}>
       <SiteHeader
         nav={
           <>
@@ -559,7 +575,7 @@ export function PodPage() {
         action={
           access.canRecord ? (
             <Button
-              variant="pixel"
+              variant="pixel-accent"
               size="lg"
               className="h-11 px-4 md:h-10"
               onClick={() => {
@@ -696,6 +712,7 @@ export function PodPage() {
         cacheKey={slug}
         players={players}
         trophies={trophies}
+        podAccent={skin.accent}
         playerHref={playerHref}
         loadOverview={loadOverview}
         onShowOnlyGames={showOnlyGames}

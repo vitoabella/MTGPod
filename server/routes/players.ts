@@ -4,7 +4,7 @@ import type { CommanderCard, PlayerListResponse, PlayerResponse, PlayerStatsResp
 import { computePlayerOverview } from "../../shared/stats";
 import { buildGameRecord, buildPlayerSummary, commanderCards, commanderIdsInGames, commanderIdsInPlayers } from "../views";
 import { PlayerNameConflictError } from "../store";
-import { validateCreatePlayerInput, validateUpdatePlayerInput } from "../validation";
+import { validateCreatePlayerInput, validateUpdatePlayerInput, isRecord } from "../validation";
 import {
   callerFor,
   commanderFailure,
@@ -27,7 +27,7 @@ export function createPlayerRoutes(deps: RouteDeps) {
     if (!pod) return notFound(c);
 
     const roster = await store.listPlayers(pod.id);
-    const cards = await commanderCards(store, commanderIdsInPlayers(roster));
+    const cards = await commanderCards(deps.commanders, commanderIdsInPlayers(roster));
     const body: PlayerListResponse = {
       players: roster.map((player) => buildPlayerSummary(player, cards)),
     };
@@ -45,7 +45,7 @@ export function createPlayerRoutes(deps: RouteDeps) {
 
     const roster = await store.listPlayers(pod.id);
     const games = await store.listGames(pod.id);
-    const cards = await commanderCards(store, [
+    const cards = await commanderCards(deps.commanders, [
       ...commanderIdsInPlayers(roster),
       ...commanderIdsInGames(games),
     ]);
@@ -99,22 +99,38 @@ export function createPlayerRoutes(deps: RouteDeps) {
   app.patch("/pods/:slug/players/:playerId", async (c) => {
     const pod = await podForSlug(store, c.req.param("slug"));
     if (!pod) return notFound(c);
-    const denied = requireRecord(c, await callerFor(c, pod, deps));
-    if (denied) return denied;
 
     const playerId = c.req.param("playerId");
     if (!isUuid(playerId)) return notFound(c);
     const existing = await store.findPlayer(pod.id, playerId);
     if (!existing) return notFound(c);
 
-    const draft = validateUpdatePlayerInput(await readJson(c));
+    const caller = await callerFor(c, pod, deps);
+    const mayRecord =
+      caller.keyValid || caller.role === "owner" || caller.role === "recorder";
+    const raw = await readJson(c);
+
+    // The account that claimed a name may dress it without a recording role.
+    const claimedSelf = caller.user !== null && caller.playerId === playerId;
+    const styleOnly =
+      isRecord(raw) && raw.name === undefined && raw.commanderCardId === undefined;
+    if (!mayRecord && !(claimedSelf && styleOnly)) {
+      const denied = requireRecord(c, caller);
+      if (denied) return denied;
+    }
+
+    const draft = validateUpdatePlayerInput(raw);
     if (!draft.ok) return invalid(c, draft.fields);
 
-    if (draft.value.commanderCardId) {
+    for (const [field, cardId] of [
+      ["commanderCardId", draft.value.commanderCardId],
+      ["pinnedCommanderCardId", draft.value.pinnedCommanderCardId],
+    ] as const) {
+      if (!cardId) continue;
       try {
-        await commanders.resolve([draft.value.commanderCardId]);
+        await commanders.resolve([cardId]);
       } catch (error) {
-        const answer = commanderFailure(c, error, () => "commanderCardId");
+        const answer = commanderFailure(c, error, () => field);
         if (answer) return answer;
         throw error;
       }
@@ -131,7 +147,12 @@ export function createPlayerRoutes(deps: RouteDeps) {
     }
     if (!player) return notFound(c);
 
-    const cards = await commanderCards(store, player.commanderCardId ? [player.commanderCardId] : []);
+    const cards = await commanderCards(
+      deps.commanders,
+      [player.commanderCardId, player.pinnedCommanderCardId].filter(
+        (id): id is string => typeof id === "string",
+      ),
+    );
     const body: PlayerResponse = { player: buildPlayerSummary(player, cards) };
     return c.json(body);
   });

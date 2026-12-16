@@ -126,7 +126,7 @@ export function createPodRoutes(deps: RouteDeps) {
 
     const roster = await store.listPlayers(pod.id);
     const games = await store.listGamesInRange(pod.id, season.season.startsOn, season.season.endsOn);
-    const cards = await commanderCards(store, [
+    const cards = await commanderCards(deps.commanders, [
       ...commanderIdsInPlayers(roster),
       ...commanderIdsInGames(games),
     ]);

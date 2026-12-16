@@ -8,7 +8,7 @@ import type {
   PlayerSummary,
 } from "../../shared/api";
 import type { StoredMember } from "../store";
-import { buildPlayerSummary, commanderCards } from "../views";
+import { buildPlayerSummary, commanderCards, commanderIdsInPlayers } from "../views";
 import { validateAddMemberInput, validateMemberRoleInput } from "../validation";
 import {
   accessFor,
@@ -36,10 +36,7 @@ export function createMemberRoutes(deps: RouteDeps) {
 
     let summary: PlayerSummary | null = null;
     if (player) {
-      const cards = await commanderCards(
-        store,
-        player.commanderCardId ? [player.commanderCardId] : [],
-      );
+      const cards = await commanderCards(deps.commanders, commanderIdsInPlayers([player]));
       summary = buildPlayerSummary(player, cards);
     }
 

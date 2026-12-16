@@ -11,6 +11,7 @@ const CREATED: CreatePodResponse = {
     tagline: "Commander games, recorded by hand after play",
     isPrivate: false,
     seasonIds: ["2026-09", "2026-05"],
+    skin: { accent: "gold", pattern: "grid" },
   },
   ownerToken: "owner-token-123",
 };

@@ -53,13 +53,20 @@ are in `PRODUCT.md`, the look is in `DESIGN.md`, and the trophies are in
 - Hovering over or clicking a player shows a preview of their profile, with a
   link to the full player's page.
 
-## Phase 5: Arcade dressing
+## Phase 5: Arcade dressing (done)
 
-- Magic icons: mana symbols, set symbols and ability symbols.
-- Customizing the pod page and the player's page.
-- Pixel-art commanders with animations, generated from each commander's name
-  and colors.
+- Magic icons: real mana symbols wherever colors are shown, and each
+  commander's set symbol beside its name.
+- Customizing the pod page: the owner chooses an accent color and a background
+  pattern.
+- Customizing the player's page: the player adds a line, chooses an accent and
+  pins a commander.
+- Pixel-art commanders with a gentle idle animation, generated from each
+  commander's name and colors.
 - More interface sounds, using the sound switch from Phase 3.
+
+Ability symbols, such as flying or trample, wait until the flavor tags grow,
+which is where they would be used.
 
 ## Phase 6: Waiting-room mini-games
 

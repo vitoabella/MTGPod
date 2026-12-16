@@ -21,9 +21,19 @@ const commander: CommanderCard = {
   typeLine: "Legendary Creature — Phyrexian Angel Horror",
   imageUrl: "https://cards.scryfall.io/small/example.jpg",
   artist: "Example Artist",
+  setCode: "c16",
+  setName: "Commander 2016",
 };
 
-const player: PlayerSummary = { id: "priya", name: "Priya", commander, claimed: true };
+const player: PlayerSummary = {
+  id: "priya",
+  name: "Priya",
+  commander,
+  claimed: true,
+  tagline: null,
+  accent: null,
+  pinnedCommander: null,
+};
 
 function game(id: string, playedOn: string, createdAt: string): GameRecord {
   return {
@@ -124,7 +134,7 @@ describe("game facts", () => {
 
   it("takes a player's colors from their usual commander", () => {
     expect(colorsForPlayer(player)).toEqual(["W", "U", "B", "G"]);
-    expect(colorsForPlayer({ id: "x", name: "X", commander: null, claimed: false })).toEqual([]);
+    expect(colorsForPlayer({ id: "x", name: "X", commander: null, claimed: false, tagline: null, accent: null, pinnedCommander: null })).toEqual([]);
   });
 
   it("finds the commander a player used in a game", () => {

@@ -2,9 +2,9 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 
 import { CommanderSearch } from "@/components/commander-search";
+import { CommanderLabel } from "@/components/commander-label";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { LoadingPanel, ErrorPanel } from "@/components/status-panels";
-import { ManaPips } from "@/components/mana-pips";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
 import { api, isApiRequestError, messageForError } from "@/lib/api";
@@ -16,6 +16,7 @@ import {
 } from "@/lib/create-draft";
 import { ownerLink } from "@/lib/owner-key";
 import { podPath } from "@/lib/pod-view";
+import { playTap } from "@/lib/sound";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { cn } from "@/lib/utils";
 import {
@@ -256,6 +257,7 @@ export function CreatePodPage() {
       await navigator.clipboard.writeText(value);
       setCopied(which);
       setCopyError(null);
+      playTap();
     } catch {
       setCopied(null);
       setCopyError("The browser would not copy for you. Select the link and copy it by hand.");
@@ -476,10 +478,13 @@ export function CreatePodPage() {
                         </span>
                         <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[15px] text-ink-soft">
                           {player.commander ? (
-                            <>
-                              <ManaPips colors={player.commander.colorIdentity} />
-                              <span className="min-w-0 break-words">{player.commander.name}</span>
-                            </>
+                            <CommanderLabel
+                              card={player.commander}
+                              size={28}
+                              showManaCost
+                              className="min-w-0"
+                              nameClassName="text-ink-soft"
+                            />
                           ) : (
                             <span className="text-ink-faint">No commander yet</span>
                           )}

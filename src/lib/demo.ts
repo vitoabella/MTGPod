@@ -3,10 +3,18 @@
  * runs through the same components as a real pod and always looks the same.
  */
 import type { CommanderCard, FlavorTag, GameAward, GameRecord, ManaColor, PlayerSummary, PodSummary } from "@shared/api";
+import { DEFAULT_POD_SKIN } from "@shared/api";
 import { computeDemoTrophies } from "@/lib/demo-trophies";
 
-function card(id: string, name: string, colorIdentity: ManaColor[], manaCost: string): CommanderCard {
-  return { id, name, colorIdentity, manaCost, typeLine: null, imageUrl: null, artist: null };
+function card(
+  id: string,
+  name: string,
+  colorIdentity: ManaColor[],
+  manaCost: string,
+  setCode: string,
+  setName: string,
+): CommanderCard {
+  return { id, name, colorIdentity, manaCost, typeLine: null, imageUrl: null, artist: null, setCode, setName };
 }
 
 export const DEMO_POD: PodSummary = {
@@ -15,27 +23,44 @@ export const DEMO_POD: PodSummary = {
   tagline: "Commander games, recorded by hand after play",
   isPrivate: false,
   seasonIds: ["2026-09", "2026-05", "2026-01", "2025-09", "2025-05", "2025-01"],
+  skin: DEFAULT_POD_SKIN,
 };
 
-const EDGAR = card("demo-edgar", "Edgar Markov", ["W", "B", "R"], "{3}{W}{B}{R}");
-const KRENKO = card("demo-krenko", "Krenko, Mob Boss", ["R"], "{2}{R}{R}");
-const ATRAXA = card("demo-atraxa", "Atraxa, Praetors' Voice", ["W", "U", "B", "G"], "{2}{W}{U}{B}{G}");
-const TALRAND = card("demo-talrand", "Talrand, Sky Summoner", ["U"], "{2}{U}{U}");
-const MEREN = card("demo-meren", "Meren of Clan Nel Toth", ["B", "G"], "{2}{B}{G}");
-const RHYS = card("demo-rhys", "Rhys the Redeemed", ["G", "W"], "{G/W}");
-const KENRITH = card("demo-kenrith", "Kenrith, the Returned King", ["W", "U", "B", "R", "G"], "{4}{W}");
-const WINOTA = card("demo-winota", "Winota, Joiner of Forces", ["W", "R"], "{2}{R}{W}");
-const KESS = card("demo-kess", "Kess, Dissident Mage", ["U", "B", "R"], "{1}{U}{B}{R}");
-const OMNATH = card("demo-omnath", "Omnath, Locus of Creation", ["W", "U", "R", "G"], "{1}{G}{W}{U}{R}");
-const ZUR = card("demo-zur", "Zur the Enchanter", ["W", "U", "B"], "{1}{W}{U}{B}");
+const EDGAR = card("demo-edgar", "Edgar Markov", ["W", "B", "R"], "{3}{W}{B}{R}", "voc", "Innistrad: Crimson Vow Commander");
+const KRENKO = card("demo-krenko", "Krenko, Mob Boss", ["R"], "{2}{R}{R}", "m13", "Magic 2013");
+const ATRAXA = card("demo-atraxa", "Atraxa, Praetors' Voice", ["W", "U", "B", "G"], "{2}{W}{U}{B}{G}", "c16", "Commander 2016");
+const TALRAND = card("demo-talrand", "Talrand, Sky Summoner", ["U"], "{2}{U}{U}", "m13", "Magic 2013");
+const MEREN = card("demo-meren", "Meren of Clan Nel Toth", ["B", "G"], "{2}{B}{G}", "c15", "Commander 2015");
+const RHYS = card("demo-rhys", "Rhys the Redeemed", ["G", "W"], "{G/W}", "shm", "Shadowmoor");
+const KENRITH = card("demo-kenrith", "Kenrith, the Returned King", ["W", "U", "B", "R", "G"], "{4}{W}", "eld", "Throne of Eldraine");
+const WINOTA = card("demo-winota", "Winota, Joiner of Forces", ["W", "R"], "{2}{R}{W}", "iko", "Ikoria: Lair of Behemoths");
+const KESS = card("demo-kess", "Kess, Dissident Mage", ["U", "B", "R"], "{1}{U}{B}{R}", "c17", "Commander 2017");
+const OMNATH = card("demo-omnath", "Omnath, Locus of Creation", ["W", "U", "R", "G"], "{1}{G}{W}{U}{R}", "znr", "Zendikar Rising");
+const ZUR = card("demo-zur", "Zur the Enchanter", ["W", "U", "B"], "{1}{W}{U}{B}", "csp", "Coldsnap");
 
 export const DEMO_PLAYERS: PlayerSummary[] = [
-  { id: "alex", name: "Alex", commander: EDGAR, claimed: true },
-  { id: "sam", name: "Sam", commander: KRENKO, claimed: false },
-  { id: "priya", name: "Priya", commander: ATRAXA, claimed: true },
-  { id: "jordan", name: "Jordan", commander: TALRAND, claimed: false },
-  { id: "maya", name: "Maya", commander: MEREN, claimed: false },
-  { id: "theo", name: "Theo", commander: RHYS, claimed: false },
+  {
+    id: "alex",
+    name: "Alex",
+    commander: EDGAR,
+    claimed: true,
+    tagline: "The family that drains together stays together.",
+    accent: "red",
+    pinnedCommander: EDGAR,
+  },
+  { id: "sam", name: "Sam", commander: KRENKO, claimed: false, tagline: null, accent: null, pinnedCommander: null },
+  {
+    id: "priya",
+    name: "Priya",
+    commander: ATRAXA,
+    claimed: true,
+    tagline: "Counters are a love language.",
+    accent: "green",
+    pinnedCommander: ATRAXA,
+  },
+  { id: "jordan", name: "Jordan", commander: TALRAND, claimed: false, tagline: null, accent: null, pinnedCommander: null },
+  { id: "maya", name: "Maya", commander: MEREN, claimed: false, tagline: null, accent: null, pinnedCommander: null },
+  { id: "theo", name: "Theo", commander: RHYS, claimed: false, tagline: null, accent: null, pinnedCommander: null },
 ];
 
 const COMMANDERS: Record<string, CommanderCard> = {

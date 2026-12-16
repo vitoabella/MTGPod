@@ -2,16 +2,20 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 
 import { AwardScreen } from "@/components/awards/award-screen";
+import { PlayerPageEditor } from "@/components/player-page-editor";
 import { PlayerProfile } from "@/components/player-profile";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { ErrorPanel, LoadingPanel, MissingScreen } from "@/components/status-panels";
 import { Button } from "@/components/ui/button";
 import { api, isApiRequestError, messageForError } from "@/lib/api";
 import { playerPagePath } from "@/lib/claim-token";
+import { readOwnerKey } from "@/lib/owner-key";
+import { playerAccent } from "@/lib/player-page-view";
+import { accentStyle, podSkinOf } from "@/lib/pod-skin";
 import { podPath } from "@/lib/pod-view";
 import { replayAward } from "@/lib/trophy-view";
 import { useDocumentTitle } from "@/lib/use-document-title";
-import type { PodSummary, PodTrophiesResponse, TrophyAwardEvent } from "@shared/api";
+import type { PodAccess, PodSummary, PodTrophiesResponse, TrophyAwardEvent } from "@shared/api";
 import type { PlayerOverview } from "@shared/stats";
 
 type PlayerStatus = "loading" | "ready" | "missingPod" | "missingPlayer" | "error";
@@ -22,11 +26,13 @@ export function PlayerPage() {
   const params = useParams<{ slug: string; playerId: string }>();
   const slug = params.slug ?? "";
   const playerId = params.playerId ?? "";
+  const [ownerKey] = useState(() => (slug ? readOwnerKey(slug) : null));
 
   const [status, setStatus] = useState<PlayerStatus>("loading");
   const [pageError, setPageError] = useState("");
   const [reload, setReload] = useState(0);
   const [pod, setPod] = useState<PodSummary | null>(null);
+  const [access, setAccess] = useState<PodAccess | null>(null);
   const [overview, setOverview] = useState<PlayerOverview | null>(null);
   const [trophies, setTrophies] = useState<PodTrophiesResponse | null>(null);
   const [trophyStatus, setTrophyStatus] = useState<"loading" | "ready" | "error">("loading");
@@ -44,12 +50,14 @@ export function PlayerPage() {
 
     (async () => {
       try {
-        const [podResponse, statsResponse] = await Promise.all([
+        const [podResponse, statsResponse, accessResponse] = await Promise.all([
           api.getPod(slug, null, controller.signal),
           api.getPlayerStats(slug, playerId, controller.signal),
+          api.getAccess(slug, ownerKey, controller.signal).catch(() => null),
         ]);
         if (controller.signal.aborted) return;
         setPod(podResponse.pod);
+        setAccess(accessResponse);
         setOverview(statsResponse.stats);
         setStatus("ready");
       } catch (error) {
@@ -148,9 +156,11 @@ export function PlayerPage() {
   }
 
   const player = overview.player;
+  const skin = podSkinOf(pod);
+  const canEditPage = Boolean(access && (access.canRecord || access.playerId === player.id));
 
   return (
-    <div className="flex min-h-dvh flex-col bg-background text-foreground">
+    <div className="flex min-h-dvh flex-col bg-background text-foreground" style={accentStyle(playerAccent(player, skin))}>
       <SiteHeader
         nav={
           <>
@@ -181,6 +191,19 @@ export function PlayerPage() {
           onRetryTrophies={() => setTrophyReload((current) => current + 1)}
           playerHref={(id) => playerPagePath(slug, id)}
           onReplay={(state) => setAwardsToPlay([replayAward(state, String(Date.now()))])}
+          editor={
+            canEditPage ? (
+              <PlayerPageEditor
+                slug={slug}
+                player={player}
+                podAccent={skin.accent}
+                ownerKey={ownerKey}
+                onSaved={(updated) =>
+                  setOverview((current) => (current ? { ...current, player: updated } : current))
+                }
+              />
+            ) : undefined
+          }
         />
       </main>
 

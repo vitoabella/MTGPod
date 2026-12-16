@@ -21,12 +21,18 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
+import type { PodAccent, PodPattern } from "../shared/api";
+
 export const pods = pgTable("pods", {
   id: uuid("id").primaryKey().defaultRandom(),
   slug: text("slug").notNull().unique(),
   name: text("name").notNull(),
   tagline: text("tagline"),
   isPrivate: boolean("is_private").notNull().default(false),
+  /** The pod page's accent, one of POD_ACCENTS. */
+  accent: text("accent").$type<PodAccent>().notNull().default("gold"),
+  /** The pod page's background, one of POD_PATTERNS. */
+  pattern: text("pattern").$type<PodPattern>().notNull().default("grid"),
   /** SHA-256 hex of the owner key. The key itself is never stored. */
   ownerKeyHash: text("owner_key_hash").notNull(),
   /** Trophy ids the owner switched off. */
@@ -37,7 +43,16 @@ export const pods = pgTable("pods", {
   /** When trophies first began counting for this pod. Null until they are worked out. */
   trophiesStartedAt: timestamp("trophies_started_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (table) => [
+  check(
+    "pods_accent_valid",
+    sql`${table.accent} in ('gold', 'white', 'blue', 'black', 'red', 'green')`,
+  ),
+  check(
+    "pods_pattern_valid",
+    sql`${table.pattern} in ('grid', 'scanlines', 'stars', 'plain')`,
+  ),
+]);
 
 export const players = pgTable(
   "players",
@@ -47,8 +62,14 @@ export const players = pgTable(
       .notNull()
       .references(() => pods.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
+    /** A line the player chose for their page. */
+    tagline: text("tagline"),
+    /** The accent of the player's page, or null for the pod's accent. */
+    accent: text("accent").$type<PodAccent>(),
     /** The commander the player usually plays, as a Scryfall card id. */
     commanderCardId: text("commander_card_id"),
+    /** The commander pinned to the top of the player's page. */
+    pinnedCommanderCardId: text("pinned_commander_card_id"),
     /** The account that claimed this name, if any. */
     accountId: text("account_id"),
     claimedAt: timestamp("claimed_at", { withTimezone: true }),
@@ -61,6 +82,14 @@ export const players = pgTable(
     // A player's name is unique within a pod, ignoring case.
     uniqueIndex("players_pod_name_unique").on(table.podId, sql`lower(${table.name})`),
     index("players_account_id_idx").on(table.accountId),
+    check(
+      "players_tagline_length",
+      sql`${table.tagline} is null or char_length(${table.tagline}) <= 120`,
+    ),
+    check(
+      "players_accent_valid",
+      sql`${table.accent} is null or ${table.accent} in ('gold', 'white', 'blue', 'black', 'red', 'green')`,
+    ),
   ],
 );
 
@@ -93,6 +122,10 @@ export const commanders = pgTable("commanders", {
   /** Scryfall's "small" image of the whole card. */
   imageUrl: text("image_url"),
   artist: text("artist"),
+  /** The set code of the printing the image comes from, for example "2x2". */
+  setCode: text("set_code"),
+  /** The set name of that printing, for example "Double Masters 2022". */
+  setName: text("set_name"),
   fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

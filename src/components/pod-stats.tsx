@@ -1,5 +1,7 @@
-import { ManaPips } from "@/components/mana-pips";
+import { CommanderLabel } from "@/components/commander-label";
+import { ACCENT_TEXT } from "@/lib/pod-skin";
 import { playerNames } from "@/lib/pod-view";
+import { cn } from "@/lib/utils";
 import type { PlayerSummary } from "@shared/api";
 import type { CommanderLeader, PairTally, TopPartner } from "@shared/stats";
 
@@ -18,7 +20,7 @@ export function PodStats({ leader, pair, partners, players }: PodStatsProps) {
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
       <section className="border-2 border-foreground p-4">
-        <h2 className={LABEL}>Top commander</h2>
+        <h2 className={cn(LABEL, ACCENT_TEXT)}>Top commander</h2>
         {leader ? (
           <>
             <p className="mt-3 flex items-baseline gap-2">
@@ -26,8 +28,13 @@ export function PodStats({ leader, pair, partners, players }: PodStatsProps) {
               <span className="text-[15px] text-ink-soft">{leader.wins === 1 ? "win" : "wins"}</span>
             </p>
             <p className="mt-2 flex flex-wrap items-center gap-2 text-[15px]">
-              <ManaPips colors={leader.commander.colorIdentity} />
-              <span className="min-w-0 break-words text-ink-soft">{leader.commander.name}</span>
+              <CommanderLabel
+                card={leader.commander}
+                size={28}
+                showPips
+                className="min-w-0"
+                nameClassName="text-ink-soft"
+              />
             </p>
             {leaderPlayers.length > 0 ? (
               <p className="mt-1 text-[15px] text-ink-faint">Won by {leaderPlayers.join(", ")}</p>
@@ -39,7 +46,7 @@ export function PodStats({ leader, pair, partners, players }: PodStatsProps) {
       </section>
 
       <section className="border-2 border-foreground p-4">
-        <h2 className={LABEL}>Most paired</h2>
+        <h2 className={cn(LABEL, ACCENT_TEXT)}>Most paired</h2>
         {pair ? (
           <>
             <p className="mt-3 flex items-baseline gap-2">
@@ -58,7 +65,7 @@ export function PodStats({ leader, pair, partners, players }: PodStatsProps) {
       </section>
 
       <section className="border-2 border-border p-4 sm:col-span-2 lg:col-span-1">
-        <h2 className={LABEL}>Played most with</h2>
+        <h2 className={cn(LABEL, ACCENT_TEXT)}>Played most with</h2>
         {partners.length === 0 ? (
           <p className="mt-3 text-[15px] text-ink-soft">No shared games this season yet.</p>
         ) : (

@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
 
-import { ManaPips } from "@/components/mana-pips";
+import { CommanderLabel } from "@/components/commander-label";
 import { PlayerName } from "@/components/player-preview";
 import { RateBar } from "@/components/rate-bar";
-import { colorsForPlayer, initialsFor } from "@/lib/pod-view";
+import { ACCENT_BORDER, ACCENT_TEXT } from "@/lib/pod-skin";
+import { initialsFor } from "@/lib/pod-view";
 import { cn } from "@/lib/utils";
 import type { Standing } from "@shared/stats";
 
@@ -66,7 +67,7 @@ export function Standings({
   return (
     <section aria-labelledby="standings-heading">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 id="standings-heading" className="font-display text-3xl leading-none md:text-4xl">
+        <h2 id="standings-heading" className={cn("font-display text-3xl leading-none md:text-4xl", ACCENT_TEXT)}>
           High scores
         </h2>
         <p className="text-[15px] text-ink-soft">
@@ -131,7 +132,7 @@ export function Standings({
                     <span
                       className={cn(
                         "font-display text-4xl leading-none md:text-5xl",
-                        row.rank === 1 ? "text-gold" : "text-foreground",
+                        row.rank === 1 ? ACCENT_TEXT : "text-foreground",
                       )}
                     >
                       {row.rank}
@@ -152,7 +153,7 @@ export function Standings({
                         title={`Highlight ${row.player.name}'s games`}
                         className={cn(
                           "border border-border px-1.5 font-display text-[15px] leading-5 text-ink-soft hover:border-foreground hover:text-foreground",
-                          selected && "border-gold text-foreground",
+                          selected && cn(ACCENT_BORDER, "text-foreground"),
                         )}
                       >
                         {initialsFor(row.player.name)}
@@ -165,8 +166,13 @@ export function Standings({
                       )}
                     </div>
                     <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[15px] text-ink-soft">
-                      <ManaPips colors={colorsForPlayer(row.player)} />
-                      <span className="min-w-0 break-words">{row.player.commander?.name ?? "No commander yet"}</span>
+                      <CommanderLabel
+                        card={row.player.commander}
+                        size={26}
+                        showPips
+                        className="min-w-0"
+                        nameClassName="text-ink-soft"
+                      />
                       <span className="text-ink-faint">
                         {row.games} {row.games === 1 ? "game" : "games"}
                       </span>

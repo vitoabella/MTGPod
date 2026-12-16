@@ -7,6 +7,7 @@ import {
   type PodSummary,
 } from "../shared/api";
 import { currentSeason, isIsoDate, seasonForDate } from "../shared/season";
+import type { CommanderResolver } from "./commanders";
 import type { StoredGame, StoredPlayer, StoredPod, Store } from "./store";
 
 /** The comment on PodSummary.seasonIds: recorded seasons plus the current one, newest first. */
@@ -25,6 +26,7 @@ export async function buildPodSummary(store: Store, pod: StoredPod, now: Date): 
     isPrivate: pod.isPrivate,
     // Season ids are YYYY-MM, so newest first is plain reverse order.
     seasonIds: [...seasonIds].sort().reverse(),
+    skin: { accent: pod.accent, pattern: pod.pattern },
   };
 }
 
@@ -37,6 +39,11 @@ export function buildPlayerSummary(
     name: player.name,
     commander: player.commanderCardId ? (cards.get(player.commanderCardId) ?? null) : null,
     claimed: player.accountId !== null,
+    tagline: player.tagline,
+    accent: player.accent,
+    pinnedCommander: player.pinnedCommanderCardId
+      ? (cards.get(player.pinnedCommanderCardId) ?? null)
+      : null,
   };
 }
 
@@ -66,9 +73,11 @@ export function buildGameRecord(
 }
 
 export function commanderIdsInPlayers(players: readonly StoredPlayer[]): string[] {
-  return players
-    .map((player) => player.commanderCardId)
-    .filter((id): id is string => typeof id === "string");
+  return players.flatMap((player) =>
+    [player.commanderCardId, player.pinnedCommanderCardId].filter(
+      (id): id is string => typeof id === "string",
+    ),
+  );
 }
 
 export function commanderIdsInGames(games: readonly StoredGame[]): string[] {
@@ -81,9 +90,8 @@ export function commanderIdsInGames(games: readonly StoredGame[]): string[] {
 
 /** Cached cards by id, for responses that should not touch the network. */
 export async function commanderCards(
-  store: Pick<Store, "commandersByIds">,
+  commanders: Pick<CommanderResolver, "display">,
   ids: readonly string[],
 ): Promise<Map<string, CommanderCard>> {
-  const cards = await store.commandersByIds([...new Set(ids)]);
-  return new Map(cards.map((card) => [card.id, card]));
+  return commanders.display([...new Set(ids)]);
 }

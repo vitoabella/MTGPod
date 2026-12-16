@@ -22,6 +22,8 @@ const atraxa: CommanderCard = {
   typeLine: null,
   imageUrl: null,
   artist: null,
+  setCode: "c16",
+  setName: "Commander 2016",
 };
 
 const krenko: CommanderCard = {
@@ -32,12 +34,14 @@ const krenko: CommanderCard = {
   typeLine: null,
   imageUrl: null,
   artist: null,
+  setCode: "m13",
+  setName: "Magic 2013",
 };
 
 const players: PlayerSummary[] = [
-  { id: "priya", name: "Priya", commander: atraxa, claimed: true },
-  { id: "sam", name: "Sam", commander: krenko, claimed: false },
-  { id: "alex", name: "Alex", commander: null, claimed: false },
+  { id: "priya", name: "Priya", commander: atraxa, claimed: true, tagline: null, accent: null, pinnedCommander: null },
+  { id: "sam", name: "Sam", commander: krenko, claimed: false, tagline: null, accent: null, pinnedCommander: null },
+  { id: "alex", name: "Alex", commander: null, claimed: false, tagline: null, accent: null, pinnedCommander: null },
 ];
 
 function validForm(): GameFormValues {

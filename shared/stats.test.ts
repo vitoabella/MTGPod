@@ -11,16 +11,18 @@ const card = (id: string, name: string): CommanderCard => ({
   typeLine: null,
   imageUrl: null,
   artist: null,
+  setCode: null,
+  setName: null,
 });
 
 const KRENKO = card("krenko", "Krenko, Mob Boss");
 const ATRAXA = card("atraxa", "Atraxa, Praetors' Voice");
 const EDGAR = card("edgar", "Edgar Markov");
 
-const alex: PlayerSummary = { id: "alex", name: "Alex", commander: EDGAR, claimed: false };
-const sam: PlayerSummary = { id: "sam", name: "Sam", commander: KRENKO, claimed: true };
-const priya: PlayerSummary = { id: "priya", name: "Priya", commander: ATRAXA, claimed: false };
-const maya: PlayerSummary = { id: "maya", name: "Maya", commander: null, claimed: false };
+const alex: PlayerSummary = { id: "alex", name: "Alex", commander: EDGAR, claimed: false, tagline: null, accent: null, pinnedCommander: null };
+const sam: PlayerSummary = { id: "sam", name: "Sam", commander: KRENKO, claimed: true, tagline: null, accent: null, pinnedCommander: null };
+const priya: PlayerSummary = { id: "priya", name: "Priya", commander: ATRAXA, claimed: false, tagline: null, accent: null, pinnedCommander: null };
+const maya: PlayerSummary = { id: "maya", name: "Maya", commander: null, claimed: false, tagline: null, accent: null, pinnedCommander: null };
 const players = [alex, sam, priya, maya];
 
 function game(id: string, winnerId: string, tableIds: string[], commanders: Record<string, CommanderCard> = {}): GameRecord {

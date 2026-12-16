@@ -67,6 +67,8 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
         name: input.name,
         tagline: input.tagline,
         isPrivate: input.isPrivate,
+        accent: "gold",
+        pattern: "grid",
         ownerKeyHash: input.ownerKeyHash,
         disabledTrophies: [],
         trophiesStartedAt: null,
@@ -79,7 +81,10 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
           id: randomUUID(),
           podId: pod.id,
           name: player.name,
+          tagline: null,
+          accent: null,
           commanderCardId: player.commanderCardId,
+          pinnedCommanderCardId: null,
           accountId: null,
           claimedAt: null,
           claimTokenHash: null,
@@ -114,6 +119,8 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
       if (input.name !== undefined) pod.name = input.name;
       if (input.tagline !== undefined) pod.tagline = input.tagline;
       if (input.isPrivate !== undefined) pod.isPrivate = input.isPrivate;
+      if (input.accent !== undefined) pod.accent = input.accent;
+      if (input.pattern !== undefined) pod.pattern = input.pattern;
       return pod;
     },
 
@@ -187,7 +194,10 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
         id: randomUUID(),
         podId,
         name: input.name,
+        tagline: null,
+        accent: null,
         commanderCardId: input.commanderCardId,
+        pinnedCommanderCardId: null,
         accountId: null,
         claimedAt: null,
         claimTokenHash: null,
@@ -206,6 +216,11 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
       }
       if (input.name !== undefined) player.name = input.name;
       if (input.commanderCardId !== undefined) player.commanderCardId = input.commanderCardId;
+      if (input.tagline !== undefined) player.tagline = input.tagline;
+      if (input.accent !== undefined) player.accent = input.accent;
+      if (input.pinnedCommanderCardId !== undefined) {
+        player.pinnedCommanderCardId = input.pinnedCommanderCardId;
+      }
       return player;
     },
 

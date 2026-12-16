@@ -16,6 +16,11 @@ export class UnknownCommanderError extends Error {
 export interface CommanderResolver {
   /** Full cards for these ids, from the cache first and Scryfall otherwise. */
   resolve(ids: readonly string[]): Promise<Map<string, CommanderCard>>;
+  /**
+   * Cards for showing. Missing ids stay missing, but a cached card that has no
+   * set yet is fetched again so old cache rows catch up.
+   */
+  display(ids: readonly string[]): Promise<Map<string, CommanderCard>>;
   search(query: string): Promise<CommanderCard[]>;
 }
 
@@ -28,22 +33,47 @@ export function createCommanderResolver(
   store: Pick<Store, "commandersByIds" | "saveCommander">,
   scryfall: ScryfallClient,
 ): CommanderResolver {
-  return {
-    async resolve(ids) {
-      const unique = [...new Set(ids)];
-      const cards = new Map<string, CommanderCard>(
-        (await store.commandersByIds(unique)).map((card) => [card.id, card]),
-      );
+  async function load(ids: readonly string[], fetchMissing: boolean): Promise<Map<string, CommanderCard>> {
+    const unique = [...new Set(ids)];
+    const cards = new Map<string, CommanderCard>(
+      (await store.commandersByIds(unique)).map((card) => [card.id, card]),
+    );
 
-      for (const id of unique) {
-        if (cards.has(id)) continue;
-        const card = await scryfall.cardById(id);
-        if (!card) throw new UnknownCommanderError(id);
-        cards.set(id, card);
-        await store.saveCommander(card);
+    for (const id of unique) {
+      const cached = cards.get(id);
+      // Cards cached before set codes existed have no set; fetch those again.
+      const stale = cached !== undefined && (cached.setCode === null || cached.setName === null);
+      if (cached && !stale) continue;
+      if (!cached && !fetchMissing) continue;
+
+      let card: CommanderCard | null;
+      try {
+        card = await scryfall.cardById(id);
+      } catch (error) {
+        // Keep showing the old row when Scryfall is unreachable; retry later.
+        if (cached) continue;
+        throw error;
       }
 
-      return cards;
+      if (!card) {
+        if (cached) continue;
+        throw new UnknownCommanderError(id);
+      }
+
+      cards.set(id, card);
+      await store.saveCommander(card);
+    }
+
+    return cards;
+  }
+
+  return {
+    resolve(ids) {
+      return load(ids, true);
+    },
+
+    display(ids) {
+      return load(ids, false);
     },
 
     search(query) {

@@ -31,6 +31,21 @@ describe("demo pod", () => {
     expect(DEMO_PLAYERS.filter((player) => player.claimed)).toHaveLength(2);
   });
 
+  it("keeps the default look and dresses a couple of player pages", () => {
+    expect(DEMO_POD.skin).toEqual({ accent: "gold", pattern: "grid" });
+    const dressed = DEMO_PLAYERS.filter(
+      (player) => player.tagline !== null && player.accent !== null && player.pinnedCommander !== null,
+    );
+    expect(dressed.map((player) => player.name)).toEqual(["Alex", "Priya"]);
+  });
+
+  it("gives every commander a set symbol to show beside its name", () => {
+    for (const player of DEMO_PLAYERS) {
+      expect(player.commander?.setCode, player.name).toBeTruthy();
+      expect(player.commander?.setName, player.name).toBeTruthy();
+    }
+  });
+
   it("gives every player a unique id and a commander that matches their colors", () => {
     const ids = DEMO_PLAYERS.map((player) => player.id);
     expect(new Set(ids).size).toBe(ids.length);

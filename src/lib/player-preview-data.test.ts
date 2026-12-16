@@ -16,8 +16,13 @@ const PRIYA: PlayerSummary = {
     typeLine: null,
     imageUrl: null,
     artist: null,
+    setCode: "c16",
+    setName: "Commander 2016",
   },
   claimed: true,
+  tagline: null,
+  accent: null,
+  pinnedCommander: null,
 };
 
 function trophy(overrides: Partial<TrophyState>): TrophyState {

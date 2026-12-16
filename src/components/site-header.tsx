@@ -124,7 +124,10 @@ export function SiteHeader({ nav, action, homeTo = "/", homeGuard, account = tru
 export function SiteFooter({ children }: { children: ReactNode }) {
   return (
     <footer className="mt-auto border-t-2 border-border">
-      <div className="mx-auto max-w-6xl px-4 py-5 text-[13px] leading-relaxed text-ink-faint md:px-6">{children}</div>
+      <div className="mx-auto max-w-6xl px-4 py-5 text-[13px] leading-relaxed text-ink-faint md:px-6">
+        {children}
+        <p className="mt-2">Mana and Keyrune fonts by Andrew Gioia.</p>
+      </div>
     </footer>
   );
 }

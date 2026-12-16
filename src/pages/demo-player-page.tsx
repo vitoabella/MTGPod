@@ -7,6 +7,8 @@ import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { MissingScreen } from "@/components/status-panels";
 import { Button } from "@/components/ui/button";
 import { DEMO_GAMES, DEMO_PLAYERS, DEMO_POD, DEMO_TROPHY_DATA } from "@/lib/demo";
+import { playerAccent } from "@/lib/player-page-view";
+import { accentStyle, podSkinOf } from "@/lib/pod-skin";
 import { replayAward } from "@/lib/trophy-view";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import type { TrophyAwardEvent } from "@shared/api";
@@ -47,7 +49,10 @@ export function DemoPlayerPage() {
   }
 
   return (
-    <div className="flex min-h-dvh flex-col bg-background text-foreground">
+    <div
+      className="flex min-h-dvh flex-col bg-background text-foreground"
+      style={accentStyle(playerAccent(player, podSkinOf(DEMO_POD)))}
+    >
       <SiteHeader
         account={false}
         nav={

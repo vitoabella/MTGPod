@@ -62,6 +62,8 @@ type CardJson = {
   image_uris?: ImageUris;
   card_faces?: CardFaceJson[];
   artist?: string;
+  set?: string;
+  set_name?: string;
 };
 
 const MANA_COLORS: readonly ManaColor[] = ["W", "U", "B", "R", "G"];
@@ -97,6 +99,8 @@ export function toCommanderCard(json: unknown): CommanderCard | null {
     typeLine,
     imageUrl,
     artist,
+    setCode: valueOrNull(card.set),
+    setName: valueOrNull(card.set_name),
   };
 }
 

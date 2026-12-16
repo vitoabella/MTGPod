@@ -2,6 +2,7 @@ import { Link } from "react-router";
 
 import { TrophyBadge } from "@/components/awards/trophy-badge";
 import { Button } from "@/components/ui/button";
+import { ACCENT_TEXT } from "@/lib/pod-skin";
 import { formatTrophyPoints, trophyShowcase, type TrophyShowcaseItem } from "@/lib/trophy-view";
 import { cn } from "@/lib/utils";
 import type { PlayerSummary, PodTrophiesResponse, TrophyState } from "@shared/api";
@@ -110,7 +111,7 @@ export function TrophyCase({ trophies, players, playerHref, settingsHref, onRepl
   return (
     <section aria-labelledby="trophies-heading">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
-        <h2 id="trophies-heading" className={HEADING}>
+        <h2 id="trophies-heading" className={cn(HEADING, ACCENT_TEXT)}>
           Trophy case
         </h2>
         <p className="text-[15px] text-ink-soft">
@@ -235,7 +236,7 @@ export function PlayerTrophyShelf({
   return (
     <section aria-labelledby="player-trophies-heading" className="mt-9 min-w-0 border-t-2 border-border pt-7">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 id="player-trophies-heading" className={HEADING}>
+        <h2 id="player-trophies-heading" className={cn(HEADING, ACCENT_TEXT)}>
           Trophy case
         </h2>
         <p className="text-[15px] text-ink-soft">{formatTrophyPoints(points)} points</p>

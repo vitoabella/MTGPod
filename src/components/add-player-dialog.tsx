@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
+import { CommanderLabel } from "@/components/commander-label";
 import { CommanderSearch } from "@/components/commander-search";
-import { ManaPips } from "@/components/mana-pips";
 import { Button } from "@/components/ui/button";
 import { isApiRequestError, messageForError } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -128,8 +128,13 @@ export function AddPlayerDialog({ open, onClose, onCreate }: AddPlayerDialogProp
           <p className={LABEL}>Usual commander (optional)</p>
           {commander ? (
             <div className="flex flex-wrap items-center gap-2 border-2 border-border px-3 py-2">
-              <ManaPips colors={commander.colorIdentity} />
-              <span className="min-w-0 break-words text-base">{commander.name}</span>
+              <CommanderLabel
+                card={commander}
+                size={28}
+                showManaCost
+                className="min-w-0"
+                nameClassName="text-base"
+              />
               <div className="ml-auto flex gap-2">
                 <button
                   type="button"

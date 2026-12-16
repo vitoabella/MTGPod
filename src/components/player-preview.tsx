@@ -12,13 +12,14 @@ import { createPortal } from "react-dom";
 import { Link } from "react-router";
 
 import { TrophyBadge } from "@/components/awards/trophy-badge";
-import { ManaPips } from "@/components/mana-pips";
+import { CommanderLabel } from "@/components/commander-label";
 import { RateBar } from "@/components/rate-bar";
 import { Button } from "@/components/ui/button";
 import { messageForError } from "@/lib/api";
 import { buildPlayerPreview } from "@/lib/player-preview-data";
+import { accentStyle, resolveAccent } from "@/lib/pod-skin";
 import { cn } from "@/lib/utils";
-import type { PlayerSummary, PodTrophiesResponse } from "@shared/api";
+import type { PlayerSummary, PodAccent, PodTrophiesResponse } from "@shared/api";
 import type { PlayerOverview } from "@shared/stats";
 
 type PreviewReason = "hover" | "focus" | "click";
@@ -38,6 +39,7 @@ type PreviewRecord =
 type PlayerPreviewContextValue = {
   players: readonly PlayerSummary[];
   trophies: PodTrophiesResponse | null;
+  podAccent: PodAccent;
   playerHref: (playerId: string) => string;
   onShowOnlyGames?: (playerId: string) => void;
   active: ActivePreview | null;
@@ -60,6 +62,8 @@ type PlayerPreviewProviderProps = {
   cacheKey: string;
   players: readonly PlayerSummary[];
   trophies: PodTrophiesResponse | null;
+  /** The pod's accent, used by a player who has not chosen one of their own. */
+  podAccent: PodAccent;
   playerHref: (playerId: string) => string;
   loadOverview: (playerId: string) => Promise<PlayerOverview>;
   onShowOnlyGames?: (playerId: string) => void;
@@ -71,6 +75,7 @@ export function PlayerPreviewProvider({
   cacheKey,
   players,
   trophies,
+  podAccent,
   playerHref,
   loadOverview,
   onShowOnlyGames,
@@ -213,6 +218,7 @@ export function PlayerPreviewProvider({
       value={{
         players,
         trophies,
+        podAccent,
         playerHref,
         onShowOnlyGames,
         active,
@@ -365,7 +371,10 @@ function PlayerPreviewPanel({ active }: { active: ActivePreview }) {
       aria-modal="false"
       aria-label={`${player.name} preview`}
       tabIndex={-1}
-      style={placement ?? { left: 0, top: 0, width: 0, visibility: "hidden" }}
+      style={{
+        ...(placement ?? { left: 0, top: 0, width: 0, visibility: "hidden" as const }),
+        ...accentStyle(resolveAccent(player.accent, context.podAccent)),
+      }}
       className="fixed z-50 overflow-y-auto border-2 border-foreground bg-card p-3 text-card-foreground outline-none"
       onMouseEnter={context.cancelClose}
       onMouseLeave={context.scheduleClose}
@@ -396,8 +405,13 @@ function PlayerPreviewPanel({ active }: { active: ActivePreview }) {
       </div>
 
       <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] text-ink-soft">
-        <ManaPips colors={player.commander?.colorIdentity ?? []} />
-        <span className="min-w-0 break-words">{player.commander?.name ?? "No commander yet"}</span>
+        <CommanderLabel
+          card={player.commander}
+          size={26}
+          showManaCost
+          className="min-w-0"
+          nameClassName="text-ink-soft"
+        />
       </p>
 
       {record?.status === "loading" ? (
@@ -437,8 +451,13 @@ function PlayerPreviewPanel({ active }: { active: ActivePreview }) {
                     key={line.commander.id}
                     className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] text-ink-soft"
                   >
-                    <ManaPips colors={line.commander.colorIdentity} />
-                    <span className="min-w-0 flex-1 break-words">{line.commander.name}</span>
+                    <CommanderLabel
+                      card={line.commander}
+                      size={22}
+                      showPips
+                      className="min-w-0 flex-1"
+                      nameClassName="text-[15px] text-ink-soft"
+                    />
                     <span className="text-ink-faint">
                       {line.wins} {line.wins === 1 ? "win" : "wins"} in {line.games}{" "}
                       {line.games === 1 ? "game" : "games"}

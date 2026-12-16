@@ -39,6 +39,9 @@ Not decided. No mechanism or claim has been chosen that sets MTGPod apart from o
 - A private pod keeps its game log for its owner and members. Its standings, top commanders and pairings stay public, with player names.
 - Games belong to seasons. A season lasts four months on a fixed calendar that is the same for every pod: January to April, May to August, and September to December.
 - Commanders are looked up by name, and their data and images come from Scryfall.
+- Mana symbols and set symbols are shown with the Mana and Keyrune fonts by Andrew Gioia.
+- The owner chooses the accent color and the background pattern of the pod's page. A player may add a line for their page, choose an accent, and pin a commander.
+- Each commander has a small pixel-art creature, generated from its name and colors.
 - Several pods use the same app, and each pod keeps its own games.
 
 ## Capabilities and Constraints
@@ -90,7 +93,6 @@ Decided, not built yet:
 
 - The remaining trophies from `docs/achievements.md`, and a gallery where anyone can preview every award.
 - While waiting to play, pod members can play mini-games, starting with a Magic version of One in a Krillion.
-- Each commander gets an animated pixel-art sprite generated from its name and colors. Official card images are never altered.
 
 Undecided:
 
@@ -101,7 +103,7 @@ Project constraints from the repository:
 
 - The app runs in the browser, with an API server and a Postgres database. The tables are described with Drizzle in `server/schema.ts`.
 - Accounts use Better Auth with email and password.
-- Card data and images come from Scryfall, whose rules must be followed: name the app in requests, keep to the rate limits, and show card images unaltered.
+- Card data and images come from Scryfall, whose rules must be followed: name the app in requests, keep to the rate limits, and show card images unaltered. The pixel-art creatures are original and are not made from card images.
 
 ## Brand Commitments
 

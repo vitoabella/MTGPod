@@ -99,7 +99,7 @@ export function createGameRoutes(deps: RouteDeps) {
       : await store.listGames(pod.id);
 
     const roster = await store.listPlayers(pod.id);
-    const cards = await commanderCards(store, [
+    const cards = await commanderCards(deps.commanders, [
       ...commanderIdsInPlayers(roster),
       ...commanderIdsInGames(games),
     ]);
@@ -126,7 +126,7 @@ export function createGameRoutes(deps: RouteDeps) {
     const pod = await ensureTrophiesStarted(store, podInput, now());
     const games = await store.listGames(pod.id);
     const roster = await store.listPlayers(pod.id);
-    const cards = await commanderCards(store, [
+    const cards = await commanderCards(deps.commanders, [
       ...commanderIdsInPlayers(roster),
       ...commanderIdsInGames(games),
     ]);
@@ -155,7 +155,7 @@ export function createGameRoutes(deps: RouteDeps) {
       const existing = await store.findGameByIdempotencyKey(podInput.id, idempotencyKey);
       if (existing) {
         const pod = await ensureTrophiesStarted(store, podInput, at);
-        const cards = await commanderCards(store, commanderIdsInGames([existing]));
+        const cards = await commanderCards(deps.commanders, commanderIdsInGames([existing]));
         const awardsByGame = await gameAwardsFor(store, pod.id, [existing.id]);
         const body: SaveGameResponse = {
           game: buildGameRecord(existing, cards, awardsByGame.get(existing.id) ?? []),
@@ -175,7 +175,7 @@ export function createGameRoutes(deps: RouteDeps) {
     const saved = await store.createGame(pod.id, toGameInput(prepared.draft), idempotencyKey);
     if (!saved.created) {
       // A simultaneous retry saved first; answer with that game instead.
-      const cards = await commanderCards(store, commanderIdsInGames([saved.game]));
+      const cards = await commanderCards(deps.commanders, commanderIdsInGames([saved.game]));
       const awardsByGame = await gameAwardsFor(store, pod.id, [saved.game.id]);
       const body: SaveGameResponse = {
         game: buildGameRecord(saved.game, cards, awardsByGame.get(saved.game.id) ?? []),

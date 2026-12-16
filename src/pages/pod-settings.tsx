@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router";
 
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { TrophyBadge } from "@/components/awards/trophy-badge";
+import { AccentPicker, PatternPicker } from "@/components/pod-skin-picker";
 import { PlayerSettingsRow } from "@/components/player-settings-row";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { ErrorPanel, LoadingPanel, MissingScreen } from "@/components/status-panels";
@@ -34,6 +35,8 @@ import {
   type PodDetailsValues,
 } from "@/lib/pod-settings";
 import { podPath } from "@/lib/pod-view";
+import { accentStyle, patternStyle, podSkinOf } from "@/lib/pod-skin";
+import { playTap } from "@/lib/sound";
 import { formatTrophyPoints, trophyCategoryGroups } from "@/lib/trophy-view";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { cn } from "@/lib/utils";
@@ -44,6 +47,7 @@ import {
   type PodAccess,
   type PodMember,
   type PodRole,
+  type PodSkin,
   type PodSummary,
   type PodTrophiesResponse,
 } from "@shared/api";
@@ -85,6 +89,10 @@ export function PodSettingsPage() {
   const [detailsErrors, setDetailsErrors] = useState<PodDetailsErrors>({});
   const [savingDetails, setSavingDetails] = useState(false);
   const [detailsSaved, setDetailsSaved] = useState(false);
+  const [skin, setSkin] = useState<PodSkin>({ accent: "gold", pattern: "grid" });
+  const [savingSkin, setSavingSkin] = useState(false);
+  const [skinSaved, setSkinSaved] = useState(false);
+  const [skinError, setSkinError] = useState<string | null>(null);
 
   const [removingPlayer, setRemovingPlayer] = useState<PlayerSummary | null>(null);
   const [removing, setRemoving] = useState(false);
@@ -136,6 +144,8 @@ export function PodSettingsPage() {
     setPageError("");
     setDetailsErrors({});
     setDetailsSaved(false);
+    setSkinSaved(false);
+    setSkinError(null);
     setMembersStatus("loading");
     setMembersError("");
     setMemberMessage(null);
@@ -161,6 +171,7 @@ export function PodSettingsPage() {
         setPod(podResponse.pod);
         setAccess(accessResponse);
         setDetails(podDetailsFromPod(podResponse.pod));
+        setSkin(podSkinOf(podResponse.pod));
 
         if (!accessResponse.isOwner) {
           setStatus("denied");
@@ -271,6 +282,27 @@ export function PodSettingsPage() {
     }
   }
 
+  async function saveSkin(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!pod || savingSkin) return;
+    if (skin.accent === podSkinOf(pod).accent && skin.pattern === podSkinOf(pod).pattern) return;
+
+    setSkinSaved(false);
+    setSkinError(null);
+    setSavingSkin(true);
+    try {
+      const response = await api.updatePodSkin(slug, skin, ownerKey);
+      setPod(response.pod);
+      setSkin(podSkinOf(response.pod));
+      setSkinSaved(true);
+      playTap();
+    } catch (error) {
+      setSkinError(messageForError(error));
+    } finally {
+      setSavingSkin(false);
+    }
+  }
+
   async function renamePlayer(player: PlayerSummary, name: string) {
     const response = await api.updatePlayer(slug, player.id, { name: name.trim() }, ownerKey);
     setPlayers((current) => current.map((entry) => (entry.id === player.id ? response.player : entry)));
@@ -335,6 +367,7 @@ export function PodSettingsPage() {
     try {
       await navigator.clipboard.writeText(ownerLink(slug, ownerKey));
       setCopyState("copied");
+      playTap();
     } catch {
       setCopyState("failed");
     }
@@ -353,6 +386,7 @@ export function PodSettingsPage() {
       try {
         await navigator.clipboard.writeText(url);
         setClaimCopyState("copied");
+        playTap();
       } catch {
         setClaimCopyState("failed");
       }
@@ -367,6 +401,7 @@ export function PodSettingsPage() {
     try {
       await navigator.clipboard.writeText(url);
       setClaimCopyState("copied");
+      playTap();
     } catch {
       setClaimCopyState("failed");
     }
@@ -592,6 +627,8 @@ export function PodSettingsPage() {
   }
 
   const detailsChanged = podDetailsChanged(details, pod);
+  const currentSkin = podSkinOf(pod);
+  const skinChanged = skin.accent !== currentSkin.accent || skin.pattern !== currentSkin.pattern;
 
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground">
@@ -728,6 +765,66 @@ export function PodSettingsPage() {
                   disabled={savingDetails || !detailsChanged}
                 >
                   {savingDetails ? "Saving…" : "Save details"}
+                </Button>
+              </div>
+            </form>
+          </section>
+
+          <section aria-labelledby="look-heading" className="border-t-2 border-border pt-8">
+            <h2 id="look-heading" className="font-display text-3xl leading-none">
+              The look
+            </h2>
+            <p className="mt-1.5 text-[15px] text-ink-soft">
+              Choose the accent and the quiet pattern behind the pod&rsquo;s page. Each choice shows its own preview.
+            </p>
+
+            <form onSubmit={saveSkin} style={accentStyle(skin.accent)} className="mt-4 space-y-5">
+              <AccentPicker
+                idPrefix="pod-accent"
+                value={skin.accent}
+                podAccent={skin.accent}
+                onChange={(accent) => {
+                  if (!accent) return;
+                  setSkin((current) => ({ ...current, accent }));
+                  setSkinSaved(false);
+                }}
+              />
+              <PatternPicker
+                value={skin.pattern}
+                accent={skin.accent}
+                onChange={(pattern) => {
+                  setSkin((current) => ({ ...current, pattern }));
+                  setSkinSaved(false);
+                }}
+              />
+
+              <div
+                aria-hidden="true"
+                className="border-2 border-border bg-background p-4"
+                style={{ ...accentStyle(skin.accent), ...patternStyle(skin.pattern) }}
+              >
+                <p className="font-display text-3xl leading-none text-[var(--pod-accent)]">High scores</p>
+                <p className="mt-1 text-[15px] text-ink-soft">Text stays in the cream and soft inks over every pattern.</p>
+              </div>
+
+              {skinError ? (
+                <p role="alert" className={FIELD_ERROR}>
+                  {skinError}
+                </p>
+              ) : null}
+
+              <div className="flex flex-wrap items-center justify-end gap-3 border-t-2 border-border pt-4">
+                <p role="status" className="mr-auto text-[13px] text-ink-faint">
+                  {skinSaved ? "The look is saved." : skinChanged ? "Unsaved look changes." : "This look is saved."}
+                </p>
+                <Button
+                  type="submit"
+                  variant="pixel-accent"
+                  size="lg"
+                  className="h-11 px-4 md:h-10"
+                  disabled={savingSkin || !skinChanged}
+                >
+                  {savingSkin ? "Saving…" : "Save look"}
                 </Button>
               </div>
             </form>

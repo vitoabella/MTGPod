@@ -24,7 +24,9 @@ import {
   type HistoryChoices,
 } from "@/lib/game-history-view";
 import { gameCountLabel, seasonByIdOrNull, seasonIdForDate, seasonOptions } from "@/lib/season-view";
+import { podSkinOf, podSkinStyle } from "@/lib/pod-skin";
 import { sortGamesNewestFirst } from "@/lib/pod-view";
+import { playTap } from "@/lib/sound";
 import { replayAward } from "@/lib/trophy-view";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import type { TrophyAwardEvent } from "@shared/api";
@@ -38,6 +40,7 @@ import {
 } from "@shared/stats";
 
 const NAV_LINK = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft hover:text-foreground";
+const DEMO_SKIN = podSkinOf(DEMO_POD);
 
 export function DemoPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -91,6 +94,14 @@ export function DemoPage() {
 
   const changeHistory = useCallback(
     (patch: Partial<HistoryChoices>) => {
+      if (
+        patch.playerId !== undefined ||
+        patch.flavor !== undefined ||
+        patch.allSeasons !== undefined ||
+        patch.sort !== undefined
+      ) {
+        playTap();
+      }
       setSearchParams(
         (previous) => writeHistoryChoices(previous, { ...readHistoryChoices(previous), ...patch }),
         { replace: true },
@@ -100,6 +111,7 @@ export function DemoPage() {
   );
 
   const clearHistory = useCallback(() => {
+    playTap();
     setSearchParams((previous) => writeHistoryChoices(previous, DEFAULT_HISTORY_CHOICES), { replace: true });
     setSelectedPlayerId(null);
   }, [setSearchParams]);
@@ -119,6 +131,7 @@ export function DemoPage() {
   }, []);
 
   function selectSeason(id: string) {
+    playTap();
     if (!DEMO_POD.seasonIds.includes(id)) setExtraSeasonId(id);
     setSearchParams(
       (previous) => {
@@ -137,7 +150,7 @@ export function DemoPage() {
   }
 
   return (
-    <div className="flex min-h-dvh flex-col bg-background text-foreground">
+    <div className="flex min-h-dvh flex-col bg-background text-foreground" style={podSkinStyle(DEMO_SKIN)}>
       <SiteHeader
         account={false}
         nav={
@@ -202,6 +215,7 @@ export function DemoPage() {
         cacheKey="demo"
         players={DEMO_PLAYERS}
         trophies={DEMO_TROPHY_DATA.response}
+        podAccent={DEMO_SKIN.accent}
         playerHref={demoPlayerHref}
         loadOverview={loadOverview}
         onShowOnlyGames={showOnlyGames}

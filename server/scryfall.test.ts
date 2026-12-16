@@ -12,6 +12,8 @@ describe("Scryfall card mapping", () => {
       type_line: "Legendary Creature — Goblin Warrior",
       image_uris: { small: "https://cards.scryfall.io/small/front/x.jpg" },
       artist: "Karl Kopinski",
+      set: "m13",
+      set_name: "Magic 2013",
     });
 
     expect(card).toEqual({
@@ -22,6 +24,8 @@ describe("Scryfall card mapping", () => {
       typeLine: "Legendary Creature — Goblin Warrior",
       imageUrl: "https://cards.scryfall.io/small/front/x.jpg",
       artist: "Karl Kopinski",
+      setCode: "m13",
+      setName: "Magic 2013",
     });
   });
 

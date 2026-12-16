@@ -31,6 +31,7 @@ import {
   type PodAccess,
   type PodResponse,
   type PodRole,
+  type PodSkin,
   type PodTrophiesResponse,
   type SaveGameRequest,
   type SaveGameResponse,
@@ -265,6 +266,21 @@ export const api = {
     return request<PodResponse>(API.pod(slug), { method: "PATCH", body, ownerKey, signal });
   },
 
+  /** The pod's accent and background, for its settings page. */
+  updatePodSkin(
+    slug: string,
+    skin: PodSkin,
+    ownerKey?: string | null,
+    signal?: AbortSignal,
+  ): Promise<PodResponse> {
+    return request<PodResponse>(API.pod(slug), {
+      method: "PATCH",
+      body: { accent: skin.accent, pattern: skin.pattern } satisfies UpdatePodRequest,
+      ownerKey,
+      signal,
+    });
+  },
+
   saveGame(
     slug: string,
     body: SaveGameRequest,
@@ -318,6 +334,22 @@ export const api = {
     slug: string,
     playerId: string,
     body: UpdatePlayerRequest,
+    ownerKey?: string | null,
+    signal?: AbortSignal,
+  ): Promise<PlayerResponse> {
+    return request<PlayerResponse>(API.player(slug, playerId), {
+      method: "PATCH",
+      body,
+      ownerKey,
+      signal,
+    });
+  },
+
+  /** A player's own page dress: line, accent and pinned commander. */
+  updatePlayerPage(
+    slug: string,
+    playerId: string,
+    body: Pick<UpdatePlayerRequest, "tagline" | "accent" | "pinnedCommanderCardId">,
     ownerKey?: string | null,
     signal?: AbortSignal,
   ): Promise<PlayerResponse> {

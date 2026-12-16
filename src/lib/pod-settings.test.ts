@@ -22,10 +22,11 @@ const POD: PodSummary = {
   tagline: "Commander games, recorded by hand after play",
   isPrivate: false,
   seasonIds: ["2026-09", "2026-05"],
+  skin: { accent: "gold", pattern: "grid" },
 };
 
 function player(id: string, name: string): PlayerSummary {
-  return { id, name, commander: null, claimed: false };
+  return { id, name, commander: null, claimed: false, tagline: null, accent: null, pinnedCommander: null };
 }
 
 const PLAYERS = [player("a", "Alex"), player("b", "Sam"), player("c", "Priya")];

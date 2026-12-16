@@ -19,11 +19,7 @@ import {
   type TrophyRulePlayer,
 } from "../shared/trophy-rules";
 import type { AwardInput, StoredAward, StoredGame, StoredPlayer, StoredPod, Store } from "./store";
-import {
-  buildPodSummary,
-  commanderCards,
-  commanderIdsInGames,
-} from "./views";
+import { buildPodSummary, commanderIdsInGames } from "./views";
 
 const TROPHY_ORDER = new Map(BUILT_TROPHIES.map((trophy, index) => [trophy.id, index]));
 
@@ -41,7 +37,12 @@ export async function ruleGames(
   store: Pick<Store, "commandersByIds">,
   games: readonly StoredGame[],
 ): Promise<TrophyRuleGame[]> {
-  const cards = await commanderCards(store, commanderIdsInGames(games));
+  const cards = new Map(
+    (await store.commandersByIds([...new Set(commanderIdsInGames(games))])).map((card) => [
+      card.id,
+      card,
+    ]),
+  );
 
   return games.map((game) => ({
     id: game.id,

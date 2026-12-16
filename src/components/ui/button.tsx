@@ -19,6 +19,8 @@ const buttonVariants = cva(
         link: "text-primary underline-offset-4 hover:underline",
         pixel:
           "rounded-none border-2 border-primary bg-primary font-body text-[15px] font-bold uppercase tracking-[0.08em] text-primary-foreground transition-colors hover:bg-primary/90",
+        "pixel-accent":
+          "rounded-none border-2 border-[var(--pod-accent)] bg-[var(--pod-accent)] font-body text-[15px] font-bold uppercase tracking-[0.08em] text-[var(--pod-accent-ink)] transition-[filter,background-color] hover:brightness-110 focus-visible:border-foreground",
         "pixel-outline":
           "rounded-none border-2 border-ink-soft bg-transparent font-body text-[15px] font-bold uppercase tracking-[0.08em] text-foreground transition-colors hover:border-foreground hover:bg-foreground/10",
       },

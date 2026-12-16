@@ -1,10 +1,12 @@
 import { Link } from "react-router";
+import type { ReactNode } from "react";
 
-import { ManaPips } from "@/components/mana-pips";
+import { CommanderLabel } from "@/components/commander-label";
 import { RateBar } from "@/components/rate-bar";
 import { ErrorPanel } from "@/components/status-panels";
 import { PlayerTrophyShelf } from "@/components/trophy-case";
-import { colorsForPlayer } from "@/lib/pod-view";
+import { commandersWithPinned } from "@/lib/player-page-view";
+import { ACCENT_BORDER, ACCENT_TEXT, playerTagline } from "@/lib/pod-skin";
 import { seasonLabel } from "@/lib/season-view";
 import { cn } from "@/lib/utils";
 import type { PlayerSummary, PodTrophiesResponse, TrophyState } from "@shared/api";
@@ -27,6 +29,8 @@ type PlayerProfileProps = {
   onRetryTrophies: () => void;
   playerHref: (playerId: string) => string;
   onReplay: (state: TrophyState) => void;
+  /** The page's own "Edit this page" form, when this visitor may change it. */
+  editor?: ReactNode;
 };
 
 /** The loaded player page body, shared by a real pod and the demo pod. */
@@ -41,8 +45,11 @@ export function PlayerProfile({
   onRetryTrophies,
   playerHref,
   onReplay,
+  editor,
 }: PlayerProfileProps) {
   const commander = player.commander;
+  const tagline = playerTagline(player);
+  const commanderLines = commandersWithPinned(overview.commanders, player.pinnedCommander);
 
   return (
     <>
@@ -55,14 +62,22 @@ export function PlayerProfile({
           </span>
         ) : null}
       </div>
+      {tagline ? <p className="mt-2 max-w-[52ch] text-base leading-snug text-ink-soft">{tagline}</p> : null}
       <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] text-ink-soft">
-        <ManaPips colors={colorsForPlayer(player)} />
-        <span className="min-w-0 break-words">{commander?.name ?? "No commander yet"}</span>
+        <CommanderLabel
+          card={commander}
+          size={32}
+          showManaCost
+          className="min-w-0"
+          nameClassName="text-[15px] text-ink-soft"
+        />
         <span aria-hidden="true">·</span>
         <Link to={podHref} className="underline underline-offset-4 hover:text-foreground">
           {podName}
         </Link>
       </p>
+
+      {editor}
 
       <section aria-label="This player's record" className="mt-7 grid gap-3 sm:grid-cols-3">
         <div className="border-2 border-border p-3">
@@ -71,7 +86,7 @@ export function PlayerProfile({
         </div>
         <div className="border-2 border-border p-3">
           <p className={LABEL}>Wins</p>
-          <p className="mt-1 font-display text-5xl leading-none text-gold">{overview.wins}</p>
+          <p className={cn("mt-1 font-display text-5xl leading-none", ACCENT_TEXT)}>{overview.wins}</p>
         </div>
         <div className="border-2 border-border p-3">
           <p className={LABEL}>Win rate</p>
@@ -84,7 +99,7 @@ export function PlayerProfile({
 
       <div className="mt-9 grid gap-x-8 gap-y-9 md:grid-cols-2">
         <section aria-labelledby="player-seasons-heading" className="min-w-0">
-          <h2 id="player-seasons-heading" className={HEADING}>
+          <h2 id="player-seasons-heading" className={cn(HEADING, ACCENT_TEXT)}>
             Seasons
           </h2>
           {overview.seasons.length === 0 ? (
@@ -110,7 +125,7 @@ export function PlayerProfile({
         </section>
 
         <section aria-labelledby="player-partners-heading" className="min-w-0">
-          <h2 id="player-partners-heading" className={HEADING}>
+          <h2 id="player-partners-heading" className={cn(HEADING, ACCENT_TEXT)}>
             Most shared table
           </h2>
           {overview.partners.length === 0 ? (
@@ -141,25 +156,37 @@ export function PlayerProfile({
       </div>
 
       <section aria-labelledby="player-commanders-heading" className="mt-9 min-w-0">
-        <h2 id="player-commanders-heading" className={HEADING}>
+        <h2 id="player-commanders-heading" className={cn(HEADING, ACCENT_TEXT)}>
           Commanders
         </h2>
-        {overview.commanders.length === 0 ? (
+        {commanderLines.length === 0 ? (
           <p className="mt-3 border-t-2 border-foreground pt-3 text-[15px] text-ink-soft">
             No commander was recorded for these games.
           </p>
         ) : (
           <ul aria-label="Commanders this player used" className="mt-3 border-t-2 border-foreground">
-            {overview.commanders.map((line) => (
+            {commanderLines.map((line) => (
               <li
                 key={line.commander.id}
                 className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b-2 border-border py-2.5"
               >
-                <ManaPips colors={line.commander.colorIdentity} />
-                <span className={cn("min-w-0 flex-1 break-words text-base")}>{line.commander.name}</span>
-                <span className="text-[15px] text-ink-soft">
-                  {line.wins} {line.wins === 1 ? "win" : "wins"} in {line.games}{" "}
-                  {line.games === 1 ? "game" : "games"}
+                <CommanderLabel
+                  card={line.commander}
+                  size={30}
+                  showManaCost
+                  className="min-w-0 flex-1"
+                  nameClassName="text-base"
+                />
+                <span className="flex shrink-0 flex-wrap items-baseline justify-end gap-x-2 text-[15px] text-ink-soft">
+                  {line.pinned ? (
+                    <span className={cn("border px-1.5 py-0.5 text-[13px] font-bold uppercase tracking-[0.06em]", ACCENT_BORDER, ACCENT_TEXT)}>
+                      Pinned
+                    </span>
+                  ) : null}
+                  <span>
+                    {line.wins} {line.wins === 1 ? "win" : "wins"} in {line.games}{" "}
+                    {line.games === 1 ? "game" : "games"}
+                  </span>
                 </span>
               </li>
             ))}

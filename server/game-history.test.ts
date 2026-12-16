@@ -32,6 +32,8 @@ const atraxa: CommanderCard = {
   typeLine: "Legendary Creature — Phyrexian Angel Horror",
   imageUrl: null,
   artist: null,
+  setCode: "2x2",
+  setName: "Double Masters 2022",
 };
 
 const krenko: CommanderCard = {
@@ -42,6 +44,8 @@ const krenko: CommanderCard = {
   typeLine: "Legendary Creature — Goblin Warrior",
   imageUrl: null,
   artist: null,
+  setCode: "m13",
+  setName: "Magic 2013",
 };
 
 function fakeAccounts(): Accounts {

@@ -1,6 +1,13 @@
 import { and, asc, desc, eq, gte, inArray, isNull, lt, lte } from "drizzle-orm";
 
-import type { CommanderCard, FlavorTag, ManaColor, PodRole } from "../shared/api";
+import type {
+  CommanderCard,
+  FlavorTag,
+  ManaColor,
+  PodAccent,
+  PodPattern,
+  PodRole,
+} from "../shared/api";
 import type { TrophyOwner } from "../shared/trophies";
 import type { Database } from "./db";
 import {
@@ -22,6 +29,8 @@ export type StoredPod = {
   name: string;
   tagline: string | null;
   isPrivate: boolean;
+  accent: PodAccent;
+  pattern: PodPattern;
   ownerKeyHash: string;
   /** Trophy ids the owner switched off. */
   disabledTrophies: string[];
@@ -62,7 +71,12 @@ export type StoredPlayer = {
   id: string;
   podId: string;
   name: string;
+  /** A line the player chose for their page. */
+  tagline: string | null;
+  /** The player's own accent, or null for the pod's accent. */
+  accent: PodAccent | null;
   commanderCardId: string | null;
+  pinnedCommanderCardId: string | null;
   /** The account that claimed this roster name, if any. */
   accountId: string | null;
   claimedAt: Date | null;
@@ -150,7 +164,13 @@ export interface Store {
   listPods(): Promise<StoredPod[]>;
   updatePod(
     podId: string,
-    changes: { name?: string; tagline?: string | null; isPrivate?: boolean },
+    changes: {
+      name?: string;
+      tagline?: string | null;
+      isPrivate?: boolean;
+      accent?: PodAccent;
+      pattern?: PodPattern;
+    },
   ): Promise<StoredPod | null>;
   setDisabledTrophies(podId: string, disabled: string[]): Promise<StoredPod | null>;
   markTrophiesStarted(podId: string, at: Date): Promise<StoredPod | null>;
@@ -178,7 +198,13 @@ export interface Store {
   updatePlayer(
     podId: string,
     playerId: string,
-    input: { name?: string; commanderCardId?: string | null },
+    input: {
+      name?: string;
+      commanderCardId?: string | null;
+      tagline?: string | null;
+      accent?: PodAccent | null;
+      pinnedCommanderCardId?: string | null;
+    },
   ): Promise<StoredPlayer | null>;
   /** True when the player is seated in at least one game of this pod. */
   playerHasGames(podId: string, playerId: string): Promise<boolean>;
@@ -228,6 +254,8 @@ function toCommanderCard(row: {
   typeLine: string | null;
   imageUrl: string | null;
   artist: string | null;
+  setCode: string | null;
+  setName: string | null;
 }): CommanderCard {
   const letters = new Set(row.colorIdentity.split(""));
   return {
@@ -238,6 +266,8 @@ function toCommanderCard(row: {
     typeLine: row.typeLine,
     imageUrl: row.imageUrl,
     artist: row.artist,
+    setCode: row.setCode,
+    setName: row.setName,
   };
 }
 
@@ -412,10 +442,18 @@ export function createStore(db: Database): Store {
     },
 
     async updatePod(podId, input) {
-      const changes: { name?: string; tagline?: string | null; isPrivate?: boolean } = {};
+      const changes: {
+        name?: string;
+        tagline?: string | null;
+        isPrivate?: boolean;
+        accent?: PodAccent;
+        pattern?: PodPattern;
+      } = {};
       if (input.name !== undefined) changes.name = input.name;
       if (input.tagline !== undefined) changes.tagline = input.tagline;
       if (input.isPrivate !== undefined) changes.isPrivate = input.isPrivate;
+      if (input.accent !== undefined) changes.accent = input.accent;
+      if (input.pattern !== undefined) changes.pattern = input.pattern;
       if (Object.keys(changes).length === 0) {
         const [existing] = await db.select().from(pods).where(eq(pods.id, podId)).limit(1);
         return existing ?? null;
@@ -540,9 +578,20 @@ export function createStore(db: Database): Store {
     },
 
     async updatePlayer(podId, playerId, input) {
-      const changes: { name?: string; commanderCardId?: string | null } = {};
+      const changes: {
+        name?: string;
+        commanderCardId?: string | null;
+        tagline?: string | null;
+        accent?: PodAccent | null;
+        pinnedCommanderCardId?: string | null;
+      } = {};
       if (input.name !== undefined) changes.name = input.name;
       if (input.commanderCardId !== undefined) changes.commanderCardId = input.commanderCardId;
+      if (input.tagline !== undefined) changes.tagline = input.tagline;
+      if (input.accent !== undefined) changes.accent = input.accent;
+      if (input.pinnedCommanderCardId !== undefined) {
+        changes.pinnedCommanderCardId = input.pinnedCommanderCardId;
+      }
       if (Object.keys(changes).length === 0) {
         const [existing] = await db
           .select()
@@ -865,6 +914,8 @@ export function createStore(db: Database): Store {
         typeLine: card.typeLine,
         imageUrl: card.imageUrl,
         artist: card.artist,
+        setCode: card.setCode,
+        setName: card.setName,
         fetchedAt: new Date(),
       };
       await db

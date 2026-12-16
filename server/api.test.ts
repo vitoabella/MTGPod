@@ -13,6 +13,7 @@ import type {
   MemberListResponse,
   PlayerListResponse,
   PlayerResponse,
+  PlayerStatsResponse,
   PodResponse,
   SaveGameResponse,
   SessionUser,
@@ -36,6 +37,8 @@ const atraxa: CommanderCard = {
   typeLine: "Legendary Creature — Phyrexian Angel Horror",
   imageUrl: "https://cards.scryfall.io/small/front/a/b.jpg",
   artist: "Anthony Palumbo",
+  setCode: "2x2",
+  setName: "Double Masters 2022",
 };
 
 const krenko: CommanderCard = {
@@ -46,6 +49,8 @@ const krenko: CommanderCard = {
   typeLine: "Legendary Creature — Goblin Warrior",
   imageUrl: "https://cards.scryfall.io/small/front/c/d.jpg",
   artist: "Karl Kopinski",
+  setCode: "m13",
+  setName: "Magic 2013",
 };
 
 type FakeScryfall = ScryfallClient & { lookups: string[]; searches: string[] };
@@ -1535,5 +1540,215 @@ describe("a player's page", () => {
 
     const malformed = await request(app, `/api/pods/${created.pod.slug}/players/nope/stats`);
     expect(malformed.status).toBe(404);
+  });
+});
+
+describe("commander sets", () => {
+  it("fills a fetched card's set and catches up a cache row from before sets", async () => {
+    const { app, store, scryfall } = setup();
+    const fake = scryfall as FakeScryfall;
+    const created = await createPod(app);
+
+    const before = await roster(app, created.pod.slug);
+    expect(before.players[0]?.commander).toMatchObject({
+      setCode: "2x2",
+      setName: "Double Masters 2022",
+    });
+
+    // Simulate a row cached before the set columns existed.
+    await store.saveCommander({ ...atraxa, setCode: null, setName: null });
+    const lookupsBefore = fake.lookups.length;
+
+    const after = await roster(app, created.pod.slug);
+    expect(after.players[0]?.commander).toMatchObject({
+      setCode: "2x2",
+      setName: "Double Masters 2022",
+    });
+    expect(fake.lookups.length).toBe(lookupsBefore + 1);
+
+    const cached = await store.commandersByIds([atraxa.id]);
+    expect(cached[0]).toMatchObject({ setCode: "2x2", setName: "Double Masters 2022" });
+  });
+});
+
+describe("the look of a pod", () => {
+  it("starts with the default skin and lets the owner choose another", async () => {
+    const { app } = setup();
+    const created = await createPod(app);
+    const url = `/api/pods/${created.pod.slug}`;
+
+    expect(created.pod.skin).toEqual({ accent: "gold", pattern: "grid" });
+
+    const changed = await patch(
+      app,
+      url,
+      { accent: "red", pattern: "stars" },
+      owner(created.ownerToken),
+    );
+    expect(changed.status).toBe(200);
+    expect((await asJson<PodResponse>(changed)).pod.skin).toEqual({
+      accent: "red",
+      pattern: "stars",
+    });
+
+    const fetched = await asJson<PodResponse>(await request(app, url));
+    expect(fetched.pod.skin).toEqual({ accent: "red", pattern: "stars" });
+  });
+
+  it("rejects an accent or pattern that is not allowed", async () => {
+    const { app } = setup();
+    const created = await createPod(app);
+    const url = `/api/pods/${created.pod.slug}`;
+    const key = owner(created.ownerToken);
+
+    const badAccent = await patch(app, url, { accent: "purple" }, key);
+    expect(badAccent.status).toBe(400);
+    const accentError = await asJson<ApiError>(badAccent);
+    expect(accentError.code).toBe("invalid");
+    expect(accentError.fields).toHaveProperty("accent");
+
+    const badPattern = await patch(app, url, { pattern: "dots" }, key);
+    expect(badPattern.status).toBe(400);
+    expect((await asJson<ApiError>(badPattern)).fields).toHaveProperty("pattern");
+  });
+});
+
+describe("the player's page details", () => {
+  it("sets and clears the line, accent and pinned commander", async () => {
+    const { app } = setup();
+    const created = await createPod(app);
+    const players = (await roster(app, created.pod.slug)).players;
+    const ben = players[1];
+    if (!ben) throw new Error("missing Ben");
+    const url = `/api/pods/${created.pod.slug}/players/${ben.id}`;
+    const key = owner(created.ownerToken);
+
+    const set = await patch(
+      app,
+      url,
+      { tagline: "  The goblin king  ", accent: "blue", pinnedCommanderCardId: krenko.id },
+      key,
+    );
+    expect(set.status).toBe(200);
+    const player = (await asJson<PlayerResponse>(set)).player;
+    expect(player).toMatchObject({
+      tagline: "The goblin king",
+      accent: "blue",
+      pinnedCommander: { id: krenko.id, setCode: "m13", setName: "Magic 2013" },
+    });
+
+    const stats = await asJson<PlayerStatsResponse>(
+      await request(app, `/api/pods/${created.pod.slug}/players/${ben.id}/stats`),
+    );
+    expect(stats.stats.player).toMatchObject({
+      tagline: "The goblin king",
+      accent: "blue",
+      pinnedCommander: { id: krenko.id },
+    });
+
+    const cleared = await patch(
+      app,
+      url,
+      { tagline: "", accent: null, pinnedCommanderCardId: null },
+      key,
+    );
+    expect(cleared.status).toBe(200);
+    expect((await asJson<PlayerResponse>(cleared)).player).toMatchObject({
+      tagline: null,
+      accent: null,
+      pinnedCommander: null,
+    });
+
+    const nulled = await patch(app, url, { tagline: null }, key);
+    expect(nulled.status).toBe(200);
+    expect((await asJson<PlayerResponse>(nulled)).player.tagline).toBeNull();
+  });
+
+  it("validates the line, accent and pinned commander", async () => {
+    const { app } = setup();
+    const created = await createPod(app);
+    const players = (await roster(app, created.pod.slug)).players;
+    const ben = players[1];
+    const url = `/api/pods/${created.pod.slug}/players/${ben?.id ?? ""}`;
+    const key = owner(created.ownerToken);
+
+    for (const [body, field] of [
+      [{ tagline: "x".repeat(121) }, "tagline"],
+      [{ accent: "purple" }, "accent"],
+      [{ pinnedCommanderCardId: "not-a-card" }, "pinnedCommanderCardId"],
+      [{ commanderCardId: "not-a-card" }, "commanderCardId"],
+      [{}, "body"],
+    ] as const) {
+      const response = await patch(app, url, body, key);
+      expect(response.status).toBe(400);
+      expect((await asJson<ApiError>(response)).fields).toHaveProperty(field);
+    }
+  });
+
+  it("lets the claimed account dress its name but not rename it without a role", async () => {
+    const { app } = setup();
+    const created = await createPod(app);
+    const players = (await roster(app, created.pod.slug)).players;
+    const ben = players[1];
+    if (!ben) throw new Error("missing Ben");
+    const url = `/api/pods/${created.pod.slug}/players/${ben.id}`;
+    const key = owner(created.ownerToken);
+    const membersUrl = `/api/pods/${created.pod.slug}/members`;
+
+    const token = await makeClaimLink(app, created.pod.slug, ben.id, key);
+    const claim = await post(
+      app,
+      `/api/pods/${created.pod.slug}/players/${ben.id}/claim`,
+      {},
+      { ...asUser("bob"), ...claimHeader(token) },
+    );
+    expect(claim.status).toBe(200);
+
+    // Style only, without a recording role.
+    const styled = await patch(
+      app,
+      url,
+      { tagline: "Bob's line", accent: "green", pinnedCommanderCardId: krenko.id },
+      asUser("bob"),
+    );
+    expect(styled.status).toBe(200);
+    expect((await asJson<PlayerResponse>(styled)).player).toMatchObject({
+      tagline: "Bob's line",
+      accent: "green",
+      pinnedCommander: { id: krenko.id },
+    });
+
+    const rename = await patch(app, url, { name: "Bobby" }, asUser("bob"));
+    expect(rename.status).toBe(403);
+    expect((await asJson<ApiError>(rename)).code).toBe("not_allowed");
+
+    const commander = await patch(app, url, { commanderCardId: null }, asUser("bob"));
+    expect(commander.status).toBe(403);
+
+    const mixed = await patch(app, url, { tagline: "x", name: "Bobby" }, asUser("bob"));
+    expect(mixed.status).toBe(403);
+
+    const stranger = await patch(app, url, { tagline: "x" }, asUser("cara"));
+    expect(stranger.status).toBe(403);
+    expect((await asJson<ApiError>(stranger)).code).toBe("not_allowed");
+
+    const anonymous = await patch(app, url, { tagline: "x" });
+    expect(anonymous.status).toBe(401);
+    expect((await asJson<ApiError>(anonymous)).code).toBe("owner_key_required");
+
+    const ownerRename = await patch(
+      app,
+      url,
+      { name: "Bobby", tagline: "Renamed by the owner" },
+      key,
+    );
+    expect(ownerRename.status).toBe(200);
+
+    // Making Bob a recorder gives him the name and commander too.
+    const promoted = await put(app, `${membersUrl}/${USERS.bob.id}`, { role: "recorder" }, key);
+    expect(promoted.status).toBe(200);
+    const renamed = await patch(app, url, { name: "Bob Two" }, asUser("bob"));
+    expect(renamed.status).toBe(200);
+    expect((await asJson<PlayerResponse>(renamed)).player.name).toBe("Bob Two");
   });
 });

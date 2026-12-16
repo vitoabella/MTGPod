@@ -7,8 +7,12 @@ import {
   LIMITS,
   ONE_SIDEDNESS_MAX,
   ONE_SIDEDNESS_MIN,
+  POD_ACCENTS,
+  POD_PATTERNS,
   isFlavorTag,
   type FlavorTag,
+  type PodAccent,
+  type PodPattern,
   type PodRole,
 } from "../shared/api";
 import { isIsoDate } from "../shared/season";
@@ -49,12 +53,17 @@ export type CreatePlayerDraft = {
 export type UpdatePlayerDraft = {
   name?: string;
   commanderCardId?: string | null;
+  tagline?: string | null;
+  accent?: PodAccent | null;
+  pinnedCommanderCardId?: string | null;
 };
 
 export type PodUpdateDraft = {
   name?: string;
   tagline?: string | null;
   isPrivate?: boolean;
+  accent?: PodAccent;
+  pattern?: PodPattern;
 };
 
 const IDEMPOTENCY_KEY = /^[A-Za-z0-9_-]+$/;
@@ -357,8 +366,51 @@ export function validateUpdatePlayerInput(body: unknown): Validation<UpdatePlaye
     value.commanderCardId = commanderId(body.commanderCardId, "commanderCardId", fields);
   }
 
-  if (body.name === undefined && body.commanderCardId === undefined) {
-    fields.body = "Send a new name, a commander, or both.";
+  if (body.tagline !== undefined) {
+    if (body.tagline === null) {
+      value.tagline = null;
+    } else {
+      const tagline = text(body.tagline);
+      if (tagline === null) {
+        fields.tagline = "Use text or null.";
+      } else if (tagline.length > LIMITS.playerTagline) {
+        fields.tagline = `Use at most ${LIMITS.playerTagline} characters.`;
+      } else {
+        // An empty line removes the tagline.
+        value.tagline = tagline.length === 0 ? null : tagline;
+      }
+    }
+  }
+
+  if (body.accent !== undefined) {
+    if (body.accent === null) {
+      value.accent = null;
+    } else if (
+      typeof body.accent !== "string" ||
+      !(POD_ACCENTS as readonly string[]).includes(body.accent)
+    ) {
+      fields.accent = `Use one of: ${POD_ACCENTS.join(", ")}.`;
+    } else {
+      value.accent = body.accent as PodAccent;
+    }
+  }
+
+  if (body.pinnedCommanderCardId !== undefined) {
+    value.pinnedCommanderCardId = commanderId(
+      body.pinnedCommanderCardId,
+      "pinnedCommanderCardId",
+      fields,
+    );
+  }
+
+  if (
+    body.name === undefined &&
+    body.commanderCardId === undefined &&
+    body.tagline === undefined &&
+    body.accent === undefined &&
+    body.pinnedCommanderCardId === undefined
+  ) {
+    fields.body = "Send a new name, commander, tagline, accent or pinned commander.";
   }
 
   if (Object.keys(fields).length > 0) return { ok: false, fields };
@@ -406,8 +458,36 @@ export function validatePodUpdateInput(body: unknown): Validation<PodUpdateDraft
     }
   }
 
-  if (body.name === undefined && body.tagline === undefined && body.isPrivate === undefined) {
-    fields.body = "Change the name, the tagline, the privacy, or several of them.";
+  if (body.accent !== undefined) {
+    if (
+      typeof body.accent !== "string" ||
+      !(POD_ACCENTS as readonly string[]).includes(body.accent)
+    ) {
+      fields.accent = `Use one of: ${POD_ACCENTS.join(", ")}.`;
+    } else {
+      value.accent = body.accent as PodAccent;
+    }
+  }
+
+  if (body.pattern !== undefined) {
+    if (
+      typeof body.pattern !== "string" ||
+      !(POD_PATTERNS as readonly string[]).includes(body.pattern)
+    ) {
+      fields.pattern = `Use one of: ${POD_PATTERNS.join(", ")}.`;
+    } else {
+      value.pattern = body.pattern as PodPattern;
+    }
+  }
+
+  if (
+    body.name === undefined &&
+    body.tagline === undefined &&
+    body.isPrivate === undefined &&
+    body.accent === undefined &&
+    body.pattern === undefined
+  ) {
+    fields.body = "Change the name, tagline, privacy, accent, pattern, or several of them.";
   }
 
   if (Object.keys(fields).length > 0) return { ok: false, fields };

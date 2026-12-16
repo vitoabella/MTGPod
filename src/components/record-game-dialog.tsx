@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
+import { CommanderLabel } from "@/components/commander-label";
 import { CommanderSearch } from "@/components/commander-search";
 import { ManaPips } from "@/components/mana-pips";
 import { Button } from "@/components/ui/button";
@@ -275,10 +276,14 @@ export function RecordGameDialog({ open, players, game = null, onClose, onSave, 
                 <li key={player.id} className="border-2 border-border p-2">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span className="text-base font-bold uppercase tracking-wide">{player.name}</span>
-                    <ManaPips colors={seat.commander?.colorIdentity ?? []} />
-                    <span className="min-w-0 break-words text-[15px] text-ink-soft">
-                      {seat.commander?.name ?? "No commander recorded"}
-                    </span>
+                    <CommanderLabel
+                      card={seat.commander}
+                      size={26}
+                      showManaCost
+                      emptyLabel="No commander recorded"
+                      className="min-w-0"
+                      nameClassName="text-[15px] text-ink-soft"
+                    />
                     <div className="ml-auto flex flex-wrap items-center gap-2">
                       {seat.commander && player.commander && seat.commander.id !== player.commander.id ? (
                         <button

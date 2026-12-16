@@ -2,9 +2,10 @@ import { Fragment, type ReactNode } from "react";
 
 import { EmptyPanel } from "@/components/empty-panel";
 import { TrophyBadge } from "@/components/awards/trophy-badge";
-import { ManaPips } from "@/components/mana-pips";
+import { CommanderLabel } from "@/components/commander-label";
 import { PlayerName } from "@/components/player-preview";
 import { Button } from "@/components/ui/button";
+import { ACCENT_TEXT } from "@/lib/pod-skin";
 import { formatGameDate, oneSidednessLabel } from "@/lib/pod-view";
 import { awardBadgeLabel } from "@/lib/trophy-view";
 import { cn } from "@/lib/utils";
@@ -69,7 +70,7 @@ export function GameLog({
   return (
     <section aria-labelledby="games-heading">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
-        <h2 id="games-heading" className="font-display text-3xl leading-none md:text-4xl">
+        <h2 id="games-heading" className={cn("font-display text-3xl leading-none md:text-4xl", ACCENT_TEXT)}>
           Game history
         </h2>
         <div className="flex flex-wrap items-center gap-3">
@@ -140,7 +141,7 @@ export function GameLog({
                 Clear everything
               </Button>
             ) : canRecord && onRecordGame ? (
-              <Button variant="pixel" size="lg" className="h-11 px-4 md:h-10" onClick={onRecordGame}>
+              <Button variant="pixel-accent" size="lg" className="h-11 px-4 md:h-10" onClick={onRecordGame}>
                 Record a game
               </Button>
             ) : undefined
@@ -193,10 +194,14 @@ export function GameLog({
                         className="font-bold uppercase tracking-wide"
                       />
                       <span className="flex min-w-0 items-center gap-2 text-[15px]">
-                        <ManaPips colors={winnerCommander?.colorIdentity ?? []} />
-                        <span className="min-w-0 break-words text-ink-soft">
-                          {winnerCommander?.name ?? "No commander recorded"}
-                        </span>
+                        <CommanderLabel
+                          card={winnerCommander}
+                          size={26}
+                          showPips
+                          emptyLabel="No commander recorded"
+                          className="min-w-0"
+                          nameClassName="text-ink-soft"
+                        />
                       </span>
                       <span className="flex flex-wrap items-center gap-2">
                         {game.flavor.map((tag) => (

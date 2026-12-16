@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 
 import type { MePodsResponse, PodMembership } from "../../shared/api";
-import { buildPlayerSummary, buildPodSummary, commanderCards } from "../views";
+import { buildPlayerSummary, buildPodSummary, commanderCards, commanderIdsInPlayers } from "../views";
 import { signInRequired, type RouteDeps } from "./support";
 
 export function createMeRoutes(deps: RouteDeps) {
@@ -19,12 +19,7 @@ export function createMeRoutes(deps: RouteDeps) {
       ...claimed.map((player) => player.podId),
     ]);
     const pods = await store.findPodsByIds([...podIds]);
-    const cards = await commanderCards(
-      store,
-      claimed
-        .map((player) => player.commanderCardId)
-        .filter((id): id is string => id !== null),
-    );
+    const cards = await commanderCards(deps.commanders, commanderIdsInPlayers(claimed));
 
     const items: PodMembership[] = [];
     // Newest pod first, whether the account joined it or only claimed a name there.
