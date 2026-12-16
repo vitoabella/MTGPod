@@ -12,7 +12,7 @@ Primary: the owner and their close friends, a Magic: The Gathering Commander pla
 
 Secondary, in scope from day one: other pods who want to record their own games the same way and possibly compare with other pods.
 
-Nobody needs an account. One person, the pod's owner, creates the pod and records its games. The other players are only names the owner types in. The owner keeps the pod's owner link, which works like a password: whoever holds it can record games and manage the pod. In most pods, one person is enthusiastic enough to record the games.
+Nobody needs an account. One person, the pod's owner, creates the pod and records its games. The other players are only names the owner types in. The owner keeps the pod's owner link, which works like a password: whoever holds it can record games and manage the pod. The button that copies it on the pod's page is called "Invite link". In most pods, one person is enthusiastic enough to record the games.
 
 Accounts are optional and come later. The owner sends a player a personal link, and the player uses it to claim their name with an account. Every game already recorded under that name then counts toward the player's page. The owner can attach an account to the pod, so the pod cannot be lost with its owner link, and can let signed-in members record games.
 

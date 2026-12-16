@@ -32,10 +32,8 @@ import type { GameSort } from "@shared/game-history";
 type GameLogProps = {
   games: readonly GameRecord[];
   players: readonly PlayerSummary[];
-  selectedPlayerId: string | null;
   unseenGameIds: ReadonlySet<string>;
   onMarkAllSeen: () => void;
-  onClearSelection: () => void;
   seasonLabel: string;
   canViewGames: boolean;
   isPrivate: boolean;
@@ -107,10 +105,8 @@ function AwardCard({ award }: { award: GameAward }) {
 export function GameLog({
   games,
   players,
-  selectedPlayerId,
   unseenGameIds,
   onMarkAllSeen,
-  onClearSelection,
   seasonLabel,
   canViewGames,
   isPrivate,
@@ -134,7 +130,6 @@ export function GameLog({
   exportError = null,
   onExport,
 }: GameLogProps) {
-  const selectedPlayer = selectedPlayerId ? players.find((player) => player.id === selectedPlayerId) : undefined;
   const [openIds, setOpenIds] = useState<ReadonlySet<string>>(() => new Set());
   const [allOpen, setAllOpen] = useState(false);
   const [shown, setShown] = useState(HISTORY_PAGE_SIZE);
@@ -197,7 +192,6 @@ export function GameLog({
   function renderGame(game: GameRecord) {
     const winnerCommander = game.table.find((seat) => seat.playerId === game.winnerId)?.commander ?? null;
     const opponents = game.table.filter((seat) => seat.playerId !== game.winnerId);
-    const dimmed = selectedPlayerId !== null && !game.table.some((seat) => seat.playerId === selectedPlayerId);
     const unseen = unseenGameIds.has(game.id);
     const open = isOpen(game.id);
     const detailId = `game-detail-${game.id}`;
@@ -209,7 +203,7 @@ export function GameLog({
       <li
         key={game.id}
         data-game-id={game.id}
-        className={cn("border-b-2 border-border", dimmed && "opacity-40")}
+        className="border-b-2 border-border"
       >
         <div className="flex items-start">
           <button
@@ -437,15 +431,6 @@ export function GameLog({
         actions={
           canViewGames ? (
             <>
-              {selectedPlayer ? (
-                <button
-                  type="button"
-                  onClick={onClearSelection}
-                  className="text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft underline underline-offset-4 hover:text-foreground"
-                >
-                  Clear highlight
-                </button>
-              ) : null}
               {unseenGameIds.size > 0 ? (
                 <Button variant="pixel-outline" size="sm" className="min-h-11 px-2 text-[13px] md:min-h-9" onClick={onMarkAllSeen}>
                   Mark all seen
@@ -482,12 +467,6 @@ export function GameLog({
       {exportError ? (
         <p role="alert" className="mt-1 border-2 border-destructive px-2 py-1.5 text-[13px] leading-snug text-destructive">
           {exportError}
-        </p>
-      ) : null}
-
-      {selectedPlayer && canViewGames ? (
-        <p role="status" className="sr-only">
-          Highlighting {selectedPlayer.name}&rsquo;s games. The other games stay in place, dimmed.
         </p>
       ) : null}
 

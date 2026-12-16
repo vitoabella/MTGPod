@@ -40,7 +40,7 @@ The High-Score Cabinet's back room: the same rules and type as the pod page, wit
 
 ## Open decisions
 
-The trophy switches section and the `#trophies` arrival from the trophy room were removed with the owner's decision that the switches go; the page no longer has a trophies section.
+The trophy switches section and the `#trophies` arrival from the trophy room were removed with the owner's decision that the switches go; the page no longer has a trophies section. The owner link's copy action is now called "Invite link", at the owner's request: the link itself is unchanged and still hands the pod to whoever holds it, so the sentence that it works like a password stays beside it.
 
 ## Direction contract
 

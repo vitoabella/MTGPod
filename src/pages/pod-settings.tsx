@@ -1227,7 +1227,7 @@ export function PodSettingsPage() {
                       className="h-11 px-4 md:h-10"
                       onClick={() => void copyOwnerLink()}
                     >
-                      {copyState === "copied" ? "Copied" : "Copy owner link"}
+                      {copyState === "copied" ? "Copied" : "Invite link"}
                     </Button>
                     <p role="status" className="text-[13px] text-ink-faint">
                       {copyState === "copied" ? "Owner link copied." : null}

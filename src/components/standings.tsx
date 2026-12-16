@@ -5,8 +5,7 @@ import { Hint } from "@/components/hint";
 import { PlayerName } from "@/components/player-preview";
 import { RateBar } from "@/components/rate-bar";
 import { SectionHeading } from "@/components/section-heading";
-import { ACCENT_BORDER, ACCENT_TEXT } from "@/lib/pod-skin";
-import { initialsFor } from "@/lib/pod-view";
+import { ACCENT_TEXT } from "@/lib/pod-skin";
 import { RANKING_HINT, STANDINGS_NAME, standingsCaption } from "@/lib/standings-view";
 import { cn } from "@/lib/utils";
 import type { Standing } from "@shared/stats";
@@ -20,10 +19,8 @@ type Sort = {
 
 type StandingsProps = {
   standings: readonly Standing[];
-  selectedPlayerId: string | null;
   unseenPlayerIds: ReadonlySet<string>;
   flashPlayerId: string | null;
-  onSelectPlayer: (playerId: string) => void;
   /** What a screen reader calls the table, such as "Leaderboard for this season". */
   caption?: string;
 };
@@ -32,10 +29,8 @@ const HEADER_LABEL = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink
 
 export function Standings({
   standings,
-  selectedPlayerId,
   unseenPlayerIds,
   flashPlayerId,
-  onSelectPlayer,
   caption = standingsCaption(false),
 }: StandingsProps) {
   // No column sort until one is pressed: the table opens in rank order, which
@@ -119,8 +114,6 @@ export function Standings({
           </thead>
           <tbody>
             {rows.map((row) => {
-              const selected = selectedPlayerId === row.player.id;
-              const dimmed = selectedPlayerId !== null && !selected;
               const unseen = unseenPlayerIds.has(row.player.id);
 
               return (
@@ -128,7 +121,6 @@ export function Standings({
                   key={`${row.player.id}${flashPlayerId === row.player.id ? "-flash" : ""}`}
                   className={cn(
                     "border-b-2 border-border align-middle last:border-b-0",
-                    dimmed && "opacity-40",
                     flashPlayerId === row.player.id && "motion-safe:animate-score-flash",
                   )}
                 >
@@ -149,19 +141,6 @@ export function Standings({
                         playerId={row.player.id}
                         className="text-base font-bold uppercase tracking-wide"
                       />
-                      <button
-                        type="button"
-                        aria-pressed={selected}
-                        onClick={() => onSelectPlayer(row.player.id)}
-                        aria-label={`Highlight ${row.player.name}'s games`}
-                        title={`Highlight ${row.player.name}'s games`}
-                        className={cn(
-                          "border border-border px-1.5 font-display text-[15px] leading-5 text-ink-soft hover:border-foreground hover:text-foreground",
-                          selected && cn(ACCENT_BORDER, "text-foreground"),
-                        )}
-                      >
-                        {initialsFor(row.player.name)}
-                      </button>
                       {unseen && (
                         <>
                           <span aria-hidden="true" className="inline-block size-2 bg-amber" />

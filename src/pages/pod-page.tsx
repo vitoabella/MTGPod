@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router";
+import { useParams, useSearchParams } from "react-router";
 
 import { AddPlayerDialog } from "@/components/add-player-dialog";
 import { AwardScreen } from "@/components/awards/award-screen";
@@ -9,6 +9,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { GameHistoryControls } from "@/components/game-history-controls";
 import { GameLog } from "@/components/game-log";
 import { Hint } from "@/components/hint";
+import { IconAction } from "@/components/icon-action";
 import { PixelSelect } from "@/components/pixel-select";
 import { PixelTooltip } from "@/components/pixel-tooltip";
 import { PodRecord } from "@/components/pod-record";
@@ -38,6 +39,12 @@ import {
   type HistoryChoices,
 } from "@/lib/game-history-view";
 import { adoptOwnerToken, forgetOwnerKey, ownerLink, readOwnerKey } from "@/lib/owner-key";
+import {
+  INVITE_LINK_COPIED_CARD,
+  INVITE_LINK_COPIED_NOTICE,
+  INVITE_LINK_LABEL,
+  podActionIds,
+} from "@/lib/pod-actions";
 import { podSkinOf, podSkinStyle } from "@/lib/pod-skin";
 import { playSaveChime, playTap } from "@/lib/sound";
 import {
@@ -124,7 +131,6 @@ export function PodPage() {
   const [exportError, setExportError] = useState<string | null>(null);
   const [exportNotice, setExportNotice] = useState<string | null>(null);
 
-  const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
   const [flashPlayerId, setFlashPlayerId] = useState<string | null>(null);
   const [recording, setRecording] = useState(false);
   const [editingGame, setEditingGame] = useState<GameRecord | null>(null);
@@ -180,7 +186,6 @@ export function PodPage() {
         },
         { replace: true },
       );
-      setSelectedPlayerId(null);
     },
     [podData, setSearchParams],
   );
@@ -206,13 +211,11 @@ export function PodPage() {
   const clearHistory = useCallback(() => {
     playTap();
     setSearchParams((previous) => writeHistoryChoices(previous, DEFAULT_HISTORY_CHOICES), { replace: true });
-    setSelectedPlayerId(null);
   }, [setSearchParams]);
 
   const showOnlyGames = useCallback(
     (playerId: string) => {
       changeHistory({ playerId });
-      setSelectedPlayerId(null);
     },
     [changeHistory],
   );
@@ -228,7 +231,6 @@ export function PodPage() {
     setOwnerKey(slug ? readOwnerKey(slug) : null);
     setSeenThrough(slug ? readSeenThrough(slug) : null);
     setSeenInitialized(false);
-    setSelectedPlayerId(null);
     setFlashPlayerId(null);
     setExtraSeasonId(null);
     setJustSavedGameId(null);
@@ -643,6 +645,11 @@ export function PodPage() {
   const hasGamesElsewhere = shownSeasonId !== null && pod.seasonIds.some((id) => id !== shownSeasonId);
   const playerHref = (playerId: string) => playerPagePath(slug, playerId);
   const skin = podSkinOf(pod);
+  const actions = podActionIds({
+    isOwner: access.isOwner,
+    canRecord: access.canRecord,
+    holdsOwnerKey: ownerKey !== null,
+  });
 
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground" style={podSkinStyle(skin)}>
@@ -767,39 +774,25 @@ export function PodPage() {
                 </Hint>
               </p>
               <div className="ml-auto flex flex-wrap items-center gap-2">
-                {access.isOwner ? (
-                  <Button
-                    variant="pixel-outline"
-                    size="lg"
-                    className="h-11 px-3 md:h-10"
-                    asChild
-                  >
-                    <Link to={`${podPath(slug)}/settings`}>Pod settings</Link>
-                  </Button>
+                {actions.includes("settings") ? (
+                  <IconAction label="Pod settings" icon="pod-settings" to={`${podPath(slug)}/settings`} />
                 ) : null}
-                {access.isOwner && ownerKey ? (
-                  <Button
-                    variant="pixel-outline"
-                    size="lg"
-                    className="h-11 px-3 md:h-10"
+                {actions.includes("invite-link") ? (
+                  <IconAction
+                    label={INVITE_LINK_LABEL}
+                    card={copyState === "copied" ? INVITE_LINK_COPIED_CARD : undefined}
+                    icon="invite-link"
                     onClick={() => void copyOwnerLink()}
-                  >
-                    {copyState === "copied" ? "Copied" : "Copy owner link"}
-                  </Button>
+                  />
                 ) : null}
-                <Button
-                  variant="pixel-outline"
-                  size="lg"
-                  className="h-11 px-3 md:h-10"
-                  onClick={() => setAddingPlayer(true)}
-                >
-                  Add player
-                </Button>
+                {actions.includes("add-player") ? (
+                  <IconAction label="Add player" icon="add-player" onClick={() => setAddingPlayer(true)} />
+                ) : null}
               </div>
             </div>
             {copyState === "copied" ? (
               <p role="status" className="mt-2 text-[13px] text-ink-faint">
-                Link copied. It works like a password: keep it to yourself.
+                {INVITE_LINK_COPIED_NOTICE}
               </p>
             ) : null}
             {copyState === "failed" && ownerKey ? (
@@ -872,12 +865,8 @@ export function PodPage() {
                   <Standings
                     standings={stats?.standings ?? []}
                     caption={standingsCaption(allTime)}
-                    selectedPlayerId={selectedPlayerId}
                     unseenPlayerIds={unseenPlayerIds}
                     flashPlayerId={flashPlayerId}
-                    onSelectPlayer={(playerId) =>
-                      setSelectedPlayerId((current) => (current === playerId ? null : playerId))
-                    }
                   />
                 </section>
 
@@ -895,10 +884,8 @@ export function PodPage() {
             <GameLog
               games={games}
               players={players}
-              selectedPlayerId={selectedPlayerId}
               unseenGameIds={unseenGameIds}
               onMarkAllSeen={markAllSeen}
-              onClearSelection={() => setSelectedPlayerId(null)}
               seasonLabel={historySeasonLabel(historyChoices, season ?? (allTime ? { label: EVERY_SEASON_LABEL } : null))}
               canViewGames={access.canViewGames}
               isPrivate={pod.isPrivate}

@@ -642,7 +642,7 @@ export function CreatePodPage() {
                       className="h-11 px-4 md:h-10"
                       onClick={() => void copyText(ownerHref, "owner")}
                     >
-                      {copied === "owner" ? "Copied" : "Copy owner link"}
+                      {copied === "owner" ? "Copied" : "Invite link"}
                     </Button>
                     <p className="text-[13px] text-ink-faint">Keep this one to yourself.</p>
                   </div>

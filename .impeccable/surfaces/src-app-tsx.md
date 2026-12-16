@@ -42,6 +42,7 @@ Arcade High Score: the pod season as the arcade high-score table, chosen by the 
 
 - How strongly the boards should stand off the ground (a tonal step and a rule now); a strip of section tabs under the top bar and a two-column ledger were offered as other layouts and are not chosen.
 - Pod settings is reached from the owner strip; whether it also earns a place in the top bar is undecided.
+- The owner strip's three actions are icons: Pod settings, Invite link (the same owner link, renamed from "Copy owner link") and Add player, each a 44px square on phones with its name on the shared tooltip card. The initials chip in each standing and the highlight it toggled are gone; the player preview's "Show only … games" and the history's Player filter are the ways to narrow the games to one name.
 
 ## Direction contract
 

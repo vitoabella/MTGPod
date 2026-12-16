@@ -55,7 +55,6 @@ const DEMO_SKIN = podSkinOf(DEMO_POD);
 export function DemoPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [extraSeasonId, setExtraSeasonId] = useState<string | null>(null);
-  const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
   const [unseenGameIds, setUnseenGameIds] = useState<ReadonlySet<string>>(() => new Set([DEMO_UNSEEN_GAME_ID]));
   const [awardsToPlay, setAwardsToPlay] = useState<TrophyAwardEvent[]>([]);
 
@@ -149,13 +148,11 @@ export function DemoPage() {
   const clearHistory = useCallback(() => {
     playTap();
     setSearchParams((previous) => writeHistoryChoices(previous, DEFAULT_HISTORY_CHOICES), { replace: true });
-    setSelectedPlayerId(null);
   }, [setSearchParams]);
 
   const showOnlyGames = useCallback(
     (playerId: string) => {
       changeHistory({ playerId });
-      setSelectedPlayerId(null);
     },
     [changeHistory],
   );
@@ -177,7 +174,6 @@ export function DemoPage() {
       },
       { replace: true },
     );
-    setSelectedPlayerId(null);
   }
 
   function openNextSeason(id: string) {
@@ -293,12 +289,8 @@ export function DemoPage() {
                 <Standings
                   standings={standings}
                   caption={standingsCaption(allTime)}
-                  selectedPlayerId={selectedPlayerId}
                   unseenPlayerIds={unseenPlayerIds}
                   flashPlayerId={null}
-                  onSelectPlayer={(playerId) =>
-                    setSelectedPlayerId((current) => (current === playerId ? null : playerId))
-                  }
                 />
               </section>
 
@@ -321,10 +313,8 @@ export function DemoPage() {
             <GameLog
               games={historyGames}
               players={DEMO_PLAYERS}
-              selectedPlayerId={selectedPlayerId}
               unseenGameIds={unseenGameIds}
               onMarkAllSeen={() => setUnseenGameIds(new Set())}
-              onClearSelection={() => setSelectedPlayerId(null)}
               seasonLabel={historySeasonLabel(historyChoices, season ?? (allTime ? { label: EVERY_SEASON_LABEL } : null))}
               canViewGames
               isPrivate={false}
