@@ -165,4 +165,21 @@ describe("demo pod", () => {
     expect(earned.has("the-general")).toBe(false);
     expect(earned.has("winner")).toBe(false);
   });
+
+  it("keeps the pod's points away from its players' points", () => {
+    const response = DEMO_TROPHY_DATA.response;
+    const podPoints = response.awards
+      .filter((award) => award.owner === "pod")
+      .reduce((sum, award) => sum + award.points, 0);
+    const playerPoints: Record<string, number> = {};
+    for (const award of response.awards) {
+      if (award.owner === "player" && award.playerId) {
+        playerPoints[award.playerId] = (playerPoints[award.playerId] ?? 0) + award.points;
+      }
+    }
+
+    expect(response.points.pod).toBe(podPoints);
+    expect(response.points.players).toEqual(playerPoints);
+    expect("total" in response.points).toBe(false);
+  });
 });

@@ -1174,7 +1174,7 @@ export function PodSettingsPage() {
               </h2>
               {trophies ? (
                 <p className="text-[15px] text-ink-soft">
-                  {formatTrophyPoints(trophies.points.total)} points now
+                  {formatTrophyPoints(trophies.points.pod)} pod points now
                 </p>
               ) : null}
             </div>

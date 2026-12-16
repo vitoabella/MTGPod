@@ -78,7 +78,6 @@ export function computeDemoTrophies(
       awards,
       disabled: [],
       points: {
-        total: podPoints + Object.values(playerPoints).reduce((sum, points) => sum + points, 0),
         pod: podPoints,
         players: playerPoints,
       },

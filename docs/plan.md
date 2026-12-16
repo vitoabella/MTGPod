@@ -38,16 +38,17 @@ are in `PRODUCT.md`, the look is in `DESIGN.md`, and the trophies are in
   on the player's page. An earned trophy can be replayed.
 - The game history shows the badges of the trophies each game earned.
 - The pod leaderboard ranks pods by trophy points, for all time and for the
-  current season, with points per player beside the total.
+  current season. A pod's points count only its own trophies.
 - The owner can switch trophies off for the pod.
 - A pod can have several owners: the owner adds an account by its email in the
   pod settings.
 
 Still to add in this phase, after the first build:
 
-- Previewing all awards: a gallery of every trophy, where anyone can play a
-  trophy's award scene and sound without having earned it. Secret trophies stay
-  hidden until the pod has earned them.
+- Previewing all awards: a gallery for the developer of the app only. It shows
+  every built trophy, each of its steps, its badge, its award scene and its
+  sound, so a trophy can be checked without earning it. It exists only while
+  the app is run in development mode, and players never see it or reach it.
 
 ## Phase 4: The game history
 

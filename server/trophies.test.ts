@@ -245,7 +245,7 @@ describe("awarding on save and edit", () => {
     const state = await trophies(app, created.pod.slug);
     expect(state.trophies).toHaveLength(BUILT_TROPHIES.length);
     // The winning game also makes the winner the archenemy of the whole table.
-    expect(state.points).toEqual({ total: 1000, pod: 100, players: { [players[0]?.id ?? ""]: 900 } });
+    expect(state.points).toEqual({ pod: 100, players: { [players[0]?.id ?? ""]: 900 } });
     expect(trophiesFor(state, "rule-0")).toMatchObject({ tier: 0, points: 100, fromArchive: false });
     expect(trophiesFor(state, "first-win")?.playerId).toBe(players[0]?.id);
 
@@ -459,7 +459,7 @@ describe("switched-off trophies and points", () => {
 
     const state = await trophies(app, created.pod.slug);
     expect(trophiesFor(state, "saga")).toMatchObject({ tier: 0, points: 0 });
-    expect(state.points.total).toBe(0);
+    expect(state.points).toEqual({ pod: 0, players: {} });
   });
 });
 
@@ -554,12 +554,13 @@ describe("the leaderboard", () => {
     return created;
   }
 
-  it("lists pods with five games, ranks by points and shares ranks on ties", async () => {
+  it("lists pods with five games, ranks by pod points and shares ranks on ties", async () => {
     const { app } = setup();
-    // Keep only the two count trophies, so the numbers are easy to read.
-    const disabled = BUILT_TROPHIES.filter(
-      (trophy) => trophy.id !== "rule-0" && trophy.id !== "the-99",
-    ).map((trophy) => trophy.id);
+    // Keep two pod trophies and the first win, so pod and player points differ.
+    const keep = new Set(["rule-0", "the-99", "first-win"]);
+    const disabled = BUILT_TROPHIES.filter((trophy) => !keep.has(trophy.id)).map(
+      (trophy) => trophy.id,
+    );
     const leader = await podWithGames(app, 10, { disabled });
     const tiedA = await podWithGames(app, 5, { isPrivate: true, disabled });
     const tiedB = await podWithGames(app, 5, { disabled });
@@ -574,7 +575,7 @@ describe("the leaderboard", () => {
         rank: number;
         pod: { slug: string; name: string; isPrivate: boolean };
         points: number;
-        pointsPerPlayer: number;
+        playerPoints: number;
         games: number;
         players: number;
         trophies: number;
@@ -590,14 +591,47 @@ describe("the leaderboard", () => {
     const firstTied = body.pods.find((entry) => entry.pod.slug === tiedA.pod.slug);
     const secondTied = body.pods.find((entry) => entry.pod.slug === tiedB.pod.slug);
     expect(body.pods[0]?.points).toBe(300); // rule 0 + the 99
-    expect(firstTied?.points).toBe(100);
+    expect(body.pods[0]?.playerPoints).toBe(100); // first win
+    expect(firstTied?.points).toBe(100); // rule 0
+    expect(firstTied?.playerPoints).toBe(100);
     expect(secondTied?.points).toBe(100);
-    expect(firstTied?.pointsPerPlayer).toBeCloseTo(100 / 3);
-    expect(body.pods[0]).toMatchObject({ games: 10, players: 3, trophies: 2 });
-    expect(firstTied).toMatchObject({ games: 5, players: 3, trophies: 1 });
+    expect(body.pods[0]).toMatchObject({ games: 10, players: 3, trophies: 3 });
+    expect(firstTied).toMatchObject({ games: 5, players: 3, trophies: 2 });
     expect(firstTied?.pod.isPrivate).toBe(true);
     expect(firstTied?.pod.name).toBe("Trophy Pod");
     expect(secondTied?.pod.isPrivate).toBe(false);
+  });
+
+  it("ranks by the pod's own points, not by its players' points", async () => {
+    const { app } = setup();
+
+    // A: many player trophies, only Rule 0 of its own.
+    const keepPodOnly = new Set(["rule-0"]);
+    const disabledA = BUILT_TROPHIES.filter(
+      (trophy) => trophy.owner === "pod" && !keepPodOnly.has(trophy.id),
+    ).map((trophy) => trophy.id);
+    const playerHeavy = await podWithGames(app, 10, { disabled: disabledA });
+
+    // B: two pod trophies, no player trophies.
+    const keepB = new Set(["rule-0", "the-99"]);
+    const disabledB = BUILT_TROPHIES.filter((trophy) => !keepB.has(trophy.id)).map(
+      (trophy) => trophy.id,
+    );
+    const podHeavy = await podWithGames(app, 10, { disabled: disabledB });
+
+    const body = await asJson<{
+      pods: {
+        rank: number;
+        pod: { slug: string };
+        points: number;
+        playerPoints: number;
+      }[];
+    }>(await request(app, "/api/leaderboard"));
+    const playerEntry = body.pods.find((entry) => entry.pod.slug === playerHeavy.pod.slug);
+    const podEntry = body.pods.find((entry) => entry.pod.slug === podHeavy.pod.slug);
+
+    expect(podEntry).toMatchObject({ rank: 1, points: 300, playerPoints: 0 });
+    expect(playerEntry).toMatchObject({ rank: 2, points: 100, playerPoints: 3000 });
   });
 
   it("counts only awards earned in the current season for scope=season", async () => {
@@ -633,20 +667,20 @@ describe("the leaderboard", () => {
     });
 
     const all = await asJson<{
-      pods: { pod: { slug: string }; points: number; trophies: number }[];
+      pods: { pod: { slug: string }; points: number; playerPoints: number; trophies: number }[];
       seasonId: string | null;
       scope: string;
     }>(await request(app, "/api/leaderboard"));
     const season = await asJson<{
-      pods: { pod: { slug: string }; points: number; trophies: number }[];
+      pods: { pod: { slug: string }; points: number; playerPoints: number; trophies: number }[];
       seasonId: string | null;
       scope: string;
     }>(await request(app, "/api/leaderboard?scope=season"));
 
     const allEntry = all.pods.find((entry) => entry.pod.slug === pod.slug);
     const seasonEntry = season.pods.find((entry) => entry.pod.slug === pod.slug);
-    expect(allEntry).toMatchObject({ points: 200, trophies: 2 });
-    expect(seasonEntry).toMatchObject({ points: 100, trophies: 1 });
+    expect(allEntry).toMatchObject({ points: 100, playerPoints: 100, trophies: 2 });
+    expect(seasonEntry).toMatchObject({ points: 0, playerPoints: 100, trophies: 1 });
     expect(season.seasonId).toBe(CURRENT_SEASON);
     expect(season.scope).toBe("season");
   });

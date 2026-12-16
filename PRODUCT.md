@@ -76,7 +76,7 @@ Confirmed trophies:
 
 - The first 22 trophies from `docs/achievements.md` are awarded by the API right after a game is saved or edited. Each one plays its own award scene, badge and sound.
 - The pod's trophies are shown on the pod page, and each player's trophies on the player's page. The game history shows the trophies each game earned.
-- The pod leaderboard ranks pods with at least five recorded games by trophy points, for all time and for the current season, with points per player beside the total.
+- The pod leaderboard ranks pods with at least five recorded games by trophy points, for all time and for the current season. A pod's points count only its own trophies; each player's points are their own.
 - The owner can switch trophies off for the pod. A badge is kept forever, while its points follow the games that still exist.
 - A pod that already had games when trophies arrived gets everything those games earned, marked as coming from the archive.
 

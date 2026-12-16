@@ -261,10 +261,6 @@ export async function computePodTrophies(
     }
   }
 
-  const total =
-    podPoints +
-    Object.values(playerPoints).reduce((sum, points) => sum + points, 0);
-
   // Only players with points are listed.
   for (const [playerId, points] of Object.entries(playerPoints)) {
     if (points === 0) delete playerPoints[playerId];
@@ -274,7 +270,7 @@ export async function computePodTrophies(
     trophies: [...BUILT_TROPHIES],
     awards: states,
     disabled: [...pod.disabledTrophies],
-    points: { total, pod: podPoints, players: playerPoints },
+    points: { pod: podPoints, players: playerPoints },
   };
 }
 
@@ -339,21 +335,26 @@ export async function computeLeaderboard(
         ? awards.filter((award) => award.earnedAt >= seasonStart && award.earnedAt < seasonEnd)
         : awards;
 
-    let points = 0;
+    let podPoints = 0;
+    let playerPoints = 0;
     for (const award of counted) {
       if (disabled.has(award.trophyId)) continue;
       const supported = supportedTier(award.trophyId, award.playerId, rulePlayers, ruleGameList);
       const effectiveTier = Math.min(award.tier, supported);
-      if (effectiveTier >= 0) points += trophyPoints(award.trophyId, effectiveTier);
+      if (effectiveTier < 0) continue;
+
+      const points = trophyPoints(award.trophyId, effectiveTier);
+      if (award.owner === "pod") podPoints += points;
+      else playerPoints += points;
     }
 
-    const players = roster.length;
     rows.push({
       pod: await buildPodSummary(store, pod, now),
-      points,
-      pointsPerPlayer: players === 0 ? 0 : points / players,
+      // The board ranks by the pod's own points; players' points are informational.
+      points: podPoints,
+      playerPoints,
       games: games.length,
-      players,
+      players: roster.length,
       trophies: counted.length,
     });
   }

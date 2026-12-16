@@ -21,8 +21,9 @@ end.
 
 - **Tiers:** a tiered trophy holds only its highest tier. The new tier's points replace
   the previous tier's points; they are not added to them.
-- **Leaderboard total:** the sum of the current value of a pod's own trophies plus every
-  player trophy on its roster. Show points per player beside the total.
+- **Pod points:** the sum of the current value of a pod's own trophies. Each player's
+  points are counted separately and are never added to the pod's points. The
+  leaderboard ranks pods by their own points.
 - **Secret:** a secret trophy shows as a locked square with no points until it is earned.
 - **Switches:** the owner can switch any trophy off for a pod. A trophy that is off is
   never awarded and adds no points; anything it had already earned comes back if it is
@@ -282,7 +283,7 @@ with a color change per trophy and per tier.
 | 3 | Is the 1 to 20 point scale right, or should scores be arcade-style numbers? | Arcade-style numbers: 100, 200, 300, 500, 800, 1,200 and 2,000. |
 | 4 | Pods above 8 players can never earn Archenemy or Full Pod Table. Should those count every player who played that season instead? | Archenemy counts every player who played that season; Full Pod Table stays as it is, since a table holds at most 8. |
 | 5 | What are the minimum roster sizes? Proposed: 3 players for Archenemy and Anyone Can Win, 4 for Boogeyman and Round Robin. | Use the proposed sizes. |
-| 6 | Should the pod leaderboard rank by raw points or by points per player? | Show points per player beside the total. |
+| 6 | Should the pod leaderboard rank by raw points or by points per player? | A pod's points count only its own trophies, and its players' points are kept separate. The board is ranked by the pod's own points, so pods of different sizes can be compared directly. |
 | 7 | When players tie for most wins in a season, does Season Champ award everyone or nobody? | Award exactly one, and break the tie with the order in the Season Champ rule. |
 | 8 | Are two-player games real records for this group? | Yes. Heads-Up and Heads-Up Win are ordinary trophies. |
 | 9 | Should the record form ask for the turn the game ended on? | Yes, and the answer is required. |

@@ -105,7 +105,7 @@ type TrophyCaseProps = {
 /** The pod's showcase: its points, every pod trophy, then each player's badges. */
 export function TrophyCase({ trophies, players, playerHref, settingsHref, onReplay }: TrophyCaseProps) {
   const podItems = trophyShowcase(trophies.trophies, trophies.awards, trophies.disabled, "pod");
-  const playerPoints = trophies.points.total - trophies.points.pod;
+  const playerPoints = Object.values(trophies.points.players).reduce((sum, points) => sum + points, 0);
 
   return (
     <section aria-labelledby="trophies-heading">
@@ -114,18 +114,20 @@ export function TrophyCase({ trophies, players, playerHref, settingsHref, onRepl
           Trophy case
         </h2>
         <p className="text-[15px] text-ink-soft">
-          {formatTrophyPoints(trophies.points.pod)} pod points · {formatTrophyPoints(playerPoints)} from players
+          {formatTrophyPoints(trophies.points.pod)} pod points · {formatTrophyPoints(playerPoints)} held by players
         </p>
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3 border-y-2 border-foreground py-4">
         <div>
-          <p className={LABEL}>Trophy points</p>
-          <p className="mt-1 font-display text-5xl leading-none text-foreground">{formatTrophyPoints(trophies.points.total)}</p>
+          <p className={LABEL}>Pod points</p>
+          <p className="mt-1 font-display text-5xl leading-none text-foreground">
+            {formatTrophyPoints(trophies.points.pod)}
+          </p>
         </div>
         <p className="max-w-[38ch] text-[15px] leading-relaxed text-ink-soft">
-          {formatTrophyPoints(trophies.points.pod)} from the pod&rsquo;s own trophies, plus{" "}
-          {formatTrophyPoints(playerPoints)} from its players.
+          The pod&rsquo;s own trophies count for {formatTrophyPoints(trophies.points.pod)} points. Its players hold{" "}
+          {formatTrophyPoints(playerPoints)} points of their own; the two are never added together.
         </p>
         {settingsHref ? (
           <Button variant="pixel-outline" size="lg" className="h-11 px-3 md:h-10 sm:ml-auto" asChild>

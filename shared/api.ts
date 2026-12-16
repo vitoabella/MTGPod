@@ -152,8 +152,7 @@ export type PodTrophiesResponse = {
   /** The ids of the trophies the owner switched off. */
   disabled: string[];
   points: {
-    /** The pod's own points plus the points of all its players. */
-    total: number;
+    /** The points of the pod's own trophies. Its players' points are never included. */
     pod: number;
     /** Points by player id. Only players with points are listed. */
     players: Record<string, number>;
@@ -169,9 +168,10 @@ export type TrophySettingsRequest = {
 export type LeaderboardEntry = {
   rank: number;
   pod: PodSummary;
+  /** The points of the pod's own trophies. The board is ranked by this. */
   points: number;
-  /** Points divided by the number of players on the roster. */
-  pointsPerPlayer: number;
+  /** The points of all the pod's players added together, shown for information only. */
+  playerPoints: number;
   games: number;
   players: number;
   /** How many trophies the pod and its players hold. */
