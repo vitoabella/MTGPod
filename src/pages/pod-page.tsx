@@ -54,6 +54,7 @@ import {
   seenThroughMoment,
   writeSeenThrough,
 } from "@/lib/seen";
+import { STANDINGS_NAME, standingsCaption } from "@/lib/standings-view";
 import { gameAwardEvent, replayAward } from "@/lib/trophy-view";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { formatGameDate, podPath } from "@/lib/pod-view";
@@ -344,7 +345,7 @@ export function PodPage() {
         setPlace(entry ? { rank: entry.rank, pods: response.pods.length } : null);
         setPlaceStatus("ready");
       } catch {
-        // The record still shows its own figures; the leaderboard cell says so.
+        // The record still shows its own figures; the place cell says so.
         if (controller.signal.aborted) return;
         setPlace(null);
         setPlaceStatus("error");
@@ -648,7 +649,7 @@ export function PodPage() {
         nav={
           <>
             <a href="#standings" className={NAV_LINK}>
-              Standings
+              {STANDINGS_NAME}
             </a>
             <a href="#games" className={NAV_LINK}>
               Games
@@ -861,7 +862,7 @@ export function PodPage() {
                 <section id="standings" className="min-w-0">
                   <Standings
                     standings={stats?.standings ?? []}
-                    caption={allTime ? "Standings for every season" : undefined}
+                    caption={standingsCaption(allTime)}
                     selectedPlayerId={selectedPlayerId}
                     unseenPlayerIds={unseenPlayerIds}
                     flashPlayerId={flashPlayerId}

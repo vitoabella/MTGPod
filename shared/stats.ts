@@ -24,6 +24,11 @@ export type Standing = {
   games: number;
   /** Wins divided by games. 0 for a player with no games. */
   rate: number;
+  /**
+   * The lower bound of the Wilson score of the win rate, at 95%. It is the rank
+   * order, and 0 for a player with no games.
+   */
+  score: number;
 };
 
 export type CommanderLeader = {
@@ -61,15 +66,49 @@ export type StatsResponse = {
 
 const byName = (first: { name: string }, second: { name: string }) => first.name.localeCompare(second.name);
 
-/** Players ranked by wins, then win rate, then name. Players without games are listed last. */
+/** The z of a 95% confidence interval, used by the Wilson score. */
+const WILSON_Z = 1.96;
+
+/**
+ * The lower bound of the Wilson score of a win rate, at 95%. It credits a short
+ * record less than a long one, so a player with a few wins cannot outrank a
+ * player with a longer, steadier record. A player with no games scores 0.
+ *
+ * `(p + z²/2n − z√(p(1−p)/n + z²/4n²)) / (1 + z²/n)`, where p is wins over games.
+ */
+export function wilsonScore(wins: number, games: number): number {
+  if (games <= 0) return 0;
+  const rate = wins / games;
+  const zSquared = WILSON_Z * WILSON_Z;
+  return (
+    (rate +
+      zSquared / (2 * games) -
+      WILSON_Z * Math.sqrt((rate * (1 - rate)) / games + zSquared / (4 * games * games))) /
+    (1 + zSquared / games)
+  );
+}
+
+/**
+ * Players ranked by the Wilson score, then by games played, then by name. The
+ * score rewards a long record, so a player with no games is listed last.
+ */
 export function computeStandings(players: readonly PlayerSummary[], games: readonly GameRecord[]): Standing[] {
   const rows = players.map((player) => {
     const played = games.filter((game) => game.table.some((seat) => seat.playerId === player.id));
     const wins = played.filter((game) => game.winnerId === player.id).length;
-    return { player, wins, games: played.length, rate: played.length === 0 ? 0 : wins / played.length };
+    return {
+      player,
+      wins,
+      games: played.length,
+      rate: played.length === 0 ? 0 : wins / played.length,
+      score: wilsonScore(wins, played.length),
+    };
   });
 
-  rows.sort((a, b) => b.wins - a.wins || b.rate - a.rate || byName(a.player, b.player));
+  rows.sort(
+    (first, second) =>
+      second.score - first.score || second.games - first.games || byName(first.player, second.player),
+  );
   return rows.map((row, index) => ({ ...row, rank: index + 1 }));
 }
 
@@ -443,13 +482,18 @@ export function computePodOverview(input: {
   }
   const orderedSeasons = [...seasonIds].sort();
 
-  const leader = standings[0];
+  // The most wins is chosen on wins alone: the standings rank by the Wilson
+  // score, where a short strong run can sit above a longer record.
+  const winsLeader = [...standings].sort(
+    (first, second) =>
+      second.wins - first.wins || second.score - first.score || byName(first.player, second.player),
+  )[0];
   const mostWins: MostWins | null =
-    leader && leader.wins > 0
+    winsLeader && winsLeader.wins > 0
       ? {
-          playerId: leader.player.id,
-          wins: leader.wins,
-          share: games.length === 0 ? 0 : leader.wins / games.length,
+          playerId: winsLeader.player.id,
+          wins: winsLeader.wins,
+          share: games.length === 0 ? 0 : winsLeader.wins / games.length,
         }
       : null;
 

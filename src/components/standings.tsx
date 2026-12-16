@@ -1,11 +1,13 @@
 import { useMemo, useState } from "react";
 
 import { CommanderLabel } from "@/components/commander-label";
+import { Hint } from "@/components/hint";
 import { PlayerName } from "@/components/player-preview";
 import { RateBar } from "@/components/rate-bar";
 import { SectionHeading } from "@/components/section-heading";
 import { ACCENT_BORDER, ACCENT_TEXT } from "@/lib/pod-skin";
 import { initialsFor } from "@/lib/pod-view";
+import { RANKING_HINT, STANDINGS_NAME, standingsCaption } from "@/lib/standings-view";
 import { cn } from "@/lib/utils";
 import type { Standing } from "@shared/stats";
 
@@ -22,7 +24,7 @@ type StandingsProps = {
   unseenPlayerIds: ReadonlySet<string>;
   flashPlayerId: string | null;
   onSelectPlayer: (playerId: string) => void;
-  /** What a screen reader calls the table, such as "Standings for this season". */
+  /** What a screen reader calls the table, such as "Leaderboard for this season". */
   caption?: string;
 };
 
@@ -34,11 +36,14 @@ export function Standings({
   unseenPlayerIds,
   flashPlayerId,
   onSelectPlayer,
-  caption = "Standings for this season",
+  caption = standingsCaption(false),
 }: StandingsProps) {
-  const [sort, setSort] = useState<Sort>({ key: "wins", direction: "desc" });
+  // No column sort until one is pressed: the table opens in rank order, which
+  // is the Wilson score's order rather than the Wins column's.
+  const [sort, setSort] = useState<Sort | null>(null);
 
   const rows = useMemo(() => {
+    if (!sort) return [...standings];
     const sorted = [...standings];
     sorted.sort((a, b) => {
       const difference = sort.key === "wins" ? a.wins - b.wins : a.rate - b.rate;
@@ -49,14 +54,14 @@ export function Standings({
 
   function toggleSort(key: SortKey) {
     setSort((current) =>
-      current.key === key
+      current?.key === key
         ? { key, direction: current.direction === "desc" ? "asc" : "desc" }
         : { key, direction: "desc" },
     );
   }
 
   function sortMark(key: SortKey) {
-    if (sort.key !== key) return null;
+    if (sort?.key !== key) return null;
     return (
       <span
         aria-hidden="true"
@@ -70,7 +75,7 @@ export function Standings({
 
   return (
     <section aria-labelledby="standings-heading">
-      <SectionHeading id="standings-heading">High scores</SectionHeading>
+      <SectionHeading id="standings-heading">{STANDINGS_NAME}</SectionHeading>
 
       {rows.length === 0 ? (
         <p className="mt-4 border-t-2 border-foreground pt-4 text-[15px] text-ink-soft">
@@ -81,15 +86,18 @@ export function Standings({
           <caption className="sr-only">{caption}</caption>
           <thead>
             <tr className="border-b-2 border-foreground">
-              <th scope="col" className={cn(HEADER_LABEL, "w-9 pb-2 pr-2 md:w-16")}>
-                Rank
+              <th scope="col" className={cn(HEADER_LABEL, "w-9 pb-2 pr-2 md:w-20")}>
+                <span className="flex flex-wrap items-center gap-x-1.5">
+                  Rank
+                  <Hint label="How the ranking works">{RANKING_HINT}</Hint>
+                </span>
               </th>
               <th scope="col" className={cn(HEADER_LABEL, "pb-2 pr-2")}>
                 Player
               </th>
               <th
                 scope="col"
-                aria-sort={sort.key === "wins" ? (sort.direction === "desc" ? "descending" : "ascending") : "none"}
+                aria-sort={sort?.key === "wins" ? (sort.direction === "desc" ? "descending" : "ascending") : "none"}
                 className={cn(HEADER_LABEL, "w-12 pb-2 pr-3 text-right md:w-20")}
               >
                 <button type="button" className="whitespace-nowrap hover:text-foreground" onClick={() => toggleSort("wins")}>
@@ -99,7 +107,7 @@ export function Standings({
               </th>
               <th
                 scope="col"
-                aria-sort={sort.key === "rate" ? (sort.direction === "desc" ? "descending" : "ascending") : "none"}
+                aria-sort={sort?.key === "rate" ? (sort.direction === "desc" ? "descending" : "ascending") : "none"}
                 className={cn(HEADER_LABEL, "w-[4.5rem] pb-2 text-right md:w-40")}
               >
                 <button type="button" className="whitespace-nowrap hover:text-foreground" onClick={() => toggleSort("rate")}>

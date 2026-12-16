@@ -11,6 +11,7 @@ import {
   computeStandings,
   computeWinRuns,
   topPartners,
+  wilsonScore,
 } from "./stats";
 
 const card = (id: string, name: string): CommanderCard => ({
@@ -64,6 +65,23 @@ function datedGame(id: string, playedOn: string, winnerId: string, tableIds: str
   return { ...game(id, winnerId, tableIds, commanders), playedOn };
 }
 
+describe("wilsonScore", () => {
+  it("scores a player with no games at zero", () => {
+    expect(wilsonScore(0, 0)).toBe(0);
+  });
+
+  it("gives a short perfect run less credit than a longer steady one", () => {
+    // 1 win from 1 game scores below 5 wins from 10.
+    expect(wilsonScore(1, 1)).toBeLessThan(wilsonScore(5, 10));
+  });
+
+  it("still puts a short strong run above a long weaker one", () => {
+    // 4 wins from 5 games (0.376) scores above 7 wins from 18 (0.203).
+    expect(wilsonScore(4, 5)).toBeGreaterThan(wilsonScore(7, 18));
+    expect(wilsonScore(4, 5)).toBeCloseTo(0.3755, 3);
+  });
+});
+
 describe("computeStandings", () => {
   it("counts wins, games and the win rate for each player", () => {
     const games = [game("g1", "alex", ["alex", "sam", "priya"]), game("g2", "sam", ["sam", "alex", "maya"])];
@@ -74,7 +92,7 @@ describe("computeStandings", () => {
     expect(standings.find((row) => row.player.id === "priya")).toMatchObject({ wins: 0, games: 1, rate: 0 });
   });
 
-  it("ranks by wins, then win rate, then name, and numbers every row", () => {
+  it("ranks by the Wilson score and numbers every row", () => {
     const games = [
       game("g1", "sam", ["sam", "alex"]),
       game("g2", "sam", ["sam", "priya"]),
@@ -89,12 +107,57 @@ describe("computeStandings", () => {
       [3, "Priya"],
       [4, "Maya"],
     ]);
+    expect(standings[0]?.score).toBeGreaterThan(standings[1]?.score ?? 0);
+    expect(standings[3]?.score).toBe(0);
   });
 
-  it("breaks a tie on wins and rate by name", () => {
+  it("puts a short high rate above a longer, weaker record", () => {
+    const games: GameRecord[] = [];
+    // Sam wins 4 of 5; Alex wins 7 of 18.
+    for (let index = 0; index < 4; index += 1) games.push(game(`s${index}`, "sam", ["sam", "priya"]));
+    games.push(game("s4", "priya", ["sam", "priya"]));
+    for (let index = 0; index < 7; index += 1) games.push(game(`a${index}`, "alex", ["alex", "maya"]));
+    for (let index = 0; index < 11; index += 1) games.push(game(`m${index}`, "maya", ["alex", "maya"]));
+
+    const standings = computeStandings(players, games);
+    const rowOf = (playerId: string) => standings.find((row) => row.player.id === playerId);
+
+    expect(rowOf("sam")).toMatchObject({ wins: 4, games: 5 });
+    expect(rowOf("alex")).toMatchObject({ wins: 7, games: 18 });
+    expect(rowOf("sam")?.rank).toBeLessThan(rowOf("alex")?.rank ?? 0);
+  });
+
+  it("breaks a tie on the score by games played, then by name", () => {
+    // Alex and Sam have the same record, so the name decides between them.
+    const equal = [game("g1", "alex", ["alex", "sam"]), game("g2", "sam", ["sam", "alex"])];
+    expect(computeStandings(players, equal).map((row) => row.player.name)).toEqual([
+      "Alex",
+      "Sam",
+      "Maya",
+      "Priya",
+    ]);
+
+    // Every score is zero here, so the games played decide: Priya has one, the rest none.
+    const pointless = [game("g1", "sam", ["sam", "priya"])];
+    expect(computeStandings(players, pointless).map((row) => row.player.name)).toEqual([
+      "Sam",
+      "Priya",
+      "Alex",
+      "Maya",
+    ]);
+  });
+
+  it("leaves players with no games last, whatever their names", () => {
+    const standings = computeStandings(players, [game("g1", "sam", ["sam", "maya"])]);
+
+    expect(standings.map((row) => row.player.name)).toEqual(["Sam", "Maya", "Alex", "Priya"]);
+    expect(standings.slice(-2).every((row) => row.score === 0 && row.games === 0)).toBe(true);
+  });
+
+  it("gives every player a zero score when there are no games", () => {
     const standings = computeStandings(players, []);
     expect(standings.map((row) => row.player.name)).toEqual(["Alex", "Maya", "Priya", "Sam"]);
-    expect(standings.every((row) => row.wins === 0 && row.games === 0 && row.rate === 0)).toBe(true);
+    expect(standings.every((row) => row.wins === 0 && row.games === 0 && row.rate === 0 && row.score === 0)).toBe(true);
   });
 });
 
@@ -308,6 +371,61 @@ describe("computePodOverview", () => {
       topWinRate: null,
       longestRun: null,
       rarestTrophy: null,
+    });
+  });
+
+  it("picks the most wins on wins alone, not on the rank order", () => {
+    const games: GameRecord[] = [];
+    const add = (winnerId: string, tableIds: string[], count: number) => {
+      for (let index = 0; index < count; index += 1) {
+        games.push(game(`g${games.length}`, winnerId, tableIds));
+      }
+    };
+    // Sam wins 4 of 5, Alex wins 7 of 18, and two players sit between them.
+    add("sam", ["sam", "priya"], 4);
+    add("priya", ["sam", "priya"], 1);
+    add("alex", ["alex", "priya"], 4);
+    add("priya", ["alex", "priya"], 5);
+    add("alex", ["alex", "maya"], 3);
+    add("maya", ["alex", "maya"], 6);
+
+    const standings = computeStandings(players, games);
+    expect(standings.map((row) => [row.player.name, row.wins, row.games])).toEqual([
+      ["Sam", 4, 5],
+      ["Maya", 6, 9],
+      ["Priya", 6, 14],
+      ["Alex", 7, 18],
+    ]);
+
+    // Alex has the most wins but only ranks fourth, so the figure cannot come from rank one.
+    expect(computePodOverview({ players, games, trophies: NO_TROPHIES }).mostWins).toEqual({
+      playerId: "alex",
+      wins: 7,
+      share: 7 / 23,
+    });
+  });
+
+  it("breaks a tie on the most wins by the better score, then the name", () => {
+    const tiedOnScore = [
+      // Sam wins 2 of 2, Alex wins 2 of 6, Maya wins 2 of 4.
+      game("g1", "sam", ["sam", "alex"]),
+      game("g2", "sam", ["sam", "alex"], {}, { createdAt: "2026-12-03T00:00:00.000Z" }),
+      game("g3", "maya", ["maya", "alex"], {}, { createdAt: "2026-12-04T00:00:00.000Z" }),
+      game("g4", "maya", ["maya", "alex"], {}, { createdAt: "2026-12-05T00:00:00.000Z" }),
+      game("g5", "alex", ["maya", "alex"], {}, { createdAt: "2026-12-06T00:00:00.000Z" }),
+      game("g6", "alex", ["maya", "alex"], {}, { createdAt: "2026-12-07T00:00:00.000Z" }),
+    ];
+    // All three have two wins; Sam's came from the fewest games, so Sam scores highest.
+    expect(computePodOverview({ players, games: tiedOnScore, trophies: NO_TROPHIES }).mostWins).toMatchObject({
+      playerId: "sam",
+      wins: 2,
+    });
+
+    const tiedOnName = [game("g1", "sam", ["sam", "alex"]), game("g2", "alex", ["sam", "alex"])];
+    // The same record leaves the name to decide, and Alex comes first.
+    expect(computePodOverview({ players, games: tiedOnName, trophies: NO_TROPHIES }).mostWins).toMatchObject({
+      playerId: "alex",
+      wins: 1,
     });
   });
 

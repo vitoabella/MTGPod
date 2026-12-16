@@ -8,10 +8,10 @@ import {
   averageBracketLine,
   firstSeasonLine,
   formatAverageBracket,
-  leaderboardCell,
   longestRunText,
   mostWinsLine,
   ordinal,
+  podPlaceCell,
   rarestTrophyOf,
   rarityText,
   topWinRateText,
@@ -30,11 +30,11 @@ const LINE = "mt-1.5 text-[15px] leading-snug text-ink-soft";
 type PodRecordProps = {
   overview: PodOverview;
   players: readonly PlayerSummary[];
-  /** The pod's place on the all-time leaderboard, or null when it is not on it. */
+  /** The pod's place among pods, or null when it is not on the board. */
   place: { rank: number; pods: number } | null;
-  /** Where the leaderboard answer stands, so the cell never invents or denies a place. */
+  /** Where the place answer stands, so the cell never invents or denies a place. */
   placeStatus: "loading" | "ready" | "error";
-  /** How many pods the leaderboard ranks, for the rarest trophy's count. */
+  /** How many pods the board ranks, for the rarest trophy's count. */
   rankedPods?: number;
   /** Where the detailed statistics page lives. */
   statsHref: string;
@@ -113,12 +113,12 @@ export function PodRecord({ overview, players, place, placeStatus, rankedPods = 
 
   const board =
     placeStatus === "ready"
-      ? leaderboardCell(place, overview.games)
+      ? podPlaceCell(place, overview.games)
       : overview.games < LIMITS.rankedPodGames
-        ? leaderboardCell(null, overview.games)
+        ? podPlaceCell(null, overview.games)
         : {
             value: "—",
-            line: placeStatus === "loading" ? "Reading the leaderboard…" : "Place unavailable right now",
+            line: placeStatus === "loading" ? "Reading the board…" : "Place unavailable right now",
           };
 
   const ribbons = [
@@ -182,7 +182,7 @@ export function PodRecord({ overview, players, place, placeStatus, rankedPods = 
               : null
           }
         />
-        <Cell label="Leaderboard" value={board.value} line={board.line} />
+        <Cell label="Among pods" value={board.value} line={board.line} />
       </div>
 
       <div

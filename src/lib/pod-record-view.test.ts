@@ -4,10 +4,10 @@ import {
   averageBracketLine,
   firstSeasonLine,
   formatAverageBracket,
-  leaderboardCell,
   longestRunText,
   mostWinsLine,
   ordinal,
+  podPlaceCell,
   rarityText,
   topWinRateText,
 } from "./pod-record-view";
@@ -68,7 +68,7 @@ describe("a new pod's record", () => {
     expect(formatAverageBracket(overview.averageBracket)).toBeNull();
     expect(averageBracketLine(overview.bracketGames)).toBe("Not recorded yet");
     expect(firstSeasonLine(overview.firstSeason)).toBeNull();
-    expect(leaderboardCell(null, overview.games)).toEqual({ value: "—", line: "Needs 5 games to rank" });
+    expect(podPlaceCell(null, overview.games)).toEqual({ value: "—", line: "Needs 5 games to rank" });
     expect(topWinRateText(null, overview.topWinRate)).toBe("Needs 10 games");
     expect(longestRunText(null, overview.longestRun)).toBe("Needs 3 wins in a row");
     expect(rarityText(0, 0)).toBeNull();
@@ -99,7 +99,7 @@ describe("a pod with few games", () => {
     expect(topWinRateText("Sam", overview.topWinRate)).toBe("Needs 10 games");
     expect(overview.longestRun).toBeNull();
     expect(longestRunText("Sam", overview.longestRun)).toBe("Needs 3 wins in a row");
-    expect(leaderboardCell(null, overview.games)).toEqual({ value: "—", line: "Needs 5 games to rank" });
+    expect(podPlaceCell(null, overview.games)).toEqual({ value: "—", line: "Needs 5 games to rank" });
   });
 });
 
@@ -109,11 +109,11 @@ describe("a pod with enough games", () => {
   );
   const overview = computePodOverview({ players: PLAYERS, games, trophies: NO_TROPHIES });
 
-  it("prints the win rate, the run and the leaderboard place", () => {
+  it("prints the win rate, the run and the place among pods", () => {
     expect(topWinRateText("Sam", overview.topWinRate)).toBe("Sam · 100%");
     expect(longestRunText("Sam", overview.longestRun)).toBe("Sam · 10");
-    expect(leaderboardCell({ rank: 2, pods: 14 }, overview.games)).toEqual({ value: "2nd", line: "Of 14 pods" });
-    expect(leaderboardCell({ rank: 11, pods: 14 }, 10)).toEqual({ value: "11th", line: "Of 14 pods" });
+    expect(podPlaceCell({ rank: 2, pods: 14 }, overview.games)).toEqual({ value: "2nd", line: "Of 14 pods" });
+    expect(podPlaceCell({ rank: 11, pods: 14 }, 10)).toEqual({ value: "11th", line: "Of 14 pods" });
   });
 
   it("names the first season", () => {

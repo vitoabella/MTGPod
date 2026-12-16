@@ -40,6 +40,7 @@ function stats(rows: { id: string; games: number }[]): StatsResponse {
       wins: 0,
       games: row.games,
       rate: 0,
+      score: 0,
     })),
     commanders: [],
     pairs: [],

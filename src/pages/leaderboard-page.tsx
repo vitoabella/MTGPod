@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { api, messageForError } from "@/lib/api";
 import {
   LEADERBOARD_MIN_GAMES,
+  PODS_BOARD_NAME,
   leaderboardEmptyNote,
   leaderboardScopeLabel,
   type LeaderboardScope,
@@ -31,7 +32,7 @@ export function LeaderboardPage() {
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
 
-  useDocumentTitle("Leaderboard · MTGPod");
+  useDocumentTitle(`${PODS_BOARD_NAME} · MTGPod`);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -68,8 +69,8 @@ export function LeaderboardPage() {
       />
 
       <main id="content" className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 md:px-6 md:py-12">
-        <Breadcrumbs items={[{ label: "Home", to: "/" }, { label: "Leaderboard" }]} className="mb-4" />
-        <h1 className="font-display text-4xl leading-none md:text-6xl">Leaderboard</h1>
+        <Breadcrumbs items={[{ label: "Home", to: "/" }, { label: PODS_BOARD_NAME }]} className="mb-4" />
+        <h1 className="font-display text-4xl leading-none md:text-6xl">{PODS_BOARD_NAME}</h1>
         <p className="mt-2 max-w-prose text-[15px] leading-relaxed text-ink-soft">
           Pods ranked by their own trophy points across every game and season. The points their players hold sit in a
           separate column, for information only; a pod&rsquo;s points never include its players&apos; points.
@@ -78,7 +79,7 @@ export function LeaderboardPage() {
         <div className="mt-6 flex flex-wrap items-end justify-between gap-x-4 gap-y-3 border-y-2 border-foreground py-3">
           <div>
             <p className={LABEL}>Scope</p>
-            <div role="group" aria-label="Leaderboard scope" className="mt-1.5 flex flex-wrap gap-2">
+            <div role="group" aria-label="Board scope" className="mt-1.5 flex flex-wrap gap-2">
               {(["all", "season"] as const).map((option) => {
                 const selected = scope === option;
                 return (
@@ -110,12 +111,12 @@ export function LeaderboardPage() {
 
         {status === "loading" ? (
           <div className="mt-5">
-            <LoadingPanel label="Reading the leaderboard" note="Adding up every pod's trophies." />
+            <LoadingPanel label="Reading the board" note="Adding up every pod's trophies." />
           </div>
         ) : status === "error" ? (
           <div className="mt-5">
             <ErrorPanel
-              title="The leaderboard did not load"
+              title="The board did not load"
               message={error}
               onRetry={() => setReload((current) => current + 1)}
             />
@@ -127,7 +128,7 @@ export function LeaderboardPage() {
           </div>
         ) : (
           <>
-            <ul aria-label="Pod leaderboard" className="mt-5 border-t-2 border-foreground sm:hidden">
+            <ul aria-label="Pod board" className="mt-5 border-t-2 border-foreground sm:hidden">
               {pods.map((entry) => (
                 <li key={entry.pod.slug} className="border-b-2 border-border py-3">
                   <div className="flex items-start gap-3">

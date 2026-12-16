@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate } from "react-router";
 import { SoundToggle } from "@/components/awards/sound-toggle";
 import { signOut, useSession } from "@/lib/auth-client";
 import { authHref } from "@/lib/auth-validation";
+import { PODS_BOARD_NAME } from "@/lib/leaderboard-view";
 import { cn } from "@/lib/utils";
 
 export const NAV_LINK =
@@ -99,7 +100,7 @@ export function SiteHeader({ nav, action, homeTo = "/", homeGuard, account = tru
           MTGPod
         </Link>
         <Link to="/leaderboard" className={cn(NAV_LINK, "shrink-0")}>
-          Leaderboard
+          {PODS_BOARD_NAME}
         </Link>
         {nav ? (
           <nav aria-label="Sections" className="order-last flex w-full items-center gap-5 md:order-none md:ml-6 md:w-auto">

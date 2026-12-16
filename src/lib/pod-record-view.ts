@@ -62,8 +62,8 @@ export function mostWinsLine(most: MostWins): string {
   return `${Math.round(most.share * 100)}% of all wins`;
 }
 
-/** The leaderboard cell: its place and the note under it, or the five-game floor. */
-export function leaderboardCell(
+/** The pod's place among pods: its rank and the note under it, or the five-game floor. */
+export function podPlaceCell(
   place: { rank: number; pods: number } | null,
   games: number,
 ): { value: string; line: string } {

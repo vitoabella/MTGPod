@@ -38,6 +38,7 @@ import {
 import { podPath } from "@/lib/pod-view";
 import { accentStyle, patternStyle, podSkinOf } from "@/lib/pod-skin";
 import { playTap } from "@/lib/sound";
+import { STANDINGS_NAME } from "@/lib/standings-view";
 import { formatTrophyPoints, trophyCategoryGroups } from "@/lib/trophy-view";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { cn } from "@/lib/utils";
@@ -655,7 +656,7 @@ export function PodSettingsPage() {
               Pod details
             </h2>
             <p className="mt-1.5 text-[15px] text-ink-soft">
-              The name the high scores sit under, and who can see the games.
+              The name the leaderboard sits under, and who can see the games.
             </p>
 
             <form onSubmit={saveDetails} noValidate className="mt-4 space-y-5">
@@ -810,7 +811,7 @@ export function PodSettingsPage() {
                 className="border-2 border-border bg-background p-4"
                 style={{ ...accentStyle(skin.accent), ...patternStyle(skin.pattern) }}
               >
-                <p className="font-display text-3xl leading-none text-[var(--pod-accent)]">High scores</p>
+                <p className="font-display text-3xl leading-none text-[var(--pod-accent)]">{STANDINGS_NAME}</p>
                 <p className="mt-1 text-[15px] text-ink-soft">Text stays in the cream and soft inks over every pattern.</p>
               </div>
 

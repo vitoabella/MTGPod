@@ -315,7 +315,7 @@ export function CreatePodPage() {
               <h2 id="step-pod-heading" className="font-display text-3xl leading-none">
                 Name the pod
               </h2>
-              <p className="mt-1.5 text-[15px] text-ink-soft">This is the name the high scores sit under.</p>
+              <p className="mt-1.5 text-[15px] text-ink-soft">This is the name the leaderboard sits under.</p>
             </div>
 
             <div className="space-y-2">

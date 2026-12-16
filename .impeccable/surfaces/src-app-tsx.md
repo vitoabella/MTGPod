@@ -9,7 +9,7 @@ related_targets: ["src/index.css","src/pages/pod-page.tsx","src/components/game-
 
 ## Scope
 
-The pod's page, for a real pod and for the demo pod: the pod band (title, privacy, the season switcher with All time as its last choice, game count, countdown), the owner strip, and four boards — the pod record, high scores with the period's two side figures, the game history with its own season picker, and the trophy room. It is the surface every other pod screen hangs from: statistics, settings and player pages are reached from here and lead back through the breadcrumb.
+The pod's page, for a real pod and for the demo pod: the pod band (title, privacy, the season switcher with All time as its last choice, game count, countdown), the owner strip, and four boards — the pod record, the leaderboard with the period's two side figures, the game history with its own season picker, and the trophy room. It is the surface every other pod screen hangs from: statistics, settings and player pages are reached from here and lead back through the breadcrumb.
 
 ## Mode
 
@@ -51,7 +51,7 @@ Arcade High Score: the pod season as the arcade high-score table, chosen by the 
 
 **STORY:** In one glance the visitor sees who leads the season, recognizes each game by winner and commander, and reads how one-sided it was. They page through five games at a time, pick another season in the history's own picker without moving the standings, and press a trophy a game earned to watch its award again. A pod member records the next game and watches it land as a held NEW mark until it is seen.
 
-**FIRST VIEWPORT:** A full-width top bar: MTGPod wordmark in gold, section anchors, and the pod's one accent action (Record a game). Under it the breadcrumb and the pod band on the patterned ground: the pod's name in display type, its tagline, a privacy tag that explains itself on hover, the season switcher with the game count, and the season countdown. The first board follows: the pod record, six dark cells over a 2px rule with "More statistics" at the right of its heading. The next board holds the high scores, six ranked rows with rank numerals at 48px and first place in the accent, and the two season figures beside them across a rule.
+**FIRST VIEWPORT:** A full-width top bar: MTGPod wordmark in gold, section anchors (Leaderboard first), and the pod's one accent action (Record a game). Under it the breadcrumb and the pod band on the patterned ground: the pod's name in display type, its tagline, a privacy tag that explains itself on hover, the season switcher with the game count, and the season countdown. The first board follows: the pod record, six dark cells over a 2px rule with "More statistics" at the right of its heading. The next board holds the leaderboard, six ranked rows with rank numerals at 48px and first place in the accent, the Rank column carrying a question mark that explains the Wilson score, and the two season figures beside them across a rule.
 
 **FORM:** Arcade high score table, position 5 of 7 grounded directions; seed:c09238df16c6ef2b.
 

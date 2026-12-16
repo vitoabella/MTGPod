@@ -35,6 +35,7 @@ import { gameCountLabel, isAllTime, seasonByIdOrNull, seasonIdForDate, seasonOpt
 import { podSkinOf, podSkinStyle } from "@/lib/pod-skin";
 import { sortGamesNewestFirst } from "@/lib/pod-view";
 import { playTap } from "@/lib/sound";
+import { STANDINGS_NAME, standingsCaption } from "@/lib/standings-view";
 import { gameAwardEvent, replayAward } from "@/lib/trophy-view";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import type { TrophyAwardEvent } from "@shared/api";
@@ -190,7 +191,7 @@ export function DemoPage() {
         nav={
           <>
             <a href="#standings" className={NAV_LINK}>
-              Standings
+              {STANDINGS_NAME}
             </a>
             <a href="#games" className={NAV_LINK}>
               Games
@@ -284,7 +285,7 @@ export function DemoPage() {
               <section id="standings" className="min-w-0">
                 <Standings
                   standings={standings}
-                  caption={allTime ? "Standings for every season" : undefined}
+                  caption={standingsCaption(allTime)}
                   selectedPlayerId={selectedPlayerId}
                   unseenPlayerIds={unseenPlayerIds}
                   flashPlayerId={null}
