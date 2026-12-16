@@ -1,8 +1,10 @@
-import { useMemo, useState } from "react";
-import { Link } from "react-router";
+import { useCallback, useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router";
 
 import { AwardScreen } from "@/components/awards/award-screen";
+import { GameHistoryControls } from "@/components/game-history-controls";
 import { GameLog } from "@/components/game-log";
+import { PlayerPreviewProvider } from "@/components/player-preview";
 import { PodStats } from "@/components/pod-stats";
 import { SeasonCountdown } from "@/components/season-countdown";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
@@ -10,14 +12,27 @@ import { Standings } from "@/components/standings";
 import { TrophyCase } from "@/components/trophy-case";
 import { Button } from "@/components/ui/button";
 import { DEMO_GAMES, DEMO_PLAYERS, DEMO_POD, DEMO_TROPHY_DATA, DEMO_UNSEEN_GAME_ID } from "@/lib/demo";
+import {
+  DEFAULT_HISTORY_CHOICES,
+  GAME_SORT_LABELS,
+  hasHistoryChoices,
+  readHistoryChoices,
+  readSeasonParam,
+  toGameFilter,
+  writeHistoryChoices,
+  writeSeasonParam,
+  type HistoryChoices,
+} from "@/lib/game-history-view";
 import { gameCountLabel, seasonByIdOrNull, seasonIdForDate, seasonOptions } from "@/lib/season-view";
 import { sortGamesNewestFirst } from "@/lib/pod-view";
 import { replayAward } from "@/lib/trophy-view";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import type { TrophyAwardEvent } from "@shared/api";
+import { filterGames, sortGames } from "@shared/game-history";
 import {
   computeCommanderLeaders,
   computePairTally,
+  computePlayerOverview,
   computeStandings,
   topPartners,
 } from "@shared/stats";
@@ -25,7 +40,7 @@ import {
 const NAV_LINK = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft hover:text-foreground";
 
 export function DemoPage() {
-  const [seasonId, setSeasonId] = useState("2026-09");
+  const [searchParams, setSearchParams] = useSearchParams();
   const [extraSeasonId, setExtraSeasonId] = useState<string | null>(null);
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
   const [unseenGameIds, setUnseenGameIds] = useState<ReadonlySet<string>>(() => new Set([DEMO_UNSEEN_GAME_ID]));
@@ -34,6 +49,14 @@ export function DemoPage() {
   useDocumentTitle("Thursday Night Pod · demo · MTGPod");
 
   const demoPlayerHref = (playerId: string) => `/demo/players/${encodeURIComponent(playerId)}`;
+  const availableSeasonIds = useMemo(() => {
+    const ids = [...DEMO_POD.seasonIds];
+    if (extraSeasonId && !ids.includes(extraSeasonId)) ids.push(extraSeasonId);
+    return ids;
+  }, [extraSeasonId]);
+  const seasonId = readSeasonParam(searchParams, availableSeasonIds) ?? "2026-09";
+  const historyChoices = useMemo(() => readHistoryChoices(searchParams), [searchParams]);
+  const filteredHistory = hasHistoryChoices(historyChoices);
   const season = seasonByIdOrNull(seasonId);
 
   const seasonGames = useMemo(
@@ -41,6 +64,13 @@ export function DemoPage() {
       sortGamesNewestFirst(DEMO_GAMES.filter((game) => seasonIdForDate(game.playedOn) === seasonId)),
     [seasonId],
   );
+
+  const historyGames = useMemo(() => {
+    const base = historyChoices.allSeasons
+      ? DEMO_GAMES
+      : DEMO_GAMES.filter((game) => seasonIdForDate(game.playedOn) === seasonId);
+    return sortGames(filterGames(base, DEMO_PLAYERS, toGameFilter(historyChoices, seasonId)), historyChoices.sort);
+  }, [historyChoices, seasonId]);
 
   const standings = useMemo(() => computeStandings(DEMO_PLAYERS, seasonGames), [seasonGames]);
   const commanders = useMemo(() => computeCommanderLeaders(seasonGames), [seasonGames]);
@@ -59,8 +89,45 @@ export function DemoPage() {
     return seasonOptions(ids);
   }, [extraSeasonId, seasonId]);
 
+  const changeHistory = useCallback(
+    (patch: Partial<HistoryChoices>) => {
+      setSearchParams(
+        (previous) => writeHistoryChoices(previous, { ...readHistoryChoices(previous), ...patch }),
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
+
+  const clearHistory = useCallback(() => {
+    setSearchParams((previous) => writeHistoryChoices(previous, DEFAULT_HISTORY_CHOICES), { replace: true });
+    setSelectedPlayerId(null);
+  }, [setSearchParams]);
+
+  const showOnlyGames = useCallback(
+    (playerId: string) => {
+      changeHistory({ playerId });
+      setSelectedPlayerId(null);
+    },
+    [changeHistory],
+  );
+
+  const loadOverview = useCallback(async (playerId: string) => {
+    const player = DEMO_PLAYERS.find((candidate) => candidate.id === playerId);
+    if (!player) throw new Error("No demo player at that address.");
+    return computePlayerOverview(player, DEMO_PLAYERS, DEMO_GAMES);
+  }, []);
+
   function selectSeason(id: string) {
-    setSeasonId(id);
+    if (!DEMO_POD.seasonIds.includes(id)) setExtraSeasonId(id);
+    setSearchParams(
+      (previous) => {
+        const next = writeSeasonParam(previous, id);
+        next.delete("scope");
+        return next;
+      },
+      { replace: true },
+    );
     setSelectedPlayerId(null);
   }
 
@@ -131,10 +198,18 @@ export function DemoPage() {
         </div>
       </div>
 
-      <main
-        id="content"
-        className="mx-auto grid w-full max-w-6xl flex-1 gap-x-8 gap-y-10 px-4 py-7 md:px-6 lg:grid-cols-[minmax(0,1fr)_21rem]"
+      <PlayerPreviewProvider
+        cacheKey="demo"
+        players={DEMO_PLAYERS}
+        trophies={DEMO_TROPHY_DATA.response}
+        playerHref={demoPlayerHref}
+        loadOverview={loadOverview}
+        onShowOnlyGames={showOnlyGames}
       >
+        <main
+          id="content"
+          className="mx-auto grid w-full max-w-6xl flex-1 gap-x-8 gap-y-10 px-4 py-7 md:px-6 lg:grid-cols-[minmax(0,1fr)_21rem]"
+        >
         <section id="standings" className="min-w-0 lg:col-start-1 lg:row-start-1">
           <Standings
             standings={standings}
@@ -144,7 +219,6 @@ export function DemoPage() {
             onSelectPlayer={(playerId) =>
               setSelectedPlayerId((current) => (current === playerId ? null : playerId))
             }
-            playerHref={demoPlayerHref}
           />
         </section>
 
@@ -159,21 +233,35 @@ export function DemoPage() {
 
         <section id="games" className="min-w-0 lg:col-start-1 lg:row-start-2">
           <GameLog
-            games={seasonGames}
+            games={historyGames}
             players={DEMO_PLAYERS}
             selectedPlayerId={selectedPlayerId}
             unseenGameIds={unseenGameIds}
             onMarkAllSeen={() => setUnseenGameIds(new Set())}
             onClearSelection={() => setSelectedPlayerId(null)}
-            seasonLabel={season?.label ?? ""}
+            seasonLabel={historyChoices.allSeasons ? "Every season" : season?.label ?? ""}
             canViewGames
             isPrivate={false}
             canRecord={false}
             hasGamesElsewhere={DEMO_POD.seasonIds.some((id) => id !== seasonId)}
-            playerHref={demoPlayerHref}
+            isFiltered={filteredHistory}
+            onClearFilters={clearHistory}
+            controls={
+              <GameHistoryControls
+                choices={historyChoices}
+                onChange={changeHistory}
+                onClear={clearHistory}
+                seasonLabel={season?.label ?? ""}
+                resultCount={historyGames.length}
+                canRecord={false}
+                players={DEMO_PLAYERS}
+              />
+            }
+            sortLabel={GAME_SORT_LABELS[historyChoices.sort]}
           />
         </section>
       </main>
+      </PlayerPreviewProvider>
 
       <section id="trophies" className="mx-auto w-full max-w-6xl px-4 pb-10 md:px-6">
         <TrophyCase

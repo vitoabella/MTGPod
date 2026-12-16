@@ -6,9 +6,18 @@ import {
   type GameListResponse,
   type SaveGameResponse,
 } from "../../shared/api";
+import { filterGames, sortGames } from "../../shared/game-history";
 import type { GameInput, StoredPod } from "../store";
+import { buildGamesCsv, parseGameHistory } from "../history";
 import { awardNewTrophies, ensureTrophiesStarted, gameAwardsFor } from "../trophies";
-import { buildGameRecord, buildPodSummary, commanderCards, commanderIdsInGames } from "../views";
+import {
+  buildGameRecord,
+  buildPlayerSummary,
+  buildPodSummary,
+  commanderCards,
+  commanderIdsInGames,
+  commanderIdsInPlayers,
+} from "../views";
 import { validateGameInput, validateIdempotencyKey, type GameDraft } from "../validation";
 import {
   callerFor,
@@ -21,7 +30,6 @@ import {
   privateGames,
   readJson,
   requireRecord,
-  seasonFromQuery,
   type RouteDeps,
 } from "./support";
 
@@ -82,17 +90,53 @@ export function createGameRoutes(deps: RouteDeps) {
     const caller = await callerFor(c, podInput, deps);
     if (podInput.isPrivate && !caller.keyValid && caller.role === null) return privateGames(c);
 
-    const season = seasonFromQuery(c.req.query("season"), now());
-    if (!season.ok) return invalid(c, season.fields);
+    const parsed = parseGameHistory({ get: (name) => c.req.query(name) }, now());
+    if (!parsed.ok) return invalid(c, parsed.fields);
 
     const pod = await ensureTrophiesStarted(store, podInput, now());
-    const games = await store.listGamesInRange(pod.id, season.season.startsOn, season.season.endsOn);
-    const cards = await commanderCards(store, commanderIdsInGames(games));
+    const games = parsed.value.range
+      ? await store.listGamesInRange(pod.id, parsed.value.range.from, parsed.value.range.to)
+      : await store.listGames(pod.id);
+
+    const roster = await store.listPlayers(pod.id);
+    const cards = await commanderCards(store, [
+      ...commanderIdsInPlayers(roster),
+      ...commanderIdsInGames(games),
+    ]);
     const awardsByGame = await gameAwardsFor(store, pod.id, games.map((game) => game.id));
+    const players = roster.map((player) => buildPlayerSummary(player, cards));
+    const records = games.map((game) => buildGameRecord(game, cards, awardsByGame.get(game.id) ?? []));
+
+    const filtered = filterGames(records, players, parsed.value.filter);
     const body: GameListResponse = {
-      games: games.map((game) => buildGameRecord(game, cards, awardsByGame.get(game.id) ?? [])),
+      // No sort keeps the store's order: newest recorded first.
+      games: parsed.value.sort ? sortGames(filtered, parsed.value.sort) : filtered,
     };
     return c.json(body);
+  });
+
+  app.get("/pods/:slug/export.csv", async (c) => {
+    const podInput = await podForSlug(store, c.req.param("slug"));
+    if (!podInput) return notFound(c);
+
+    // Exporting is a recording power, not a viewing one.
+    const denied = requireRecord(c, await callerFor(c, podInput, deps));
+    if (denied) return denied;
+
+    const pod = await ensureTrophiesStarted(store, podInput, now());
+    const games = await store.listGames(pod.id);
+    const roster = await store.listPlayers(pod.id);
+    const cards = await commanderCards(store, [
+      ...commanderIdsInPlayers(roster),
+      ...commanderIdsInGames(games),
+    ]);
+    const awardsByGame = await gameAwardsFor(store, pod.id, games.map((game) => game.id));
+
+    const csv = buildGamesCsv({ roster, games, cards, awardsByGame });
+    return c.body(csv, 200, {
+      "Content-Type": "text/csv; charset=utf-8",
+      "Content-Disposition": `attachment; filename="${pod.slug}-games.csv"`,
+    });
   });
 
   app.post("/pods/:slug/games", async (c) => {

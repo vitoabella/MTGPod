@@ -1,9 +1,9 @@
-import { Fragment } from "react";
-import { Link } from "react-router";
+import { Fragment, type ReactNode } from "react";
 
 import { EmptyPanel } from "@/components/empty-panel";
 import { TrophyBadge } from "@/components/awards/trophy-badge";
 import { ManaPips } from "@/components/mana-pips";
+import { PlayerName } from "@/components/player-preview";
 import { Button } from "@/components/ui/button";
 import { formatGameDate, oneSidednessLabel } from "@/lib/pod-view";
 import { awardBadgeLabel } from "@/lib/trophy-view";
@@ -24,8 +24,15 @@ type GameLogProps = {
   canRecord: boolean;
   /** The pod has games in another season, so this season's emptiness is not the pod's first game. */
   hasGamesElsewhere: boolean;
-  /** Where a player's own page lives, when this pod has one. */
-  playerHref?: (playerId: string) => string | null;
+  /** The history is showing a filtered result rather than every game. */
+  isFiltered?: boolean;
+  onClearFilters?: () => void;
+  /** Search, filters and sort, drawn inside the game history. */
+  controls?: ReactNode;
+  sortLabel?: string;
+  historyStatus?: "loading" | "ready" | "error";
+  historyError?: string | null;
+  onRetryHistory?: () => void;
   onRecordGame?: () => void;
   onEditGame?: (game: GameRecord) => void;
   onDeleteGame?: (game: GameRecord) => void;
@@ -33,27 +40,6 @@ type GameLogProps = {
 
 const SMALL_ACTION =
   "min-h-10 border-2 border-border px-2 text-[13px] font-bold uppercase tracking-[0.06em] text-ink-soft hover:border-foreground hover:text-foreground";
-
-function PlayerNameLink({
-  playerId,
-  players,
-  playerHref,
-  className,
-}: {
-  playerId: string;
-  players: readonly PlayerSummary[];
-  playerHref?: (playerId: string) => string | null;
-  className?: string;
-}) {
-  const name = players.find((player) => player.id === playerId)?.name ?? "Unknown player";
-  const href = playerHref?.(playerId) ?? null;
-  if (!href) return <span className={className}>{name}</span>;
-  return (
-    <Link to={href} className={cn(className, "hover:underline hover:underline-offset-4 focus-visible:underline")}>
-      {name}
-    </Link>
-  );
-}
 
 export function GameLog({
   games,
@@ -67,7 +53,13 @@ export function GameLog({
   isPrivate,
   canRecord,
   hasGamesElsewhere,
-  playerHref,
+  isFiltered = false,
+  onClearFilters,
+  controls,
+  sortLabel = "Newest first",
+  historyStatus = "ready",
+  historyError = null,
+  onRetryHistory,
   onRecordGame,
   onEditGame,
   onDeleteGame,
@@ -78,7 +70,7 @@ export function GameLog({
     <section aria-labelledby="games-heading">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
         <h2 id="games-heading" className="font-display text-3xl leading-none md:text-4xl">
-          Latest games
+          Game history
         </h2>
         <div className="flex flex-wrap items-center gap-3">
           {selectedPlayer && canViewGames && (
@@ -104,6 +96,8 @@ export function GameLog({
         </p>
       )}
 
+      {canViewGames ? controls : null}
+
       {!canViewGames ? (
         <EmptyPanel title="The games are private" className="mt-4">
           <p>
@@ -112,21 +106,52 @@ export function GameLog({
           </p>
           {isPrivate ? null : <p>The owner can change its games, and its privacy, from their own browser.</p>}
         </EmptyPanel>
+      ) : historyStatus === "loading" ? (
+        <p className="mt-4 border-2 border-border p-4 text-[15px] text-ink-soft">Reading the games…</p>
+      ) : historyStatus === "error" ? (
+        <div role="alert" className="mt-4 border-2 border-destructive/70 p-4">
+          <p className="text-[15px] text-ink-soft">{historyError ?? "The games did not load."}</p>
+          {onRetryHistory ? (
+            <Button
+              variant="pixel-outline"
+              size="lg"
+              className="mt-3 h-11 px-3 md:h-10"
+              onClick={onRetryHistory}
+            >
+              Try again
+            </Button>
+          ) : null}
+        </div>
       ) : games.length === 0 ? (
         <EmptyPanel
           className="mt-4"
           title={
-            hasGamesElsewhere ? `No games in ${seasonLabel}` : canRecord ? "Record your first game" : "No games recorded yet"
+            isFiltered
+              ? "No games match these choices"
+              : hasGamesElsewhere
+                ? `No games in ${seasonLabel}`
+                : canRecord
+                  ? "Record your first game"
+                  : "No games recorded yet"
           }
           action={
-            canRecord && onRecordGame ? (
+            isFiltered && onClearFilters ? (
+              <Button variant="pixel-outline" size="lg" className="h-11 px-4 md:h-10" onClick={onClearFilters}>
+                Clear everything
+              </Button>
+            ) : canRecord && onRecordGame ? (
               <Button variant="pixel" size="lg" className="h-11 px-4 md:h-10" onClick={onRecordGame}>
                 Record a game
               </Button>
             ) : undefined
           }
         >
-          {hasGamesElsewhere ? (
+          {isFiltered ? (
+            <p>
+              Try a different search, player, flavor, turn range or season. Clear everything brings the full history
+              back.
+            </p>
+          ) : hasGamesElsewhere ? (
             <p>
               Nothing was played in {seasonLabel}. Pick another season above to look at its games, or record a game
               played in this one.
@@ -144,7 +169,7 @@ export function GameLog({
           )}
         </EmptyPanel>
       ) : (
-        <ol aria-label={`Games in ${seasonLabel}, newest first`} className="mt-3 border-t-2 border-foreground">
+        <ol aria-label={`${seasonLabel} games, ${sortLabel}`} className="mt-3 border-t-2 border-foreground">
           {games.map((game) => {
             const winnerCommander = game.table.find((seat) => seat.playerId === game.winnerId)?.commander ?? null;
             const opponentIds = game.table
@@ -163,10 +188,8 @@ export function GameLog({
 
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <PlayerNameLink
+                      <PlayerName
                         playerId={game.winnerId}
-                        players={players}
-                        playerHref={playerHref}
                         className="font-bold uppercase tracking-wide"
                       />
                       <span className="flex min-w-0 items-center gap-2 text-[15px]">
@@ -197,7 +220,7 @@ export function GameLog({
                       {opponentIds.map((playerId, index) => (
                         <Fragment key={playerId}>
                           {index > 0 ? ", " : null}
-                          <PlayerNameLink playerId={playerId} players={players} playerHref={playerHref} />
+                          <PlayerName playerId={playerId} />
                         </Fragment>
                       ))}
                     </p>

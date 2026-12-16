@@ -3,6 +3,7 @@
  * Both sides import these types, so a change here is caught by both type checks.
  */
 
+import type { GameSort } from "./game-history";
 import type { TrophyDefinition, TrophyOwner } from "./trophies";
 
 export type ManaColor = "W" | "U" | "B" | "R" | "G";
@@ -54,6 +55,8 @@ export const LIMITS = {
   email: 254,
   passwordMin: 8,
   passwordMax: 200,
+  /** Longest search text for the game history. */
+  gameSearch: 100,
 } as const;
 
 export type PodSummary = {
@@ -287,6 +290,19 @@ export type PodResponse = { pod: PodSummary };
 export type PlayerListResponse = { players: PlayerSummary[] };
 export type PlayerResponse = { player: PlayerSummary };
 export type GameListResponse = { games: GameRecord[] };
+
+/** How the game history is asked for. A field that is left out changes nothing. */
+export type GameHistoryQuery = {
+  /** A season id, or null for every season. The current season when left out. */
+  season?: string | null;
+  /** Text to find, at most `LIMITS.gameSearch` characters. */
+  q?: string;
+  playerId?: string;
+  flavor?: FlavorTag;
+  minTurn?: number;
+  maxTurn?: number;
+  sort?: GameSort;
+};
 export type AccessResponse = PodAccess;
 export type CommanderSearchResponse = { cards: CommanderCard[] };
 
@@ -409,8 +425,22 @@ export const API = {
   access: (slug: string) => `${API.pod(slug)}/access`,
   stats: (slug: string, seasonId?: string) =>
     `${API.pod(slug)}/stats${seasonId ? `?season=${encodeURIComponent(seasonId)}` : ""}`,
-  games: (slug: string, seasonId?: string) =>
-    `${API.pod(slug)}/games${seasonId ? `?season=${encodeURIComponent(seasonId)}` : ""}`,
+  /** The game history; see `GameHistoryQuery` for what a request may ask for. */
+  games: (slug: string, query: GameHistoryQuery = {}) => {
+    const params = new URLSearchParams();
+    if (query.season) params.set("season", query.season);
+    else if (query.season === null) params.set("season", "all");
+    if (query.q) params.set("q", query.q);
+    if (query.playerId) params.set("player", query.playerId);
+    if (query.flavor) params.set("flavor", query.flavor);
+    if (query.minTurn !== undefined && query.minTurn !== null) params.set("minTurn", String(query.minTurn));
+    if (query.maxTurn !== undefined && query.maxTurn !== null) params.set("maxTurn", String(query.maxTurn));
+    if (query.sort) params.set("sort", query.sort);
+    const text = params.toString();
+    return `${API.pod(slug)}/games${text ? `?${text}` : ""}`;
+  },
+  /** The pod's games as a CSV file, for whoever may record. */
+  exportCsv: (slug: string) => `${API.pod(slug)}/export.csv`,
   game: (slug: string, gameId: string) => `${API.pod(slug)}/games/${encodeURIComponent(gameId)}`,
   commanderSearch: (query: string) => `/api/commanders/search?q=${encodeURIComponent(query)}`,
   /** `claim(slug, playerId)` answers GET (`ClaimStatusResponse`) and POST (claim the name) with `CLAIM_TOKEN_HEADER`. */

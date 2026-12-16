@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
-import { Link } from "react-router";
 
 import { ManaPips } from "@/components/mana-pips";
+import { PlayerName } from "@/components/player-preview";
 import { RateBar } from "@/components/rate-bar";
 import { colorsForPlayer, initialsFor } from "@/lib/pod-view";
 import { cn } from "@/lib/utils";
@@ -20,8 +20,6 @@ type StandingsProps = {
   unseenPlayerIds: ReadonlySet<string>;
   flashPlayerId: string | null;
   onSelectPlayer: (playerId: string) => void;
-  /** Where a player's own page lives, when this pod has one. */
-  playerHref?: (playerId: string) => string | null;
 };
 
 const HEADER_LABEL = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft";
@@ -32,7 +30,6 @@ export function Standings({
   unseenPlayerIds,
   flashPlayerId,
   onSelectPlayer,
-  playerHref,
 }: StandingsProps) {
   const [sort, setSort] = useState<Sort>({ key: "wins", direction: "desc" });
 
@@ -120,7 +117,6 @@ export function Standings({
               const selected = selectedPlayerId === row.player.id;
               const dimmed = selectedPlayerId !== null && !selected;
               const unseen = unseenPlayerIds.has(row.player.id);
-              const href = playerHref?.(row.player.id) ?? null;
 
               return (
                 <tr
@@ -144,45 +140,23 @@ export function Standings({
 
                   <td className="py-3 pr-2 align-middle">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      {href ? (
-                        <Link
-                          to={href}
-                          className="text-left text-base font-bold uppercase tracking-wide hover:underline hover:underline-offset-4"
-                        >
-                          {row.player.name}
-                        </Link>
-                      ) : (
-                        <button
-                          type="button"
-                          aria-pressed={selected}
-                          onClick={() => onSelectPlayer(row.player.id)}
-                          className={cn(
-                            "text-left text-base font-bold uppercase tracking-wide hover:underline hover:underline-offset-4",
-                            selected && "underline decoration-2 underline-offset-4",
-                          )}
-                        >
-                          {row.player.name}
-                        </button>
-                      )}
-                      {href ? (
-                        <button
-                          type="button"
-                          aria-pressed={selected}
-                          onClick={() => onSelectPlayer(row.player.id)}
-                          aria-label={`Highlight ${row.player.name}'s games`}
-                          title={`Highlight ${row.player.name}'s games`}
-                          className={cn(
-                            "border border-border px-1.5 font-display text-[15px] leading-5 text-ink-soft hover:border-foreground hover:text-foreground",
-                            selected && "border-gold text-foreground",
-                          )}
-                        >
-                          {initialsFor(row.player.name)}
-                        </button>
-                      ) : (
-                        <span className="border border-border px-1.5 font-display text-[15px] leading-5 text-ink-soft">
-                          {initialsFor(row.player.name)}
-                        </span>
-                      )}
+                      <PlayerName
+                        playerId={row.player.id}
+                        className="text-base font-bold uppercase tracking-wide"
+                      />
+                      <button
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => onSelectPlayer(row.player.id)}
+                        aria-label={`Highlight ${row.player.name}'s games`}
+                        title={`Highlight ${row.player.name}'s games`}
+                        className={cn(
+                          "border border-border px-1.5 font-display text-[15px] leading-5 text-ink-soft hover:border-foreground hover:text-foreground",
+                          selected && "border-gold text-foreground",
+                        )}
+                      >
+                        {initialsFor(row.player.name)}
+                      </button>
                       {unseen && (
                         <>
                           <span aria-hidden="true" className="inline-block size-2 bg-amber" />

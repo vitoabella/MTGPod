@@ -18,6 +18,7 @@ import {
   type CreatePodRequest,
   type CreatePodResponse,
   type GameListResponse,
+  type GameHistoryQuery,
   type LeaderboardResponse,
   type MePodsResponse,
   type MemberListResponse,
@@ -156,6 +157,64 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   return payload as T;
 }
 
+export type CsvDownload = {
+  blob: Blob;
+  filename: string;
+};
+
+/** A CSV download. Errors are shaped like every other API refusal. */
+async function requestCsv(
+  path: string,
+  fallbackFilename: string,
+  ownerKey?: string | null,
+  signal?: AbortSignal,
+): Promise<CsvDownload> {
+  const headers: Record<string, string> = { accept: "text/csv" };
+  if (ownerKey) headers[OWNER_KEY_HEADER] = ownerKey;
+
+  let response: Response;
+  try {
+    response = await fetch(path, { headers, signal, credentials: "same-origin" });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
+    throw new ApiRequestError(NETWORK_ERROR_MESSAGE, { code: "network" });
+  }
+
+  if (!response.ok) {
+    const text = await response.text();
+    let payload: unknown = null;
+    try {
+      payload = text.trim() ? (JSON.parse(text) as unknown) : null;
+    } catch {
+      payload = null;
+    }
+    const apiError = isApiError(payload) ? payload : null;
+    const code: RequestFailureCode = apiError?.code ?? "unexpected";
+    const message =
+      code === "owner_key_required"
+        ? FALLBACK_MESSAGES[code]
+        : apiError?.error?.trim() || FALLBACK_MESSAGES[code];
+    throw new ApiRequestError(message, {
+      code,
+      fields: apiError?.fields,
+      status: response.status,
+    });
+  }
+
+  const disposition = response.headers.get("content-disposition") ?? "";
+  const match = /filename\*?=(?:UTF-8''|")?([^";]+)/i.exec(disposition);
+  let filename = fallbackFilename;
+  if (match?.[1]) {
+    try {
+      filename = decodeURIComponent(match[1].replace(/"/g, "").trim());
+    } catch {
+      filename = fallbackFilename;
+    }
+  }
+
+  return { blob: await response.blob(), filename };
+}
+
 /** Everything the screens ask the API for. */
 export const api = {
   getPod(slug: string, ownerKey?: string | null, signal?: AbortSignal): Promise<PodResponse> {
@@ -174,8 +233,18 @@ export const api = {
     return request<StatsResponse>(API.stats(slug, seasonId), { ownerKey, signal });
   },
 
-  getGames(slug: string, seasonId: string, ownerKey?: string | null, signal?: AbortSignal): Promise<GameListResponse> {
-    return request<GameListResponse>(API.games(slug, seasonId), { ownerKey, signal });
+  getGames(
+    slug: string,
+    query: GameHistoryQuery = {},
+    ownerKey?: string | null,
+    signal?: AbortSignal,
+  ): Promise<GameListResponse> {
+    return request<GameListResponse>(API.games(slug, query), { ownerKey, signal });
+  },
+
+  /** The pod's games as a downloadable CSV, for whoever may record. */
+  exportGamesCsv(slug: string, ownerKey?: string | null, signal?: AbortSignal): Promise<CsvDownload> {
+    return requestCsv(API.exportCsv(slug), `${slug}-games.csv`, ownerKey, signal);
   },
 
   /** One player's page over every season. Public, like the pod's statistics. */

@@ -61,6 +61,12 @@ Confirmed statistics:
 - The person each player has played with the most
 - Each player's own record over every season: games, wins, commanders and tablemates
 
+Confirmed ways to read the games:
+
+- The game history can be searched by text, filtered by player, flavor tag, turn count and season, and sorted. The choices stay in the page's address.
+- Whoever may record games in a pod can export all of its games as a CSV file.
+- Hovering over, focusing or clicking a player's name shows a preview of the player, with a link to their full page.
+
 Confirmed rules:
 
 - Multiple pods from day one, and pods can be compared with each other.

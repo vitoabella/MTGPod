@@ -46,7 +46,7 @@ are in `PRODUCT.md`, the look is in `DESIGN.md`, and the trophies are in
   while the app is run in development mode, at `/dev/trophies`, and players
   never see it or reach it.
 
-## Phase 4: The game history
+## Phase 4: The game history (done)
 
 - Searching, filtering and sorting the game history.
 - Exporting the pod's data as a CSV file.
