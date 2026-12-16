@@ -1,6 +1,7 @@
 import {
   isFlavorTag,
   type CommanderCard,
+  type GameAward,
   type GameRecord,
   type PlayerSummary,
   type PodSummary,
@@ -39,7 +40,11 @@ export function buildPlayerSummary(
   };
 }
 
-export function buildGameRecord(game: StoredGame, cards: ReadonlyMap<string, CommanderCard>): GameRecord {
+export function buildGameRecord(
+  game: StoredGame,
+  cards: ReadonlyMap<string, CommanderCard>,
+  awards: GameAward[] = [],
+): GameRecord {
   return {
     id: game.id,
     playedOn: game.playedOn,
@@ -56,6 +61,7 @@ export function buildGameRecord(game: StoredGame, cards: ReadonlyMap<string, Com
     oneSidedness: game.oneSidedness,
     notes: game.notes,
     turnCount: game.turnCount,
+    awards,
   };
 }
 

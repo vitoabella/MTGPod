@@ -1,18 +1,21 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 
+import { AwardScreen } from "@/components/awards/award-screen";
 import { ManaPips } from "@/components/mana-pips";
 import { RateBar } from "@/components/rate-bar";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { ErrorPanel, LoadingPanel, MissingScreen } from "@/components/status-panels";
+import { PlayerTrophyShelf } from "@/components/trophy-case";
 import { Button } from "@/components/ui/button";
 import { api, isApiRequestError, messageForError } from "@/lib/api";
 import { playerPagePath } from "@/lib/claim-token";
 import { colorsForPlayer, podPath } from "@/lib/pod-view";
 import { seasonLabel } from "@/lib/season-view";
+import { replayAward } from "@/lib/trophy-view";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { cn } from "@/lib/utils";
-import type { PodSummary } from "@shared/api";
+import type { PodSummary, PodTrophiesResponse, TrophyAwardEvent } from "@shared/api";
 import type { PlayerOverview } from "@shared/stats";
 
 type PlayerStatus = "loading" | "ready" | "missingPod" | "missingPlayer" | "error";
@@ -31,6 +34,11 @@ export function PlayerPage() {
   const [reload, setReload] = useState(0);
   const [pod, setPod] = useState<PodSummary | null>(null);
   const [overview, setOverview] = useState<PlayerOverview | null>(null);
+  const [trophies, setTrophies] = useState<PodTrophiesResponse | null>(null);
+  const [trophyStatus, setTrophyStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [trophyError, setTrophyError] = useState("");
+  const [trophyReload, setTrophyReload] = useState(0);
+  const [awardsToPlay, setAwardsToPlay] = useState<TrophyAwardEvent[]>([]);
 
   useDocumentTitle(overview ? `${overview.player.name} · MTGPod` : "Player · MTGPod");
 
@@ -75,6 +83,28 @@ export function PlayerPage() {
 
     return () => controller.abort();
   }, [slug, playerId, reload]);
+
+  useEffect(() => {
+    if (!slug) return;
+    const controller = new AbortController();
+    setTrophyStatus("loading");
+    setTrophyError("");
+
+    (async () => {
+      try {
+        const response = await api.getTrophies(slug, null, controller.signal);
+        if (controller.signal.aborted) return;
+        setTrophies(response);
+        setTrophyStatus("ready");
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        setTrophyError(messageForError(error));
+        setTrophyStatus("error");
+      }
+    })();
+
+    return () => controller.abort();
+  }, [slug, trophyReload]);
 
   if (status === "missingPod") {
     return (
@@ -272,6 +302,24 @@ export function PlayerPage() {
           )}
         </section>
 
+        {trophyStatus === "loading" ? (
+          <p className="mt-9 border-2 border-border p-4 text-[15px] text-ink-soft">Loading the trophy case…</p>
+        ) : trophyStatus === "error" ? (
+          <div className="mt-9">
+            <ErrorPanel
+              title="The trophy case did not load"
+              message={trophyError}
+              onRetry={() => setTrophyReload((current) => current + 1)}
+            />
+          </div>
+        ) : trophies ? (
+          <PlayerTrophyShelf
+            trophies={trophies}
+            playerId={player.id}
+            onReplay={(state) => setAwardsToPlay([replayAward(state, String(Date.now()))])}
+          />
+        ) : null}
+
         <p className="mt-8 text-[13px] leading-relaxed text-ink-faint">
           This page keeps its record across every season.{" "}
           <Link to={podPath(slug)} className="underline underline-offset-4 hover:text-foreground">
@@ -284,6 +332,10 @@ export function PlayerPage() {
       <SiteFooter>
         <p>MTGPod · {player.name}&rsquo;s record, kept season by season.</p>
       </SiteFooter>
+
+      {awardsToPlay.length > 0 ? (
+        <AwardScreen awards={awardsToPlay} players={[player]} onDone={() => setAwardsToPlay([])} />
+      ) : null}
     </div>
   );
 }

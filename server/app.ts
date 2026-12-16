@@ -5,10 +5,12 @@ import { createClaimRoutes } from "./routes/claims";
 import { createCommanderRoutes } from "./routes/commanders";
 import { createGameRoutes } from "./routes/games";
 import { createHealthRoutes } from "./routes/health";
+import { createLeaderboardRoutes } from "./routes/leaderboard";
 import { createMeRoutes } from "./routes/me";
 import { createMemberRoutes } from "./routes/members";
 import { createPlayerRoutes } from "./routes/players";
 import { createPodRoutes } from "./routes/pods";
+import { createTrophyRoutes } from "./routes/trophies";
 import { anonymousAccounts, type Accounts } from "./accounts";
 import { createCommanderResolver } from "./commanders";
 import type { Db } from "./db";
@@ -62,6 +64,8 @@ export function createApp({
     app.route("/api", createClaimRoutes(deps));
     app.route("/api", createMemberRoutes(deps));
     app.route("/api", createMeRoutes(deps));
+    app.route("/api", createTrophyRoutes(deps));
+    app.route("/api", createLeaderboardRoutes(deps));
   }
 
   if (auth) {

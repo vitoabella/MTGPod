@@ -181,6 +181,7 @@ describe("gameToForm", () => {
       oneSidedness: 3,
       notes: "A long one.",
       turnCount: 3,
+      awards: [],
     };
 
     expect(gameToForm(record)).toEqual({
@@ -213,6 +214,7 @@ describe("gameToForm", () => {
       oneSidedness: null,
       notes: null,
       turnCount: null,
+      awards: [],
     };
 
     expect(gameToForm(record).turnCount).toBe("");

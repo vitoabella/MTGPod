@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 
 import { AddPlayerDialog } from "@/components/add-player-dialog";
+import { AwardScreen } from "@/components/awards/award-screen";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { GameLog } from "@/components/game-log";
 import { PodStats } from "@/components/pod-stats";
@@ -9,6 +10,7 @@ import { RecordGameDialog } from "@/components/record-game-dialog";
 import { SeasonCountdown } from "@/components/season-countdown";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { Standings } from "@/components/standings";
+import { TrophyCase } from "@/components/trophy-case";
 import { ErrorPanel, LoadingPanel, MissingScreen } from "@/components/status-panels";
 import { Button } from "@/components/ui/button";
 import { api, isApiRequestError, messageForError } from "@/lib/api";
@@ -28,11 +30,22 @@ import {
   seenThroughMoment,
   writeSeenThrough,
 } from "@/lib/seen";
+import { replayAward } from "@/lib/trophy-view";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { formatGameDate, podPath, sortGamesNewestFirst } from "@/lib/pod-view";
 import type { GameSaveDraft } from "@/lib/idempotency";
 import { currentSeason } from "@shared/season";
-import type { GameRecord, PlayerInput, PlayerSummary, PodAccess, PodSummary, SaveGameRequest, SaveGameResponse } from "@shared/api";
+import type {
+  GameRecord,
+  PlayerInput,
+  PlayerSummary,
+  PodAccess,
+  PodSummary,
+  PodTrophiesResponse,
+  SaveGameRequest,
+  SaveGameResponse,
+  TrophyAwardEvent,
+} from "@shared/api";
 import { topPartners, type StatsResponse } from "@shared/stats";
 
 type PodData = {
@@ -86,6 +99,12 @@ export function PodPage() {
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
+
+  const [trophies, setTrophies] = useState<PodTrophiesResponse | null>(null);
+  const [trophyStatus, setTrophyStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [trophyError, setTrophyError] = useState("");
+  const [trophyReload, setTrophyReload] = useState(0);
+  const [awardsToPlay, setAwardsToPlay] = useState<TrophyAwardEvent[]>([]);
 
   const [seenThrough, setSeenThrough] = useState<string | null>(() => (slug ? readSeenThrough(slug) : null));
   const [seenInitialized, setSeenInitialized] = useState(false);
@@ -169,6 +188,28 @@ export function PodPage() {
 
     return () => controller.abort();
   }, [slug, ownerKey, podReload]);
+
+  useEffect(() => {
+    if (!slug) return;
+    const controller = new AbortController();
+    setTrophyStatus("loading");
+    setTrophyError("");
+
+    (async () => {
+      try {
+        const response = await api.getTrophies(slug, null, controller.signal);
+        if (controller.signal.aborted) return;
+        setTrophies(response);
+        setTrophyStatus("ready");
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        setTrophyError(messageForError(error));
+        setTrophyStatus("error");
+      }
+    })();
+
+    return () => controller.abort();
+  }, [slug, trophyReload]);
 
   useEffect(() => {
     if (!slug || !seasonId) return;
@@ -286,6 +327,8 @@ export function PodPage() {
     const savedSeason = seasonIdForDate(response.game.playedOn);
     if (savedSeason) setSeason(savedSeason);
     setSeasonReload((current) => current + 1);
+    setTrophyReload((current) => current + 1);
+    setAwardsToPlay(response.awards);
     setFlashPlayerId(response.game.winnerId);
     setRecording(false);
     setEditingGame(null);
@@ -312,6 +355,7 @@ export function PodPage() {
       setGames(remaining);
       setDeletingGame(null);
       setSeasonReload((current) => current + 1);
+      setTrophyReload((current) => current + 1);
 
       const isCurrent = seasonId === currentSeason().id;
       if (remaining.length === 0 && seasonId && !isCurrent) {
@@ -382,6 +426,9 @@ export function PodPage() {
             </a>
             <a href="#stats" className={NAV_LINK}>
               Stats
+            </a>
+            <a href="#trophies" className={NAV_LINK}>
+              Trophies
             </a>
           </>
         }
@@ -586,6 +633,26 @@ export function PodPage() {
         )}
       </main>
 
+      <section id="trophies" className="mx-auto w-full max-w-6xl px-4 pb-10 md:px-6">
+        {trophyStatus === "loading" && !trophies ? (
+          <LoadingPanel label="Loading the trophy case" note="Reading the pod's badges and points." />
+        ) : trophyStatus === "error" ? (
+          <ErrorPanel
+            title="The trophy case did not load"
+            message={trophyError}
+            onRetry={() => setTrophyReload((current) => current + 1)}
+          />
+        ) : trophies ? (
+          <TrophyCase
+            trophies={trophies}
+            players={players}
+            playerHref={playerHref}
+            settingsHref={access.isOwner ? `${podPath(slug)}/settings#trophies` : null}
+            onReplay={(state) => setAwardsToPlay([replayAward(state, String(Date.now()))])}
+          />
+        ) : null}
+      </section>
+
       <SiteFooter>
         <p>
           MTGPod · {pod.name} ·{" "}
@@ -617,6 +684,10 @@ export function PodPage() {
 
       {access.canRecord ? (
         <AddPlayerDialog open={addingPlayer} onClose={() => setAddingPlayer(false)} onCreate={handleAddPlayer} />
+      ) : null}
+
+      {awardsToPlay.length > 0 ? (
+        <AwardScreen awards={awardsToPlay} players={players} onDone={() => setAwardsToPlay([])} />
       ) : null}
 
       <ConfirmDialog

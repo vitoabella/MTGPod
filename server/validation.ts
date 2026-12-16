@@ -12,6 +12,7 @@ import {
   type PodRole,
 } from "../shared/api";
 import { isIsoDate } from "../shared/season";
+import { BUILT_TROPHIES } from "../shared/trophies";
 
 export type FieldErrors = Record<string, string>;
 
@@ -424,4 +425,53 @@ export function validateMemberRoleInput(body: unknown): Validation<PodRole> {
     return { ok: false, fields: { role: "Use owner, recorder or member." } };
   }
   return { ok: true, value: role as PodRole };
+}
+
+export type AddMemberDraft = { email: string; role: PodRole };
+
+/** An AddMemberRequest: an account's email and the role to give it. */
+export function validateAddMemberInput(body: unknown): Validation<AddMemberDraft> {
+  if (!isRecord(body)) return { ok: false, fields: { body: "Send a JSON object." } };
+
+  const fields: FieldErrors = {};
+  const email = text(body.email);
+  if (email === null || email.length === 0) {
+    fields.email = "Enter the email the account signed up with.";
+  } else if (email.length > LIMITS.email) {
+    fields.email = `Use at most ${LIMITS.email} characters.`;
+  }
+
+  const role = body.role;
+  if (typeof role !== "string" || !(POD_ROLES as readonly string[]).includes(role)) {
+    fields.role = "Use owner, recorder or member.";
+  }
+
+  if (Object.keys(fields).length > 0 || email === null || typeof role !== "string") {
+    return { ok: false, fields };
+  }
+  return { ok: true, value: { email, role: role as PodRole } };
+}
+
+/** A TrophySettingsRequest: the ids of the switched-off trophies. */
+export function validateTrophySettingsInput(body: unknown): Validation<string[]> {
+  if (!isRecord(body)) return { ok: false, fields: { body: "Send a JSON object." } };
+
+  if (!Array.isArray(body.disabled)) {
+    return { ok: false, fields: { disabled: "Send an array of trophy ids." } };
+  }
+
+  const fields: FieldErrors = {};
+  const disabled = new Set<string>();
+  const builtIds = new Set(BUILT_TROPHIES.map((trophy) => trophy.id));
+
+  body.disabled.forEach((id, index) => {
+    if (typeof id !== "string" || !builtIds.has(id)) {
+      fields[`disabled[${index}]`] = "This is not a trophy that can be switched off.";
+    } else {
+      disabled.add(id);
+    }
+  });
+
+  if (Object.keys(fields).length > 0) return { ok: false, fields };
+  return { ok: true, value: [...disabled] };
 }

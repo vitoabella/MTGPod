@@ -2,7 +2,7 @@
  * The demonstration pod. It is fixed data in the API's shape, so the demo page
  * runs through the same components as a real pod and always looks the same.
  */
-import type { CommanderCard, FlavorTag, GameRecord, ManaColor, PlayerSummary, PodSummary } from "@shared/api";
+import type { CommanderCard, FlavorTag, GameAward, GameRecord, ManaColor, PlayerSummary, PodSummary } from "@shared/api";
 
 function card(id: string, name: string, colorIdentity: ManaColor[], manaCost: string): CommanderCard {
   return { id, name, colorIdentity, manaCost, typeLine: null, imageUrl: null, artist: null };
@@ -41,6 +41,10 @@ const COMMANDERS: Record<string, CommanderCard> = {
   theo: RHYS,
 };
 
+function award(trophyId: string, owner: GameAward["owner"], playerId: string | null, tier = 0): GameAward {
+  return { trophyId, owner, playerId, tier };
+}
+
 type DemoGameInput = {
   date: string;
   winner: string;
@@ -51,6 +55,8 @@ type DemoGameInput = {
   notes?: string;
   /** The turn the game ended on. Omit for the generated value; null marks an older game with no turn. */
   turnCount?: number | null;
+  /** The trophies the game earned or raised. Most demo games have none. */
+  awards?: GameAward[];
 };
 
 function buildGames(prefix: string, inputs: readonly DemoGameInput[]): GameRecord[] {
@@ -71,6 +77,7 @@ function buildGames(prefix: string, inputs: readonly DemoGameInput[]): GameRecor
       oneSidedness: input.oneSidedness ?? null,
       notes: input.notes ?? null,
       turnCount: input.turnCount === undefined ? 5 + ((index * 5) % 10) : input.turnCount,
+      awards: input.awards ?? [],
     };
   });
 }
@@ -158,10 +165,19 @@ export const DEMO_GAMES: GameRecord[] = [
       howWon: "Poison counters",
       oneSidedness: 3,
       notes: "The last game of the night, and the fastest one.",
+      awards: [award("the-99", "pod", null), award("grinder", "player", "priya")],
     },
   ]),
   ...buildGames("s11", [
-    { date: "2026-05-07", winner: "alex", others: ["sam", "jordan", "maya"], howWon: "Drain", oneSidedness: 3, turnCount: null },
+    {
+      date: "2026-05-07",
+      winner: "alex",
+      others: ["sam", "jordan", "maya"],
+      howWon: "Drain",
+      oneSidedness: 3,
+      turnCount: null,
+      awards: [award("rule-0", "pod", null), award("first-win", "player", "alex"), award("saga", "pod", null)],
+    },
     { date: "2026-05-21", winner: "priya", others: ["alex", "theo", "sam"], howWon: "Commander damage", oneSidedness: 2 },
     { date: "2026-06-04", winner: "maya", others: ["priya", "jordan", "theo"], howWon: "Reanimation", oneSidedness: 3 },
     {

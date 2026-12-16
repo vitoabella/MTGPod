@@ -29,6 +29,13 @@ export const pods = pgTable("pods", {
   isPrivate: boolean("is_private").notNull().default(false),
   /** SHA-256 hex of the owner key. The key itself is never stored. */
   ownerKeyHash: text("owner_key_hash").notNull(),
+  /** Trophy ids the owner switched off. */
+  disabledTrophies: text("disabled_trophies")
+    .array()
+    .notNull()
+    .default(sql`'{}'::text[]`),
+  /** When trophies first began counting for this pod. Null until they are worked out. */
+  trophiesStartedAt: timestamp("trophies_started_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -150,9 +157,45 @@ export const gamePlayers = pgTable(
   ],
 );
 
+/** Trophy steps earned by a pod or one of its players. One row per trophy and owner. */
+export const trophyAwards = pgTable(
+  "trophy_awards",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    podId: uuid("pod_id")
+      .notNull()
+      .references(() => pods.id, { onDelete: "cascade" }),
+    trophyId: text("trophy_id").notNull(),
+    /** "pod" or "player". */
+    owner: text("owner").notNull(),
+    /** The player who earned it, null for a pod trophy. */
+    playerId: uuid("player_id"),
+    /** "pod" or "player:<id>"; the unique key of the owner within the pod. */
+    ownerKey: text("owner_key").notNull(),
+    /** The highest step earned, counting the lowest step as 0. */
+    tier: integer("tier").notNull(),
+    /** The game that completed the step. Kept if the game is deleted. */
+    gameId: uuid("game_id").references(() => games.id, { onDelete: "set null" }),
+    firstEarnedAt: timestamp("first_earned_at", { withTimezone: true }).notNull().defaultNow(),
+    /** When the step was last raised. */
+    earnedAt: timestamp("earned_at", { withTimezone: true }).notNull().defaultNow(),
+    fromArchive: boolean("from_archive").notNull().default(false),
+  },
+  (table) => [
+    uniqueIndex("trophy_awards_pod_trophy_owner_unique").on(
+      table.podId,
+      table.trophyId,
+      table.ownerKey,
+    ),
+    index("trophy_awards_pod_id_idx").on(table.podId),
+    check("trophy_awards_owner_valid", sql`${table.owner} in ('pod', 'player')`),
+  ],
+);
+
 export type PodRow = typeof pods.$inferSelect;
 export type PlayerRow = typeof players.$inferSelect;
 export type CommanderRow = typeof commanders.$inferSelect;
 export type GameRow = typeof games.$inferSelect;
 export type GamePlayerRow = typeof gamePlayers.$inferSelect;
 export type PodMemberRow = typeof podMembers.$inferSelect;
+export type TrophyAwardRow = typeof trophyAwards.$inferSelect;

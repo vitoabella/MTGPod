@@ -6,6 +6,7 @@ import { ClaimPage } from "@/pages/claim-page";
 import { CreatePodPage } from "@/pages/create-pod";
 import { DemoPage } from "@/pages/demo-page";
 import { HomePage } from "@/pages/home";
+import { LeaderboardPage } from "@/pages/leaderboard-page";
 import { NotFoundPage } from "@/pages/not-found";
 import { PlayerPage } from "@/pages/player-page";
 import { PodPage } from "@/pages/pod-page";
@@ -51,6 +52,7 @@ function App() {
       <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/create" element={<CreatePodPage />} />
+        <Route path="/leaderboard" element={<LeaderboardPage />} />
         <Route path="/signin" element={<SignInPage />} />
         <Route path="/signup" element={<SignUpPage />} />
         <Route path="/me" element={<ProfilePage />} />

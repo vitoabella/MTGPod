@@ -37,6 +37,7 @@ function game(id: string, playedOn: string, createdAt: string): GameRecord {
     oneSidedness: null,
     notes: null,
     turnCount: 7,
+    awards: [],
   };
 }
 

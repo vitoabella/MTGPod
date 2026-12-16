@@ -1,11 +1,8 @@
 import { Hono } from "hono";
 
-import type { MePodsResponse, PodMembership, PodRole } from "../../shared/api";
+import type { MePodsResponse, PodMembership } from "../../shared/api";
 import { buildPlayerSummary, buildPodSummary, commanderCards } from "../views";
 import { signInRequired, type RouteDeps } from "./support";
-
-/** A pod this account has only claimed a name in has no membership role. */
-type MembershipItem = Omit<PodMembership, "role"> & { role: PodRole | null };
 
 export function createMeRoutes(deps: RouteDeps) {
   const app = new Hono();
@@ -29,7 +26,7 @@ export function createMeRoutes(deps: RouteDeps) {
         .filter((id): id is string => id !== null),
     );
 
-    const items: MembershipItem[] = [];
+    const items: PodMembership[] = [];
     // Newest pod first, whether the account joined it or only claimed a name there.
     for (const pod of [...pods].sort((first, second) => second.createdAt.getTime() - first.createdAt.getTime())) {
       const membership = memberships.find((member) => member.podId === pod.id);
@@ -41,8 +38,7 @@ export function createMeRoutes(deps: RouteDeps) {
       });
     }
 
-    // shared/api.ts types `role` as PodRole, but a claimed-only pod has no role.
-    const body = { pods: items } as unknown as MePodsResponse;
+    const body: MePodsResponse = { pods: items };
     return c.json(body);
   });
 

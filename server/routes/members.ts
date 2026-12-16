@@ -3,16 +3,18 @@ import { Hono } from "hono";
 import type {
   AccessResponse,
   MemberListResponse,
+  MemberResponse,
   PodMember,
   PlayerSummary,
 } from "../../shared/api";
 import type { StoredMember } from "../store";
 import { buildPlayerSummary, commanderCards } from "../views";
-import { validateMemberRoleInput } from "../validation";
+import { validateAddMemberInput, validateMemberRoleInput } from "../validation";
 import {
   accessFor,
   callerFor,
   conflict,
+  fail,
   invalid,
   notAllowed,
   notFound,
@@ -80,6 +82,33 @@ export function createMemberRoutes(deps: RouteDeps) {
       members: await Promise.all(members.map((member) => memberView(member))),
     };
     return c.json(body);
+  });
+
+  app.post("/pods/:slug/members", async (c) => {
+    const pod = await podForSlug(store, c.req.param("slug"));
+    if (!pod) return notFound(c);
+    const denied = requirePodOwner(c, await callerFor(c, pod, deps));
+    if (denied) return denied;
+
+    const draft = validateAddMemberInput(await readJson(c));
+    if (!draft.ok) return invalid(c, draft.fields);
+
+    const user = await deps.accounts.userByEmail(draft.value.email);
+    if (!user) {
+      return fail(c, 404, "not_found", "No account uses that email.", {
+        email: "No account signed up with this email.",
+      });
+    }
+
+    if (await store.findMember(pod.id, user.id)) {
+      return conflict(c, "This account is already a member of the pod.");
+    }
+
+    const member = await store.addMember(pod.id, user.id, draft.value.role);
+    if (!member) return conflict(c, "This account is already a member of the pod.");
+
+    const body: MemberResponse = { member: await memberView(member) };
+    return c.json(body, 201);
   });
 
   app.put("/pods/:slug/members/:userId", async (c) => {

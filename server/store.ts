@@ -1,8 +1,20 @@
-import { and, asc, desc, eq, gte, inArray, lte } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lt, lte } from "drizzle-orm";
 
 import type { CommanderCard, FlavorTag, ManaColor, PodRole } from "../shared/api";
+import type { TrophyOwner } from "../shared/trophies";
 import type { Database } from "./db";
-import { commanders, gamePlayers, games, players, podMembers, pods, type GameRow, type PodMemberRow } from "./schema";
+import {
+  commanders,
+  gamePlayers,
+  games,
+  players,
+  podMembers,
+  pods,
+  trophyAwards,
+  type GameRow,
+  type PodMemberRow,
+  type TrophyAwardRow,
+} from "./schema";
 
 export type StoredPod = {
   id: string;
@@ -11,7 +23,39 @@ export type StoredPod = {
   tagline: string | null;
   isPrivate: boolean;
   ownerKeyHash: string;
+  /** Trophy ids the owner switched off. */
+  disabledTrophies: string[];
+  /** Null until trophies have been worked out for this pod. */
+  trophiesStartedAt: Date | null;
   createdAt: Date;
+};
+
+export type StoredAward = {
+  id: string;
+  podId: string;
+  trophyId: string;
+  owner: TrophyOwner;
+  playerId: string | null;
+  ownerKey: string;
+  tier: number;
+  gameId: string | null;
+  firstEarnedAt: Date;
+  earnedAt: Date;
+  fromArchive: boolean;
+};
+
+export type AwardInput = {
+  podId: string;
+  trophyId: string;
+  owner: TrophyOwner;
+  playerId: string | null;
+  ownerKey: string;
+  tier: number;
+  gameId: string | null;
+  /** When the trophy was first earned; defaults to earnedAt for a new award. */
+  firstEarnedAt?: Date;
+  earnedAt: Date;
+  fromArchive: boolean;
 };
 
 export type StoredPlayer = {
@@ -103,18 +147,28 @@ export interface Store {
 
   findPodBySlug(slug: string): Promise<StoredPod | null>;
   findPodsByIds(ids: string[]): Promise<StoredPod[]>;
+  listPods(): Promise<StoredPod[]>;
   updatePod(
     podId: string,
     changes: { name?: string; tagline?: string | null; isPrivate?: boolean },
   ): Promise<StoredPod | null>;
+  setDisabledTrophies(podId: string, disabled: string[]): Promise<StoredPod | null>;
+  markTrophiesStarted(podId: string, at: Date): Promise<StoredPod | null>;
 
   findMember(podId: string, userId: string): Promise<StoredMember | null>;
   listMembers(podId: string): Promise<StoredMember[]>;
   membershipsForUser(userId: string): Promise<StoredMember[]>;
   /** Adds the account, or changes the role if it is already a member. */
   upsertMember(podId: string, userId: string, role: PodRole): Promise<StoredMember>;
+  /** Adds a member only when the account is not one yet; null when it already is. */
+  addMember(podId: string, userId: string, role: PodRole): Promise<StoredMember | null>;
   updateMemberRole(podId: string, userId: string, role: PodRole): Promise<StoredMember | null>;
   removeMember(podId: string, userId: string): Promise<boolean>;
+
+  listAwards(podId: string): Promise<StoredAward[]>;
+  awardsForGames(podId: string, gameIds: string[]): Promise<StoredAward[]>;
+  /** Raises a trophy's step, or inserts it. Never lowers an earned step. */
+  awardStep(input: AwardInput): Promise<{ award: StoredAward; changed: boolean }>;
 
   listPlayers(podId: string): Promise<StoredPlayer[]>;
   findPlayer(podId: string, playerId: string): Promise<StoredPlayer | null>;
@@ -236,6 +290,22 @@ function toStoredMember(row: PodMemberRow): StoredMember {
   };
 }
 
+function toStoredAward(row: TrophyAwardRow): StoredAward {
+  return {
+    id: row.id,
+    podId: row.podId,
+    trophyId: row.trophyId,
+    owner: row.owner as TrophyOwner,
+    playerId: row.playerId,
+    ownerKey: row.ownerKey,
+    tier: row.tier,
+    gameId: row.gameId,
+    firstEarnedAt: row.firstEarnedAt,
+    earnedAt: row.earnedAt,
+    fromArchive: row.fromArchive,
+  };
+}
+
 /** The Drizzle-backed store. */
 export function createStore(db: Database): Store {
   const seatsOf = async (gameId: string): Promise<StoredSeat[]> => {
@@ -337,6 +407,10 @@ export function createStore(db: Database): Store {
       return db.select().from(pods).where(inArray(pods.id, unique));
     },
 
+    async listPods() {
+      return db.select().from(pods).orderBy(desc(pods.createdAt));
+    },
+
     async updatePod(podId, input) {
       const changes: { name?: string; tagline?: string | null; isPrivate?: boolean } = {};
       if (input.name !== undefined) changes.name = input.name;
@@ -348,6 +422,27 @@ export function createStore(db: Database): Store {
       }
 
       const [pod] = await db.update(pods).set(changes).where(eq(pods.id, podId)).returning();
+      return pod ?? null;
+    },
+
+    async setDisabledTrophies(podId, disabled) {
+      const [pod] = await db
+        .update(pods)
+        .set({ disabledTrophies: disabled })
+        .where(eq(pods.id, podId))
+        .returning();
+      return pod ?? null;
+    },
+
+    async markTrophiesStarted(podId, at) {
+      const [started] = await db
+        .update(pods)
+        .set({ trophiesStartedAt: at })
+        .where(and(eq(pods.id, podId), isNull(pods.trophiesStartedAt)))
+        .returning();
+      if (started) return started;
+
+      const [pod] = await db.select().from(pods).where(eq(pods.id, podId)).limit(1);
       return pod ?? null;
     },
 
@@ -385,6 +480,15 @@ export function createStore(db: Database): Store {
         .returning();
       if (!row) throw new Error("The member was not saved.");
       return toStoredMember(row);
+    },
+
+    async addMember(podId, userId, role) {
+      const [row] = await db
+        .insert(podMembers)
+        .values({ podId, userId, role })
+        .onConflictDoNothing({ target: [podMembers.podId, podMembers.userId] })
+        .returning();
+      return row ? toStoredMember(row) : null;
     },
 
     async updateMemberRole(podId, userId, role) {
@@ -541,6 +645,79 @@ export function createStore(db: Database): Store {
         .where(and(eq(players.podId, podId), eq(players.id, playerId)))
         .returning();
       return row ?? null;
+    },
+
+    async listAwards(podId) {
+      const rows = await db.select().from(trophyAwards).where(eq(trophyAwards.podId, podId));
+      return rows.map(toStoredAward);
+    },
+
+    async awardsForGames(podId, gameIds) {
+      const unique = [...new Set(gameIds)];
+      if (unique.length === 0) return [];
+      const rows = await db
+        .select()
+        .from(trophyAwards)
+        .where(and(eq(trophyAwards.podId, podId), inArray(trophyAwards.gameId, unique)));
+      return rows.map(toStoredAward);
+    },
+
+    async awardStep(input) {
+      const [inserted] = await db
+        .insert(trophyAwards)
+        .values({
+          podId: input.podId,
+          trophyId: input.trophyId,
+          owner: input.owner,
+          playerId: input.playerId,
+          ownerKey: input.ownerKey,
+          tier: input.tier,
+          gameId: input.gameId,
+          firstEarnedAt: input.firstEarnedAt ?? input.earnedAt,
+          earnedAt: input.earnedAt,
+          fromArchive: input.fromArchive,
+        })
+        .onConflictDoNothing({
+          target: [trophyAwards.podId, trophyAwards.trophyId, trophyAwards.ownerKey],
+        })
+        .returning();
+
+      if (inserted) return { award: toStoredAward(inserted), changed: true };
+
+      // Never lower an awarded step, even when two saves race.
+      const [updated] = await db
+        .update(trophyAwards)
+        .set({
+          tier: input.tier,
+          gameId: input.gameId,
+          earnedAt: input.earnedAt,
+          fromArchive: input.fromArchive,
+        })
+        .where(
+          and(
+            eq(trophyAwards.podId, input.podId),
+            eq(trophyAwards.trophyId, input.trophyId),
+            eq(trophyAwards.ownerKey, input.ownerKey),
+            lt(trophyAwards.tier, input.tier),
+          ),
+        )
+        .returning();
+
+      if (updated) return { award: toStoredAward(updated), changed: true };
+
+      const [existing] = await db
+        .select()
+        .from(trophyAwards)
+        .where(
+          and(
+            eq(trophyAwards.podId, input.podId),
+            eq(trophyAwards.trophyId, input.trophyId),
+            eq(trophyAwards.ownerKey, input.ownerKey),
+          ),
+        )
+        .limit(1);
+      if (!existing) throw new Error("The trophy award was not saved.");
+      return { award: toStoredAward(existing), changed: false };
     },
 
     async listGamesInRange(podId, from, to) {

@@ -3,6 +3,8 @@
  * Both sides import these types, so a change here is caught by both type checks.
  */
 
+import type { TrophyDefinition, TrophyOwner } from "./trophies";
+
 export type ManaColor = "W" | "U" | "B" | "R" | "G";
 
 /** A Magic card that can be a commander. Its data comes from Scryfall. */
@@ -98,6 +100,89 @@ export type GameRecord = {
    * asked; every new or edited game must have it.
    */
   turnCount: number | null;
+  /** The trophies this game earned or raised. Empty for most games. */
+  awards: GameAward[];
+};
+
+/** A trophy step that one game earned or raised. See shared/trophies.ts for the trophies. */
+export type GameAward = {
+  trophyId: string;
+  owner: TrophyOwner;
+  /** The player who earned it, for a player trophy. */
+  playerId: string | null;
+  /** The step, counting the lowest step as 0. */
+  tier: number;
+};
+
+/** A trophy step as it was earned: what the award screen plays. */
+export type TrophyAwardEvent = GameAward & {
+  id: string;
+  points: number;
+  /** The game that earned it. */
+  gameId: string;
+  /** When it was awarded, as an ISO date-time. */
+  earnedAt: string;
+  /** True when it was awarded for games recorded before trophies existed. */
+  fromArchive: boolean;
+};
+
+/** How one trophy stands for its owner now. */
+export type TrophyState = {
+  trophyId: string;
+  owner: TrophyOwner;
+  playerId: string | null;
+  /** The highest step that has been earned, counting the lowest step as 0. */
+  tier: number;
+  /**
+   * The points this trophy counts for now: the highest earned step that the
+   * pod's games still support, or 0 while the trophy is switched off.
+   */
+  points: number;
+  /** When the trophy was first earned, as an ISO date-time. */
+  earnedAt: string;
+  fromArchive: boolean;
+};
+
+/** A pod's trophies. Public, like its statistics. */
+export type PodTrophiesResponse = {
+  /** Every trophy that is awarded, in display order. */
+  trophies: TrophyDefinition[];
+  /** One entry for each trophy that has been earned, by the pod or by a player. */
+  awards: TrophyState[];
+  /** The ids of the trophies the owner switched off. */
+  disabled: string[];
+  points: {
+    /** The pod's own points plus the points of all its players. */
+    total: number;
+    pod: number;
+    /** Points by player id. Only players with points are listed. */
+    players: Record<string, number>;
+  };
+};
+
+export type TrophySettingsRequest = {
+  /** The ids of every trophy that is switched off. */
+  disabled: string[];
+};
+
+/** One pod on the leaderboard. Only pods with at least five recorded games are listed. */
+export type LeaderboardEntry = {
+  rank: number;
+  pod: PodSummary;
+  points: number;
+  /** Points divided by the number of players on the roster. */
+  pointsPerPlayer: number;
+  games: number;
+  players: number;
+  /** How many trophies the pod and its players hold. */
+  trophies: number;
+};
+
+export type LeaderboardResponse = {
+  scope: "all" | "season";
+  /** The season a seasonal list covers, or null for the all-time list. */
+  seasonId: string | null;
+  pods: LeaderboardEntry[];
 };
 
 /** What a signed-in visitor is, as far as the pod pages are concerned. */
@@ -170,6 +255,8 @@ export type SaveGameRequest = {
 export type SaveGameResponse = {
   game: GameRecord;
   pod: PodSummary;
+  /** The trophies this save earned or raised, pod trophies first. Empty for a replayed save. */
+  awards: TrophyAwardEvent[];
 };
 
 /**
@@ -235,6 +322,12 @@ export type PodMember = {
 
 export type MemberListResponse = { members: PodMember[] };
 export type MemberRoleRequest = { role: PodRole };
+export type MemberResponse = { member: PodMember };
+/** Adds an account to the pod by the email it signed up with. */
+export type AddMemberRequest = {
+  email: string;
+  role: PodRole;
+};
 
 /** One pod of the signed-in visitor, and their place in it. */
 export type PodMembership = {
@@ -329,9 +422,18 @@ export const API = {
   claimLink: (slug: string, playerId: string) => `${API.player(slug, playerId)}/claim-link`,
   /** POST adds the signed-in visitor as an owner of the pod. Needs the owner key. */
   attachOwner: (slug: string) => `${API.pod(slug)}/owner`,
-  /** GET lists members; `member(slug, userId)` answers PUT (`MemberRoleRequest`) and DELETE. Owner only. */
+  /**
+   * GET lists members; `member(slug, userId)` answers PUT (`MemberRoleRequest`) and DELETE.
+   * POST (`AddMemberRequest`) adds an account by its email and answers 201 with `MemberResponse`. Owner only.
+   */
   members: (slug: string) => `${API.pod(slug)}/members`,
   member: (slug: string, userId: string) => `${API.members(slug)}/${encodeURIComponent(userId)}`,
   /** The signed-in visitor's pods (`MePodsResponse`). */
   mePods: () => "/api/me/pods",
+  /** The pod's trophies (`PodTrophiesResponse`). */
+  trophies: (slug: string) => `${API.pod(slug)}/trophies`,
+  /** GET reads and PUT (owner) changes the pod's trophy switches (`TrophySettingsRequest`). */
+  trophySettings: (slug: string) => `${API.trophies(slug)}/settings`,
+  /** The pod leaderboard (`LeaderboardResponse`); `scope` is "all" or "season". */
+  leaderboard: (scope?: "all" | "season") => `/api/leaderboard${scope ? `?scope=${scope}` : ""}`,
 } as const;

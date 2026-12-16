@@ -10,6 +10,7 @@ import {
   OWNER_KEY_HEADER,
   type ApiError,
   type ApiErrorCode,
+  type AddMemberRequest,
   type ClaimLinkResponse,
   type ClaimStatusResponse,
   type CommanderCard,
@@ -17,8 +18,10 @@ import {
   type CreatePodRequest,
   type CreatePodResponse,
   type GameListResponse,
+  type LeaderboardResponse,
   type MePodsResponse,
   type MemberListResponse,
+  type MemberResponse,
   type MemberRoleRequest,
   type PlayerInput,
   type PlayerListResponse,
@@ -27,8 +30,10 @@ import {
   type PodAccess,
   type PodResponse,
   type PodRole,
+  type PodTrophiesResponse,
   type SaveGameRequest,
   type SaveGameResponse,
+  type TrophySettingsRequest,
   type UpdatePlayerRequest,
   type UpdatePodRequest,
 } from "@shared/api";
@@ -309,7 +314,22 @@ export const api = {
     return request<MemberListResponse>(API.members(slug), { ownerKey, signal });
   },
 
-  /** Owner only. The contract names no response body; the members list is reloaded. */
+  /** Owner only. Adds an account by the email it signed up with. */
+  addMember(
+    slug: string,
+    body: AddMemberRequest,
+    ownerKey?: string | null,
+    signal?: AbortSignal,
+  ): Promise<MemberResponse> {
+    return request<MemberResponse>(API.members(slug), {
+      method: "POST",
+      body,
+      ownerKey,
+      signal,
+    });
+  },
+
+  /** Owner only. The members list is reloaded after a role change. */
   async updateMemberRole(
     slug: string,
     userId: string,
@@ -329,5 +349,30 @@ export const api = {
   /** The signed-in visitor's pods. Uses the session cookie; needs no owner key. */
   getMePods(signal?: AbortSignal): Promise<MePodsResponse> {
     return request<MePodsResponse>(API.mePods(), { signal });
+  },
+
+  /** The pod's trophies. Public, like its statistics. */
+  getTrophies(slug: string, ownerKey?: string | null, signal?: AbortSignal): Promise<PodTrophiesResponse> {
+    return request<PodTrophiesResponse>(API.trophies(slug), { ownerKey, signal });
+  },
+
+  /** Owner only. Sends the complete set of switched-off trophy ids. */
+  async updateTrophySettings(
+    slug: string,
+    body: TrophySettingsRequest,
+    ownerKey?: string | null,
+    signal?: AbortSignal,
+  ): Promise<PodTrophiesResponse | null> {
+    return request<PodTrophiesResponse | null>(API.trophySettings(slug), {
+      method: "PUT",
+      body,
+      ownerKey,
+      signal,
+    });
+  },
+
+  /** The pod leaderboard. Public. */
+  getLeaderboard(scope: "all" | "season", signal?: AbortSignal): Promise<LeaderboardResponse> {
+    return request<LeaderboardResponse>(API.leaderboard(scope), { signal });
   },
 };

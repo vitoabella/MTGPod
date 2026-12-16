@@ -8,6 +8,7 @@ import {
   DEMO_UNSEEN_WINNER_ID,
 } from "./demo";
 import { seasonIdForDate } from "./season-view";
+import { trophyById } from "@shared/trophies";
 
 describe("demo pod", () => {
   it("lists its seasons newest first and labels them", () => {
@@ -66,6 +67,16 @@ describe("demo pod", () => {
     expect(withoutTurn).toHaveLength(1);
     for (const game of withTurn) {
       expect(Number.isInteger(game.turnCount), game.id).toBe(true);
+    }
+  });
+
+  it("puts real trophies on a few demo games", () => {
+    const awarded = DEMO_GAMES.filter((game) => game.awards.length > 0);
+    expect(awarded.length).toBeGreaterThan(0);
+    for (const game of awarded) {
+      for (const award of game.awards) {
+        expect(trophyById(award.trophyId), `${game.id} ${award.trophyId}`).toBeDefined();
+      }
     }
   });
 

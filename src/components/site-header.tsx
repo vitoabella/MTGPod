@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 
+import { SoundToggle } from "@/components/awards/sound-toggle";
 import { signOut, useSession } from "@/lib/auth-client";
 import { authHref } from "@/lib/auth-validation";
 import { cn } from "@/lib/utils";
@@ -92,6 +93,9 @@ export function SiteHeader({ nav, action, homeTo = "/", homeGuard }: SiteHeaderP
         >
           MTGPod
         </Link>
+        <Link to="/leaderboard" className={cn(NAV_LINK, "shrink-0")}>
+          Leaderboard
+        </Link>
         {nav ? (
           <nav aria-label="Sections" className="order-last flex w-full items-center gap-5 md:order-none md:ml-6 md:w-auto">
             {nav}
@@ -99,6 +103,7 @@ export function SiteHeader({ nav, action, homeTo = "/", homeGuard }: SiteHeaderP
         ) : null}
         <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-3">
           {action}
+          <SoundToggle className="h-11 px-3 md:h-10" />
           <HeaderAccount />
         </div>
       </div>

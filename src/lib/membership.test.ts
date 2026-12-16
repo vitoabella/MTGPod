@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { ApiRequestError } from "./api";
 import {
   POD_ROLES,
+  addMemberEmailError,
+  addMemberRefusal,
   canManageMember,
   memberManageNote,
   memberRefusal,
@@ -78,5 +80,45 @@ describe("refusals in plain words", () => {
   it("passes anything else through the shared message helper", () => {
     expect(memberRefusal(new Error("Network gone."))).toBe("Network gone.");
     expect(memberRefusal("not an error")).toMatch(/unexpected/);
+  });
+});
+
+describe("adding an account by email", () => {
+  it("checks the address before sending", () => {
+    expect(addMemberEmailError("")).toMatch(/Enter the email/);
+    expect(addMemberEmailError("not-an-email")).toMatch(/valid email/);
+    expect(addMemberEmailError("sam@example.com")).toBeUndefined();
+  });
+
+  it("says plainly when no account uses the email", () => {
+    expect(addMemberRefusal(new ApiRequestError("", { code: "not_found", status: 404 }))).toMatch(
+      /No account uses that email/,
+    );
+  });
+
+  it("keeps the API's already-a-member message, or supplies one", () => {
+    expect(
+      addMemberRefusal(
+        new ApiRequestError("That account is already a member of this pod.", {
+          code: "conflict",
+          status: 409,
+        }),
+      ),
+    ).toBe("That account is already a member of this pod.");
+    expect(addMemberRefusal(new ApiRequestError("", { code: "conflict", status: 409 }))).toMatch(
+      /already a member/,
+    );
+  });
+
+  it("puts an email field error beside the address", () => {
+    expect(
+      addMemberRefusal(
+        new ApiRequestError("The request is not valid.", {
+          code: "invalid",
+          status: 400,
+          fields: { email: "Enter the account's email." },
+        }),
+      ),
+    ).toBe("Enter the account's email.");
   });
 });

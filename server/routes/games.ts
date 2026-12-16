@@ -6,7 +6,8 @@ import {
   type GameListResponse,
   type SaveGameResponse,
 } from "../../shared/api";
-import type { GameInput, Store, StoredGame, StoredPod } from "../store";
+import type { GameInput, StoredPod } from "../store";
+import { awardNewTrophies, ensureTrophiesStarted, gameAwardsFor } from "../trophies";
 import { buildGameRecord, buildPodSummary, commanderCards, commanderIdsInGames } from "../views";
 import { validateGameInput, validateIdempotencyKey, type GameDraft } from "../validation";
 import {
@@ -69,56 +70,60 @@ function toGameInput(draft: GameDraft): GameInput {
   };
 }
 
-/** The usual save answer, with the game's commanders read from the cache. */
-async function savedGameResponse(
-  store: Store,
-  pod: StoredPod,
-  game: StoredGame,
-  now: Date,
-): Promise<SaveGameResponse> {
-  const cards = await commanderCards(store, commanderIdsInGames([game]));
-  return {
-    game: buildGameRecord(game, cards),
-    pod: await buildPodSummary(store, pod, now),
-  };
-}
-
 export function createGameRoutes(deps: RouteDeps) {
   const app = new Hono();
   const { store, now } = deps;
 
   app.get("/pods/:slug/games", async (c) => {
-    const pod = await podForSlug(store, c.req.param("slug"));
-    if (!pod) return notFound(c);
+    const podInput = await podForSlug(store, c.req.param("slug"));
+    if (!podInput) return notFound(c);
 
     // A private pod's game log is for its owner and members; statistics stay public.
-    const caller = await callerFor(c, pod, deps);
-    if (pod.isPrivate && !caller.keyValid && caller.role === null) return privateGames(c);
+    const caller = await callerFor(c, podInput, deps);
+    if (podInput.isPrivate && !caller.keyValid && caller.role === null) return privateGames(c);
 
     const season = seasonFromQuery(c.req.query("season"), now());
     if (!season.ok) return invalid(c, season.fields);
 
+    const pod = await ensureTrophiesStarted(store, podInput, now());
     const games = await store.listGamesInRange(pod.id, season.season.startsOn, season.season.endsOn);
     const cards = await commanderCards(store, commanderIdsInGames(games));
-    const body: GameListResponse = { games: games.map((game) => buildGameRecord(game, cards)) };
+    const awardsByGame = await gameAwardsFor(store, pod.id, games.map((game) => game.id));
+    const body: GameListResponse = {
+      games: games.map((game) => buildGameRecord(game, cards, awardsByGame.get(game.id) ?? [])),
+    };
     return c.json(body);
   });
 
   app.post("/pods/:slug/games", async (c) => {
-    const pod = await podForSlug(store, c.req.param("slug"));
-    if (!pod) return notFound(c);
-    const denied = requireRecord(c, await callerFor(c, pod, deps));
+    const podInput = await podForSlug(store, c.req.param("slug"));
+    if (!podInput) return notFound(c);
+    const denied = requireRecord(c, await callerFor(c, podInput, deps));
     if (denied) return denied;
 
     const keyResult = validateIdempotencyKey(c.req.header(IDEMPOTENCY_HEADER));
     if (!keyResult.ok) return invalid(c, keyResult.fields);
     const idempotencyKey = keyResult.key;
+    const at = now();
 
     // A retry of a save that already happened gets the first game back, unchanged.
     if (idempotencyKey !== null) {
-      const existing = await store.findGameByIdempotencyKey(pod.id, idempotencyKey);
-      if (existing) return c.json(await savedGameResponse(store, pod, existing, now()), 200);
+      const existing = await store.findGameByIdempotencyKey(podInput.id, idempotencyKey);
+      if (existing) {
+        const pod = await ensureTrophiesStarted(store, podInput, at);
+        const cards = await commanderCards(store, commanderIdsInGames([existing]));
+        const awardsByGame = await gameAwardsFor(store, pod.id, [existing.id]);
+        const body: SaveGameResponse = {
+          game: buildGameRecord(existing, cards, awardsByGame.get(existing.id) ?? []),
+          pod: await buildPodSummary(store, pod, at),
+          awards: [],
+        };
+        return c.json(body, 200);
+      }
     }
+
+    // Archive the pod's older games before this save, so its awards are live.
+    const pod = await ensureTrophiesStarted(store, podInput, at);
 
     const prepared = await prepareGame(c, pod, deps);
     if (!prepared.ok) return prepared.response;
@@ -126,36 +131,51 @@ export function createGameRoutes(deps: RouteDeps) {
     const saved = await store.createGame(pod.id, toGameInput(prepared.draft), idempotencyKey);
     if (!saved.created) {
       // A simultaneous retry saved first; answer with that game instead.
-      return c.json(await savedGameResponse(store, pod, saved.game, now()), 200);
+      const cards = await commanderCards(store, commanderIdsInGames([saved.game]));
+      const awardsByGame = await gameAwardsFor(store, pod.id, [saved.game.id]);
+      const body: SaveGameResponse = {
+        game: buildGameRecord(saved.game, cards, awardsByGame.get(saved.game.id) ?? []),
+        pod: await buildPodSummary(store, pod, at),
+        awards: [],
+      };
+      return c.json(body, 200);
     }
 
+    const awards = await awardNewTrophies(store, pod, at);
+    const awardsByGame = await gameAwardsFor(store, pod.id, [saved.game.id]);
     const body: SaveGameResponse = {
-      game: buildGameRecord(saved.game, prepared.cards),
-      pod: await buildPodSummary(store, pod, now()),
+      game: buildGameRecord(saved.game, prepared.cards, awardsByGame.get(saved.game.id) ?? []),
+      pod: await buildPodSummary(store, pod, at),
+      awards,
     };
     return c.json(body, 201);
   });
 
   app.patch("/pods/:slug/games/:gameId", async (c) => {
-    const pod = await podForSlug(store, c.req.param("slug"));
-    if (!pod) return notFound(c);
-    const denied = requireRecord(c, await callerFor(c, pod, deps));
+    const podInput = await podForSlug(store, c.req.param("slug"));
+    if (!podInput) return notFound(c);
+    const denied = requireRecord(c, await callerFor(c, podInput, deps));
     if (denied) return denied;
 
     const gameId = c.req.param("gameId");
     if (!isUuid(gameId)) return notFound(c);
-    const existing = await store.findGame(pod.id, gameId);
+    const existing = await store.findGame(podInput.id, gameId);
     if (!existing) return notFound(c);
 
+    const at = now();
+    const pod = await ensureTrophiesStarted(store, podInput, at);
     const prepared = await prepareGame(c, pod, deps);
     if (!prepared.ok) return prepared.response;
 
     const game = await store.replaceGame(pod.id, gameId, toGameInput(prepared.draft));
     if (!game) return notFound(c);
 
+    const awards = await awardNewTrophies(store, pod, at);
+    const awardsByGame = await gameAwardsFor(store, pod.id, [gameId]);
     const body: SaveGameResponse = {
-      game: buildGameRecord(game, prepared.cards),
-      pod: await buildPodSummary(store, pod, now()),
+      game: buildGameRecord(game, prepared.cards, awardsByGame.get(gameId) ?? []),
+      pod: await buildPodSummary(store, pod, at),
+      awards,
     };
     return c.json(body);
   });

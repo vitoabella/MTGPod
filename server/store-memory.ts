@@ -3,8 +3,10 @@ import { randomUUID } from "node:crypto";
 import type { CommanderCard } from "../shared/api";
 import {
   PlayerNameConflictError,
+  type AwardInput,
   type GameInput,
   type Store,
+  type StoredAward,
   type StoredGame,
   type StoredMember,
   type StoredPlayer,
@@ -30,8 +32,11 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
   const gameRows = new Map<string, StoredGame>();
   const commanderRows = new Map<string, CommanderCard>();
   const memberRows = new Map<string, StoredMember>();
+  const awardRows = new Map<string, StoredAward>();
 
   const memberKey = (podId: string, userId: string) => `${podId}:${userId}`;
+  const awardKey = (podId: string, trophyId: string, ownerKey: string) =>
+    `${podId}:${trophyId}:${ownerKey}`;
   const membersOf = (podId: string) =>
     [...memberRows.values()]
       .filter((member) => member.podId === podId)
@@ -63,6 +68,8 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
         tagline: input.tagline,
         isPrivate: input.isPrivate,
         ownerKeyHash: input.ownerKeyHash,
+        disabledTrophies: [],
+        trophiesStartedAt: null,
         createdAt: stamp(),
       };
       podRows.set(pod.id, pod);
@@ -95,12 +102,32 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
       return [...podRows.values()].filter((pod) => wanted.has(pod.id));
     },
 
+    async listPods() {
+      return [...podRows.values()].sort(
+        (first, second) => second.createdAt.getTime() - first.createdAt.getTime(),
+      );
+    },
+
     async updatePod(podId, input) {
       const pod = podRows.get(podId);
       if (!pod) return null;
       if (input.name !== undefined) pod.name = input.name;
       if (input.tagline !== undefined) pod.tagline = input.tagline;
       if (input.isPrivate !== undefined) pod.isPrivate = input.isPrivate;
+      return pod;
+    },
+
+    async setDisabledTrophies(podId, disabled) {
+      const pod = podRows.get(podId);
+      if (!pod) return null;
+      pod.disabledTrophies = [...disabled];
+      return pod;
+    },
+
+    async markTrophiesStarted(podId, at) {
+      const pod = podRows.get(podId);
+      if (!pod) return null;
+      if (pod.trophiesStartedAt === null) pod.trophiesStartedAt = at;
       return pod;
     },
 
@@ -122,6 +149,13 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
         existing.role = role;
         return existing;
       }
+      const member: StoredMember = { podId, userId, role, createdAt: stamp() };
+      memberRows.set(memberKey(podId, userId), member);
+      return member;
+    },
+
+    async addMember(podId, userId, role) {
+      if (memberRows.has(memberKey(podId, userId))) return null;
       const member: StoredMember = { podId, userId, role, createdAt: stamp() };
       memberRows.set(memberKey(podId, userId), member);
       return member;
@@ -234,6 +268,47 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
       player.claimTokenHash = null;
       player.claimTokenCreatedAt = null;
       return player;
+    },
+
+    async listAwards(podId) {
+      return [...awardRows.values()].filter((award) => award.podId === podId);
+    },
+
+    async awardsForGames(podId, gameIds) {
+      const wanted = new Set(gameIds);
+      return [...awardRows.values()].filter(
+        (award) =>
+          award.podId === podId && award.gameId !== null && wanted.has(award.gameId),
+      );
+    },
+
+    async awardStep(input: AwardInput) {
+      const key = awardKey(input.podId, input.trophyId, input.ownerKey);
+      const existing = awardRows.get(key);
+      if (existing) {
+        if (existing.tier >= input.tier) return { award: existing, changed: false };
+        existing.tier = input.tier;
+        existing.gameId = input.gameId;
+        existing.earnedAt = input.earnedAt;
+        existing.fromArchive = input.fromArchive;
+        return { award: existing, changed: true };
+      }
+
+      const award: StoredAward = {
+        id: randomUUID(),
+        podId: input.podId,
+        trophyId: input.trophyId,
+        owner: input.owner,
+        playerId: input.playerId,
+        ownerKey: input.ownerKey,
+        tier: input.tier,
+        gameId: input.gameId,
+        firstEarnedAt: input.firstEarnedAt ?? input.earnedAt,
+        earnedAt: input.earnedAt,
+        fromArchive: input.fromArchive,
+      };
+      awardRows.set(key, award);
+      return { award, changed: true };
     },
 
     async listGamesInRange(podId, from, to) {

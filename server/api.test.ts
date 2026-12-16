@@ -96,6 +96,10 @@ function fakeAccounts(): Accounts {
       }
       return profiles;
     },
+    async userByEmail(email) {
+      const wanted = email.trim().toLowerCase();
+      return Object.values(USERS).find((user) => user.email.toLowerCase() === wanted) ?? null;
+    },
   };
 }
 

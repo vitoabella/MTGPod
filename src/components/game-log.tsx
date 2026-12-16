@@ -2,9 +2,11 @@ import { Fragment } from "react";
 import { Link } from "react-router";
 
 import { EmptyPanel } from "@/components/empty-panel";
+import { TrophyBadge } from "@/components/awards/trophy-badge";
 import { ManaPips } from "@/components/mana-pips";
 import { Button } from "@/components/ui/button";
 import { formatGameDate, oneSidednessLabel } from "@/lib/pod-view";
+import { awardBadgeLabel } from "@/lib/trophy-view";
 import { cn } from "@/lib/utils";
 import type { GameRecord, PlayerSummary } from "@shared/api";
 
@@ -203,6 +205,32 @@ export function GameLog({
                     <p className="mt-1 text-[13px] text-ink-faint">
                       {game.turnCount === null ? "Turn not recorded" : `Ended on turn ${game.turnCount}`}
                     </p>
+
+                    {game.awards.length > 0 ? (
+                      <ul aria-label="Trophies this game earned" className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                        {game.awards.map((award, index) => {
+                          const label = awardBadgeLabel(award);
+                          return (
+                            <li key={`${award.trophyId}-${award.playerId ?? "pod"}-${award.tier}-${index}`}>
+                              <span
+                                title={label}
+                                aria-label={label}
+                                tabIndex={0}
+                                className="group relative inline-flex border-2 border-border p-0.5 focus-visible:border-foreground"
+                              >
+                                <TrophyBadge trophyId={award.trophyId} tier={award.tier} size={20} />
+                                <span
+                                  aria-hidden="true"
+                                  className="pointer-events-none absolute bottom-full left-0 z-10 mb-1 hidden whitespace-nowrap border-2 border-foreground bg-background px-1.5 py-1 text-[13px] text-foreground group-hover:block group-focus-within:block"
+                                >
+                                  {label}
+                                </span>
+                              </span>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    ) : null}
 
                     {game.howWon || oneSidedness || game.notes ? (
                       <div className="mt-1 space-y-0.5 text-[15px] leading-snug text-ink-soft">

@@ -34,7 +34,7 @@ Not decided. No mechanism or claim has been chosen that sets MTGPod apart from o
 - A pod is created without an account. Whoever holds the pod's owner link can record games, add players and change the pod.
 - Players on a pod's roster are names only. They need no account.
 - A player can claim a name with a personal link from the owner and an account. One account can hold one name in each pod.
-- The owner can give a signed-in member a role. An owner can record games and manage the pod. A recorder can record, edit and delete games and add players. A member can see the games of a private pod.
+- The owner can give a signed-in member a role. An owner can record games and manage the pod. A recorder can record, edit and delete games and add players. A member can see the games of a private pod. A pod can have several owners: the owner adds an account by the email it signed up with.
 - A public pod's games are open to everyone who has the pod link.
 - A private pod keeps its game log for its owner and members. Its standings, top commanders and pairings stay public, with player names.
 - Games belong to seasons. A season lasts four months on a fixed calendar that is the same for every pod: January to April, May to August, and September to December.
@@ -72,9 +72,17 @@ Confirmed rules:
 - The flavor characteristics recorded so far are "Turn 1 Sol Ring" and "One-sided win".
 - Two-player games count as real records.
 
+Confirmed trophies:
+
+- The first 22 trophies from `docs/achievements.md` are awarded by the API right after a game is saved or edited. Each one plays its own award scene, badge and sound.
+- The pod's trophies are shown on the pod page, and each player's trophies on the player's page. The game history shows the trophies each game earned.
+- The pod leaderboard ranks pods with at least five recorded games by trophy points, for all time and for the current season, with points per player beside the total.
+- The owner can switch trophies off for the pod. A badge is kept forever, while its points follow the games that still exist.
+- A pod that already had games when trophies arrived gets everything those games earned, marked as coming from the archive.
+
 Decided, not built yet:
 
-- Pods are compared by trophy points. Pods and players earn trophies, for example for a number of games recorded or for a player's winning streak. A trophy is awarded right after a game is saved, and each trophy has its own award screen, animation and sound. The draft list of trophies is in `docs/achievements.md`.
+- The remaining trophies from `docs/achievements.md`, and a gallery where anyone can preview every award.
 - While waiting to play, pod members can play mini-games, starting with a Magic version of One in a Krillion.
 - Each commander gets an animated pixel-art sprite generated from its name and colors. Official card images are never altered.
 

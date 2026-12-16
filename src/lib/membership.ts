@@ -3,7 +3,7 @@
  * from the API is said in plain language.
  */
 import { isApiRequestError, messageForError } from "@/lib/api";
-import type { PodMember, PodRole } from "@shared/api";
+import { LIMITS, type PodMember, type PodRole } from "@shared/api";
 
 export const POD_ROLES: readonly PodRole[] = ["owner", "recorder", "member"];
 
@@ -25,6 +25,17 @@ export function roleLabel(role: PodRole | null | undefined): string {
 
 export function roleDescription(role: PodRole): string {
   return ROLE_DESCRIPTION[role];
+}
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** The problem with an email an owner wants to add, or undefined. */
+export function addMemberEmailError(value: string): string | undefined {
+  const email = value.trim();
+  if (!email) return "Enter the email the account signed up with.";
+  if (email.length > LIMITS.email) return `Keep the email to ${LIMITS.email} characters.`;
+  if (!EMAIL_PATTERN.test(email)) return "Enter a valid email address, like name@example.com.";
+  return undefined;
 }
 
 /** Your own account is managed by another owner, so the page does not offer it. */
@@ -58,4 +69,23 @@ export function memberRefusal(error: unknown): string {
     }
   }
   return messageForError(error);
+}
+
+/**
+ * Adding an account by email has two extra refusals worth saying plainly:
+ * no account uses that email, or the account is already in the pod.
+ */
+export function addMemberRefusal(error: unknown): string {
+  if (isApiRequestError(error)) {
+    if (error.code === "not_found") {
+      return "No account uses that email. It needs to sign up before it can join a pod.";
+    }
+    if (error.code === "conflict") {
+      return error.message || "That account is already a member of this pod.";
+    }
+    if (error.code === "invalid") {
+      return error.fields.email || "Enter the email the account signed up with.";
+    }
+  }
+  return memberRefusal(error);
 }

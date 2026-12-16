@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { TrophyBadge } from "@/components/awards/trophy-badge";
 import { PlayerSettingsRow } from "@/components/player-settings-row";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { ErrorPanel, LoadingPanel, MissingScreen } from "@/components/status-panels";
@@ -11,6 +12,8 @@ import { authHref } from "@/lib/auth-validation";
 import { personalClaimLink } from "@/lib/claim-token";
 import {
   POD_ROLES,
+  addMemberEmailError,
+  addMemberRefusal,
   canManageMember,
   memberManageNote,
   memberRefusal,
@@ -31,6 +34,7 @@ import {
   type PodDetailsValues,
 } from "@/lib/pod-settings";
 import { podPath } from "@/lib/pod-view";
+import { formatTrophyPoints, trophyCategoryGroups } from "@/lib/trophy-view";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { cn } from "@/lib/utils";
 import {
@@ -41,6 +45,7 @@ import {
   type PodMember,
   type PodRole,
   type PodSummary,
+  type PodTrophiesResponse,
 } from "@shared/api";
 
 type SettingsStatus = "loading" | "ready" | "error" | "notFound" | "denied";
@@ -102,7 +107,25 @@ export function PodSettingsPage() {
   const [attachError, setAttachError] = useState<string | null>(null);
   const [attachNotice, setAttachNotice] = useState<string | null>(null);
 
+  const [trophies, setTrophies] = useState<PodTrophiesResponse | null>(null);
+  const [trophyStatus, setTrophyStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [trophyError, setTrophyError] = useState("");
+  const [trophyBusyId, setTrophyBusyId] = useState<string | null>(null);
+  const [trophyNotice, setTrophyNotice] = useState<string | null>(null);
+
+  const [newMemberEmail, setNewMemberEmail] = useState("");
+  const [newMemberRole, setNewMemberRole] = useState<PodRole>("member");
+  const [newMemberErrors, setNewMemberErrors] = useState<{ email?: string; form?: string }>({});
+  const [addingMember, setAddingMember] = useState(false);
+  const [memberAddedNotice, setMemberAddedNotice] = useState<string | null>(null);
+
   useDocumentTitle(pod ? `${pod.name} · Settings · MTGPod` : "Pod settings · MTGPod");
+
+  // A link from the pod's trophy case arrives with #trophies; the page is drawn after the URL changes.
+  useEffect(() => {
+    if (status !== "ready" || window.location.hash !== "#trophies") return;
+    document.getElementById("trophies")?.scrollIntoView({ block: "start" });
+  }, [status]);
 
   const handleRenameFocusDone = useCallback(() => setRenameFocusId(null), []);
 
@@ -121,6 +144,11 @@ export function PodSettingsPage() {
     setClaimCopyState("idle");
     setUnlinkError(null);
     setAttachError(null);
+    setTrophyStatus("loading");
+    setTrophyError("");
+    setTrophyNotice(null);
+    setNewMemberErrors({});
+    setMemberAddedNotice(null);
 
     (async () => {
       try {
@@ -154,6 +182,17 @@ export function PodSettingsPage() {
           if (controller.signal.aborted) return;
           setMembersError(messageForError(error));
           setMembersStatus("error");
+        }
+
+        try {
+          const trophiesResponse = await api.getTrophies(slug, ownerKey, controller.signal);
+          if (controller.signal.aborted) return;
+          setTrophies(trophiesResponse);
+          setTrophyStatus("ready");
+        } catch (error) {
+          if (controller.signal.aborted) return;
+          setTrophyError(messageForError(error));
+          setTrophyStatus("error");
         }
 
         const results = await Promise.allSettled(
@@ -400,6 +439,80 @@ export function PodSettingsPage() {
       setRemovingMemberError(memberRefusal(error));
     } finally {
       setRemovingMemberBusy(false);
+    }
+  }
+
+  async function addMemberByEmail(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (addingMember) return;
+
+    const emailProblem = addMemberEmailError(newMemberEmail);
+    if (emailProblem) {
+      setNewMemberErrors({ email: emailProblem });
+      return;
+    }
+
+    setNewMemberErrors({});
+    setMemberAddedNotice(null);
+    setAddingMember(true);
+    try {
+      const response = await api.addMember(
+        slug,
+        { email: newMemberEmail.trim(), role: newMemberRole },
+        ownerKey,
+      );
+      setMembers((current) =>
+        [...current.filter((member) => member.userId !== response.member.userId), response.member].sort((first, second) =>
+          first.name.localeCompare(second.name),
+        ),
+      );
+      setMembersStatus("ready");
+      setMembersError("");
+      setNewMemberEmail("");
+      setNewMemberRole("member");
+      setMemberAddedNotice(`${response.member.name} was added as ${roleLabel(response.member.role)}.`);
+    } catch (error) {
+      if (isApiRequestError(error) && error.fields.email) {
+        setNewMemberErrors({ email: error.fields.email });
+      } else {
+        setNewMemberErrors({ form: addMemberRefusal(error) });
+      }
+    } finally {
+      setAddingMember(false);
+    }
+  }
+
+  async function toggleTrophy(trophyId: string, enabled: boolean) {
+    if (!trophies || trophyBusyId) return;
+    const previous = trophies;
+    const name = trophies.trophies.find((trophy) => trophy.id === trophyId)?.name ?? "The trophy";
+    const disabled = enabled
+      ? trophies.disabled.filter((id) => id !== trophyId)
+      : [...new Set([...trophies.disabled, trophyId])];
+
+    setTrophies({ ...trophies, disabled });
+    setTrophyBusyId(trophyId);
+    setTrophyError("");
+    setTrophyNotice(null);
+
+    try {
+      const updated = await api.updateTrophySettings(slug, { disabled }, ownerKey);
+      if (updated) {
+        setTrophies(updated);
+      } else {
+        try {
+          const fresh = await api.getTrophies(slug, ownerKey);
+          setTrophies(fresh);
+        } catch {
+          // The switch was saved; keep the optimistic value rather than undoing it.
+        }
+      }
+      setTrophyNotice(`${name} is ${enabled ? "on" : "off"}.`);
+    } catch (error) {
+      setTrophies(previous);
+      setTrophyError(messageForError(error));
+    } finally {
+      setTrophyBusyId(null);
     }
   }
 
@@ -873,6 +986,83 @@ export function PodSettingsPage() {
               ))}
             </dl>
 
+            <form onSubmit={addMemberByEmail} noValidate className="mt-4 border-2 border-border p-3">
+              <h3 className="text-base font-bold uppercase tracking-wide">Add an account by email</h3>
+              <p className="mt-1 text-[15px] leading-relaxed text-ink-soft">
+                Use the email the account signed up with. A pod can have more than one owner.
+              </p>
+              <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-start">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <label htmlFor="member-email" className={LABEL}>
+                    Email
+                  </label>
+                  <input
+                    id="member-email"
+                    type="email"
+                    value={newMemberEmail}
+                    maxLength={LIMITS.email}
+                    autoComplete="email"
+                    spellCheck={false}
+                    onChange={(event) => {
+                      setNewMemberEmail(event.target.value);
+                      setNewMemberErrors({});
+                      setMemberAddedNotice(null);
+                    }}
+                    aria-invalid={Boolean(newMemberErrors.email)}
+                    aria-describedby={newMemberErrors.email ? "member-email-error" : undefined}
+                    className={cn(FIELD, newMemberErrors.email && "border-destructive")}
+                  />
+                  {newMemberErrors.email ? (
+                    <p id="member-email-error" className={FIELD_ERROR}>
+                      {newMemberErrors.email}
+                    </p>
+                  ) : null}
+                </div>
+
+                <div className="space-y-1 sm:w-36">
+                  <label htmlFor="member-role" className={LABEL}>
+                    Role
+                  </label>
+                  <select
+                    id="member-role"
+                    value={newMemberRole}
+                    onChange={(event) => {
+                      setNewMemberRole(event.target.value as PodRole);
+                      setNewMemberErrors({});
+                      setMemberAddedNotice(null);
+                    }}
+                    className="h-11 w-full border-2 border-border bg-card px-2 text-base text-foreground focus-visible:border-foreground md:h-10"
+                  >
+                    {POD_ROLES.map((role) => (
+                      <option key={role} value={role}>
+                        {roleLabel(role)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <Button
+                  type="submit"
+                  variant="pixel-outline"
+                  size="lg"
+                  className="h-11 px-3 md:h-10 sm:mt-[1.65rem]"
+                  disabled={addingMember}
+                >
+                  {addingMember ? "Adding…" : "Add account"}
+                </Button>
+              </div>
+              {newMemberErrors.form ? (
+                <p role="alert" className={cn(FIELD_ERROR, "mt-2")}>
+                  {newMemberErrors.form}
+                </p>
+              ) : null}
+              {memberAddedNotice ? (
+                <p role="status" className="mt-2 text-[13px] text-ink-faint">
+                  {memberAddedNotice}
+                </p>
+              ) : null}
+            </form>
+
             {membersStatus === "loading" ? (
               <p className="mt-4 text-[15px] text-ink-soft">Reading the members list. One moment.</p>
             ) : membersStatus === "error" ? (
@@ -974,6 +1164,96 @@ export function PodSettingsPage() {
               <p role="alert" className={cn(FIELD_ERROR, "mt-3")}>
                 {memberMessage}
               </p>
+            ) : null}
+          </section>
+
+          <section id="trophies" aria-labelledby="trophy-switches-heading" className="border-t-2 border-border pt-8">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+              <h2 id="trophy-switches-heading" className="font-display text-3xl leading-none">
+                Trophy switches
+              </h2>
+              {trophies ? (
+                <p className="text-[15px] text-ink-soft">
+                  {formatTrophyPoints(trophies.points.total)} points now
+                </p>
+              ) : null}
+            </div>
+            <p className="mt-1.5 max-w-prose text-[15px] leading-relaxed text-ink-soft">
+              Every trophy is on by default. Switching one off stops it being awarded again and removes its points while
+              it is off; its place in the pod&rsquo;s history stays. Switching it back on restores the points its games
+              still support.
+            </p>
+
+            {trophyStatus === "loading" && !trophies ? (
+              <p className="mt-4 text-[15px] text-ink-soft">Reading the pod&rsquo;s trophies. One moment.</p>
+            ) : trophyStatus === "error" && !trophies ? (
+              <div className="mt-4 border-2 border-destructive/70 p-3">
+                <p className="text-[15px] text-ink-soft">{trophyError}</p>
+                <Button
+                  variant="pixel-outline"
+                  size="lg"
+                  className="mt-2 h-11 px-3 md:h-10"
+                  onClick={() => setReload((current) => current + 1)}
+                >
+                  Try again
+                </Button>
+              </div>
+            ) : trophies ? (
+              <div className="mt-4 space-y-5">
+                {trophyCategoryGroups(trophies.trophies).map((group) => (
+                  <section key={group.category} aria-labelledby={`switch-category-${group.category}`}>
+                    <h3 id={`switch-category-${group.category}`} className={LABEL}>
+                      {group.label}
+                    </h3>
+                    <ul className="mt-2 grid gap-2 sm:grid-cols-2">
+                      {group.trophies.map((trophy) => {
+                        const off = trophies.disabled.includes(trophy.id);
+                        return (
+                          <li key={trophy.id}>
+                            <label
+                              htmlFor={`trophy-switch-${trophy.id}`}
+                              className="flex min-h-20 cursor-pointer items-start gap-2 border-2 border-border p-2 has-[:checked]:border-foreground has-[:disabled]:cursor-wait"
+                            >
+                              <input
+                                id={`trophy-switch-${trophy.id}`}
+                                type="checkbox"
+                                role="switch"
+                                className="pixel-check mt-0.5"
+                                checked={!off}
+                                disabled={trophyBusyId !== null}
+                                onChange={(event) => void toggleTrophy(trophy.id, event.target.checked)}
+                              />
+                              <TrophyBadge trophyId={trophy.id} tier={0} size={24} />
+                              <span className="min-w-0 flex-1">
+                                <span className="block break-words text-base font-bold uppercase tracking-wide">
+                                  {trophy.name}
+                                </span>
+                                <span className="mt-0.5 block text-[13px] leading-snug text-ink-soft">
+                                  {trophy.blurb}
+                                </span>
+                                <span className="mt-0.5 block text-[13px] text-ink-faint">
+                                  {off ? "Switched off" : "On"}
+                                </span>
+                              </span>
+                            </label>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </section>
+                ))}
+
+                {trophyError ? (
+                  <p role="alert" className={FIELD_ERROR}>
+                    {trophyError}
+                  </p>
+                ) : null}
+                {trophyNotice ? (
+                  <p role="status" className="text-[13px] text-ink-faint">
+                    {trophyNotice}
+                  </p>
+                ) : null}
+              </div>
             ) : null}
           </section>
 

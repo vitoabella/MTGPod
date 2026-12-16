@@ -35,6 +35,7 @@ function game(id: string, winnerId: string, tableIds: string[], commanders: Reco
     oneSidedness: null,
     notes: null,
     turnCount: 12,
+    awards: [],
   };
 }
 

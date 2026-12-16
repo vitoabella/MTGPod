@@ -16,6 +16,7 @@ function game(id: string, createdAt: string): GameRecord {
     oneSidedness: null,
     notes: null,
     turnCount: 6,
+    awards: [],
   };
 }
 
