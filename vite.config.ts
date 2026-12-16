@@ -35,7 +35,7 @@ export default defineConfig(({ mode }) => {
       sourcemap: true,
     },
     test: {
-      include: ["server/**/*.test.ts"],
+      include: ["server/**/*.test.ts", "src/**/*.test.ts"],
       environment: "node",
     },
   };

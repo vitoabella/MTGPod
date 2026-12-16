@@ -1,140 +1,174 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { AgGridReact } from "ag-grid-react";
-import {
-  AllCommunityModule,
-  ModuleRegistry,
-  themeQuartz,
-  type ColDef,
-} from "ag-grid-community";
-import { ReactFlow, type Edge, type Node } from "@xyflow/react";
-import "@xyflow/react/dist/style.css";
+import { useEffect, useMemo, useState } from "react";
 
+import { GameLog } from "@/components/game-log";
+import { PodStats } from "@/components/pod-stats";
+import { RecordGameDialog } from "@/components/record-game-dialog";
+import { Standings } from "@/components/standings";
 import { Button } from "@/components/ui/button";
-import { useSession } from "@/lib/auth-client";
-import { cn } from "@/lib/utils";
+import {
+  POD_NAME,
+  PLAYERS,
+  SAMPLE_GAMES,
+  SEASONS,
+  computePairTally,
+  computeStandings,
+  gamesInSeason,
+  seasonLabel,
+  topCommander,
+  topPartners,
+  type Game,
+  type SeasonId,
+} from "@/lib/pod";
 
-ModuleRegistry.registerModules([AllCommunityModule]);
+const NAV_LINK = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft hover:text-foreground";
 
-type Health = {
-  status: "ok" | "degraded";
-  checks: Record<string, string>;
-};
+function App() {
+  const [games, setGames] = useState<Game[]>(SAMPLE_GAMES);
+  const [seasonId, setSeasonId] = useState<SeasonId>("season-12");
+  const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
+  const [recording, setRecording] = useState(false);
+  const [flashPlayerId, setFlashPlayerId] = useState<string | null>(null);
 
-const gridColumns: ColDef[] = [
-  { field: "component", headerName: "Component", flex: 1 },
-  { field: "library", headerName: "Library", flex: 1 },
-  { field: "purpose", headerName: "Purpose", flex: 2 },
-];
-
-const gridRows = [
-  { component: "UI", library: "shadcn/ui + Watermelon", purpose: "Buttons, forms, dialogs, page blocks" },
-  { component: "Spreadsheet", library: "AG Grid", purpose: "Tables with sorting, filtering and editing" },
-  { component: "Flow", library: "ReactFlow", purpose: "Node-based editors and diagrams" },
-  { component: "Icons", library: "Icons8", purpose: "Icons fetched by the agent through MCP" },
-];
-
-const flowNodes: Node[] = [
-  { id: "browser", position: { x: 0, y: 80 }, data: { label: "Browser" } },
-  { id: "vite", position: { x: 220, y: 80 }, data: { label: "Vite dev server" } },
-  { id: "api", position: { x: 440, y: 80 }, data: { label: "Hono API" } },
-  { id: "postgres", position: { x: 660, y: 80 }, data: { label: "Postgres" } },
-];
-
-const flowEdges: Edge[] = [
-  { id: "e1", source: "browser", target: "vite" },
-  { id: "e2", source: "vite", target: "api", label: "/api" },
-  { id: "e3", source: "api", target: "postgres" },
-];
-
-function Card({ title, className, children }: { title: string; className?: string; children: ReactNode }) {
-  return (
-    <section
-      className={cn("space-y-3 rounded-xl border bg-card p-4 text-card-foreground shadow-xs", className)}
-    >
-      <h2 className="text-sm font-semibold">{title}</h2>
-      {children}
-    </section>
+  const season = SEASONS.find((candidate) => candidate.id === seasonId) ?? SEASONS[0];
+  const seasonGames = useMemo(() => gamesInSeason(games, seasonId), [games, seasonId]);
+  const standings = useMemo(() => computeStandings(PLAYERS, seasonGames), [seasonGames]);
+  const topPair = useMemo(() => computePairTally(PLAYERS, seasonGames)[0] ?? null, [seasonGames]);
+  const partners = useMemo(() => topPartners(PLAYERS, seasonGames), [seasonGames]);
+  const leader = useMemo(() => topCommander(PLAYERS, seasonGames), [seasonGames]);
+  const unseenCount = seasonGames.filter((game) => !game.seen).length;
+  const unseenPlayerIds = useMemo(
+    () => new Set(seasonGames.filter((game) => !game.seen).map((game) => game.winnerId)),
+    [seasonGames],
   );
-}
-
-function Check({ label, value }: { label: string; value: string }) {
-  const failed = value === "unreachable";
-  return (
-    <li className="flex items-center justify-between border-b py-2 last:border-b-0">
-      <span className="text-sm text-muted-foreground">{label}</span>
-      <span className={cn("text-sm font-medium", failed && "text-destructive")}>{value}</span>
-    </li>
-  );
-}
-
-export default function App() {
-  const [health, setHealth] = useState<Health | null>(null);
-  const [clicks, setClicks] = useState(0);
-  const { data: session, isPending } = useSession();
 
   useEffect(() => {
-    fetch("/api/health")
-      .then((response) => response.json() as Promise<Health>)
-      .then(setHealth)
-      .catch(() => setHealth({ status: "degraded", checks: { api: "unreachable" } }));
-  }, []);
+    if (!flashPlayerId) return;
+    const timer = window.setTimeout(() => setFlashPlayerId(null), 1600);
+    return () => window.clearTimeout(timer);
+  }, [flashPlayerId]);
 
-  const sessionText = isPending
-    ? "checking"
-    : session
-      ? `signed in as ${session.user.email}`
-      : "not signed in";
+  function handleSave(game: Game) {
+    setGames((current) => [game, ...current]);
+    setSeasonId(game.seasonId);
+    setFlashPlayerId(game.winnerId);
+    setRecording(false);
+  }
+
+  function markAllSeen() {
+    setGames((current) => current.map((game) => (game.seen ? game : { ...game, seen: true })));
+  }
+
+  function selectPlayer(playerId: string) {
+    setSelectedPlayerId((current) => (current === playerId ? null : playerId));
+  }
 
   return (
-    <main className="mx-auto max-w-5xl space-y-6 p-8">
-      <header className="space-y-1">
-        <p className="text-sm text-muted-foreground">Vibe Code Boilerplate</p>
-        <h1 className="text-2xl font-semibold tracking-tight">Smoke test</h1>
-        <p className="text-muted-foreground">
-          Each block proves one part of the stack is installed and running.
-        </p>
+    <div id="top" className="min-h-dvh">
+      <header className="border-b-2 border-border">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 md:px-6">
+          <a href="#top" className="font-display text-3xl leading-none text-gold md:text-4xl">
+            MTGPod
+          </a>
+          <nav
+            aria-label="Sections"
+            className="order-last flex w-full items-center gap-5 md:order-none md:ml-6 md:w-auto"
+          >
+            <a href="#standings" className={NAV_LINK}>
+              Standings
+            </a>
+            <a href="#games" className={NAV_LINK}>
+              Games
+            </a>
+            <a href="#stats" className={NAV_LINK}>
+              Stats
+            </a>
+          </nav>
+          <Button
+            variant="pixel"
+            size="lg"
+            className="ml-auto h-11 px-4 md:h-10"
+            onClick={() => setRecording(true)}
+          >
+            Record a game
+          </Button>
+        </div>
+
+        <div className="mx-auto max-w-6xl px-4 pb-4 md:px-6">
+          <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+            <div>
+              <h1 className="font-display text-4xl leading-none md:text-5xl">{POD_NAME}</h1>
+              <p className="mt-1.5 text-[15px] text-ink-soft">Commander games, recorded by hand after play</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <label htmlFor="season" className="text-[15px] text-ink-soft">
+                Season
+              </label>
+              <select
+                id="season"
+                value={seasonId}
+                onChange={(event) => {
+                  setSeasonId(event.target.value as SeasonId);
+                  setSelectedPlayerId(null);
+                }}
+                className="h-10 border-2 border-border bg-card px-2 text-base text-foreground focus-visible:border-foreground"
+              >
+                {SEASONS.map((candidate) => (
+                  <option key={candidate.id} value={candidate.id}>
+                    {seasonLabel(candidate)}
+                  </option>
+                ))}
+              </select>
+              <p className="text-[15px] text-ink-soft">
+                {seasonGames.length} {seasonGames.length === 1 ? "game" : "games"} played
+              </p>
+            </div>
+          </div>
+        </div>
       </header>
 
-      <div className="grid gap-6 md:grid-cols-2">
-        <Card title="shadcn/ui button">
-          <p className="text-sm text-muted-foreground">
-            Clicked {clicks} {clicks === 1 ? "time" : "times"}.
-          </p>
-          <Button onClick={() => setClicks((count) => count + 1)}>Click me</Button>
-        </Card>
+      <main className="mx-auto grid max-w-6xl gap-x-8 gap-y-10 px-4 py-7 md:px-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
+        <section id="standings" className="min-w-0 lg:col-start-1 lg:row-start-1">
+          <Standings
+            standings={standings}
+            selectedPlayerId={selectedPlayerId}
+            unseenPlayerIds={unseenPlayerIds}
+            flashPlayerId={flashPlayerId}
+            onSelectPlayer={selectPlayer}
+          />
+        </section>
 
-        <Card title="Services">
-          <ul>
-            {health ? (
-              Object.entries(health.checks).map(([label, value]) => (
-                <Check key={label} label={label} value={value} />
-              ))
-            ) : (
-              <Check label="api" value="checking" />
-            )}
-            <Check label="session" value={session ? "ok" : "not signed in"} />
-          </ul>
-          <p className="text-xs text-muted-foreground">{sessionText}</p>
-        </Card>
+        <aside id="stats" className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          <PodStats leader={leader} pair={topPair} partners={partners} />
+        </aside>
 
-        <Card title="AG Grid" className="md:col-span-2">
-          <div className="h-56 w-full">
-            <AgGridReact
-              theme={themeQuartz}
-              rowData={gridRows}
-              columnDefs={gridColumns}
-              defaultColDef={{ resizable: true }}
-            />
-          </div>
-        </Card>
+        <section id="games" className="min-w-0 lg:col-start-1 lg:row-start-2">
+          <GameLog
+            games={seasonGames}
+            players={PLAYERS}
+            selectedPlayerId={selectedPlayerId}
+            unseenCount={unseenCount}
+            onMarkAllSeen={markAllSeen}
+            onClearSelection={() => setSelectedPlayerId(null)}
+          />
+        </section>
+      </main>
 
-        <Card title="ReactFlow" className="md:col-span-2">
-          {/* The "light" container keeps the canvas light when the system uses dark mode. */}
-          <div className="light h-56 w-full">
-            <ReactFlow nodes={flowNodes} edges={flowEdges} fitView />
-          </div>
-        </Card>
-      </div>
-    </main>
+      <footer className="mx-auto max-w-6xl px-4 pb-8 text-[15px] text-ink-faint md:px-6">
+        <p>
+          Sample data: {seasonGames.length} games in {seasonLabel(season)}, recorded by hand after play. Nothing is
+          connected to a database yet.
+        </p>
+      </footer>
+
+      <RecordGameDialog
+        open={recording}
+        season={season}
+        players={PLAYERS}
+        onClose={() => setRecording(false)}
+        onSave={handleSave}
+      />
+    </div>
   );
 }
+
+export default App;

@@ -1,0 +1,226 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-16T11:35:00.000Z",
+  "title": "Design System: MTGPod",
+  "extensions": {
+    "colorMeta": {
+      "cabinet-black": {
+        "role": "neutral",
+        "displayName": "Cabinet Black",
+        "canonical": "#0a0a0f",
+        "tonalRamp": ["#050507", "#08080c", "#0a0a0f", "#12121a", "#1c1c24", "#2a2a33", "#5a5a66", "#a6a6b4"]
+      },
+      "cabinet-panel": {
+        "role": "neutral",
+        "displayName": "Cabinet Panel",
+        "canonical": "#12121a",
+        "tonalRamp": ["#08080b", "#0d0d12", "#12121a", "#1a1a24", "#24242f", "#3a3a48", "#686878", "#b0b0c0"]
+      },
+      "cream-ink": {
+        "role": "neutral",
+        "displayName": "Cream Ink",
+        "canonical": "#f4efdc",
+        "tonalRamp": ["#2a2618", "#4a4227", "#7a6f45", "#a89a68", "#cbbd8c", "#e2d8b2", "#f4efdc", "#fbf8ee"]
+      },
+      "soft-ink": {
+        "role": "neutral",
+        "displayName": "Soft Ink",
+        "canonical": "#cfc8ad",
+        "tonalRamp": ["#2a2619", "#4d462f", "#777052", "#a09a78", "#bcb595", "#cfc8ad", "#e2dcc7", "#f2eee1"]
+      },
+      "faint-ink": {
+        "role": "neutral",
+        "displayName": "Faint Ink",
+        "canonical": "#a6a08a",
+        "tonalRamp": ["#242118", "#403b2b", "#635d47", "#878066", "#9b957f", "#a6a08a", "#c4bfae", "#e6e3da"]
+      },
+      "row-rule": {
+        "role": "neutral",
+        "displayName": "Row Rule",
+        "canonical": "#2a2a33",
+        "tonalRamp": ["#0e0e12", "#18181e", "#22222a", "#2a2a33", "#3a3a46", "#5a5a68", "#8e8e9c", "#c9c9d4"]
+      },
+      "cell-empty": {
+        "role": "neutral",
+        "displayName": "Empty Cell",
+        "canonical": "#262631",
+        "tonalRamp": ["#0d0d12", "#17171d", "#1f1f27", "#262631", "#34343f", "#51515e", "#85858f", "#c4c4cc"]
+      },
+      "arcade-gold": {
+        "role": "secondary",
+        "displayName": "Arcade Gold",
+        "canonical": "#f2c14e",
+        "tonalRamp": ["#3a2a08", "#61470e", "#8f6a16", "#bf9024", "#f2c14e", "#f5d37c", "#f9e3ac", "#fdf2d8"]
+      },
+      "amber-mark": {
+        "role": "tertiary",
+        "displayName": "Amber Mark",
+        "canonical": "#f2a93b",
+        "tonalRamp": ["#3a2308", "#613b0e", "#8f5916", "#bf7d24", "#f2a93b", "#f5c06c", "#f9d8a6", "#fdeed4"]
+      },
+      "action-red": {
+        "role": "primary",
+        "displayName": "Action Red",
+        "canonical": "#ef4b3a",
+        "tonalRamp": ["#3a0f0a", "#611a12", "#8f261a", "#bf3626", "#ef4b3a", "#f47466", "#f8a79d", "#fcd6d1"]
+      },
+      "action-ink": {
+        "role": "primary",
+        "displayName": "Action Ink",
+        "canonical": "#160c09",
+        "tonalRamp": ["#080403", "#100907", "#160c09", "#24140f", "#3a231b", "#5a3a2c", "#93705c", "#d4bdb1"]
+      },
+      "mana-white": {
+        "role": "data",
+        "displayName": "Mana White",
+        "canonical": "#f1ead0",
+        "tonalRamp": ["#3a3628", "#615a43", "#8f865f", "#bfb482", "#d9d1b4", "#e6dfc4", "#f1ead0", "#f8f5e7"]
+      },
+      "mana-blue": {
+        "role": "data",
+        "displayName": "Mana Blue",
+        "canonical": "#3b9ae1",
+        "tonalRamp": ["#0a2438", "#103c5c", "#175a8a", "#2380bd", "#3b9ae1", "#67b4e8", "#9bcff0", "#d3e9f9"]
+      },
+      "mana-black": {
+        "role": "data",
+        "displayName": "Mana Black",
+        "canonical": "#1d1b22",
+        "tonalRamp": ["#08070a", "#111014", "#1d1b22", "#2b2830", "#3d3942", "#5a5560", "#8a8490", "#d9d5dc"]
+      },
+      "mana-red": {
+        "role": "data",
+        "displayName": "Mana Red",
+        "canonical": "#ef4b3a",
+        "tonalRamp": ["#3a0f0a", "#611a12", "#8f261a", "#bf3626", "#ef4b3a", "#f47466", "#f8a79d", "#fcd6d1"]
+      },
+      "mana-green": {
+        "role": "data",
+        "displayName": "Mana Green",
+        "canonical": "#3fa65b",
+        "tonalRamp": ["#0a2614", "#103c20", "#175a30", "#238044", "#3fa65b", "#69be80", "#9cd5ac", "#d3ecd9"]
+      }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Scoreboard Display", "purpose": "Pod title and 48px scores; never below 24px." },
+      "headline": { "displayName": "Section Heading", "purpose": "Section titles at 32px / 30px." },
+      "body": { "displayName": "Readable Pixel Body", "purpose": "Everything read as text, 16px." },
+      "secondary": { "displayName": "Supporting Pixel", "purpose": "Commander sublines, pairings, metadata at 15px." },
+      "label": { "displayName": "Uppercase Label", "purpose": "Table headers, panel labels, tags, initials at 13px." }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "new-mark-blink",
+        "value": "pixel-blink 1.2s steps(2, end) infinite",
+        "purpose": "The amber NEW tag on a game, until it is acknowledged."
+      },
+      {
+        "name": "score-flash",
+        "value": "score-flash 1.1s steps(5, end) 1",
+        "purpose": "Amber background flash on the standings row whose game was just recorded."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "prefers-reduced-motion: reduce",
+        "purpose": "All animation collapses to 0.01ms; the NEW tag still reads as a static tag."
+      }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The only pressed-able element that carries Action Red, for Record a game and Save game.",
+      "html": "<button class=\"ds-btn-primary\" type=\"button\">RECORD A GAME</button>",
+      "css": ".ds-btn-primary { height: 44px; padding: 0 16px; border: 2px solid var(--primary); background: var(--primary); color: var(--primary-foreground); font-family: \"Pixelify Sans\", ui-monospace, monospace; font-size: 15px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; line-height: 1; border-radius: 0; cursor: pointer; transition: background-color 150ms linear; } .ds-btn-primary:hover { background: color-mix(in srgb, var(--primary) 90%, #000); } .ds-btn-primary:focus-visible { outline: 2px solid var(--foreground); outline-offset: 2px; } .ds-btn-primary:active { transform: translateY(1px); } .ds-btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }"
+    },
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Secondary controls such as Mark all seen and Cancel.",
+      "html": "<button class=\"ds-btn-outline\" type=\"button\">MARK ALL SEEN</button>",
+      "css": ".ds-btn-outline { height: 36px; padding: 0 8px; border: 2px solid var(--ink-soft); background: transparent; color: var(--foreground); font-family: \"Pixelify Sans\", ui-monospace, monospace; font-size: 15px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; line-height: 1; border-radius: 0; cursor: pointer; transition: border-color 150ms linear, background-color 150ms linear; } .ds-btn-outline:hover { border-color: var(--foreground); background: color-mix(in srgb, var(--foreground) 10%, transparent); } .ds-btn-outline:focus-visible { outline: 2px solid var(--foreground); outline-offset: 2px; }"
+    },
+    {
+      "name": "Mana Pips",
+      "kind": "custom",
+      "description": "A deck's color identity as 14px/16px square pips; the one place the five data colors appear.",
+      "html": "<span class=\"ds-pips\" role=\"img\" aria-label=\"Color identity: white, blue, black, green\"><span class=\"ds-pip ds-pip-w\"></span><span class=\"ds-pip ds-pip-u\"></span><span class=\"ds-pip ds-pip-b\"></span><span class=\"ds-pip ds-pip-g\"></span></span>",
+      "css": ".ds-pips { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; } .ds-pip { display: inline-block; width: 16px; height: 16px; } .ds-pip-w { background: var(--pip-w); } .ds-pip-u { background: var(--pip-u); } .ds-pip-b { background: var(--pip-b); border: 1px solid var(--ink-soft); } .ds-pip-r { background: var(--pip-r); } .ds-pip-g { background: var(--pip-g); } @media (max-width: 767px) { .ds-pip { width: 14px; height: 14px; } }"
+    },
+    {
+      "name": "Win-rate Bar",
+      "kind": "custom",
+      "description": "Ten whole cells; filled cells are Cream Ink, empty cells Empty Cell, with the exact percentage beside.",
+      "html": "<span class=\"ds-rate\" aria-hidden=\"true\"><span class=\"ds-rate-cell is-on\"></span><span class=\"ds-rate-cell is-on\"></span><span class=\"ds-rate-cell is-on\"></span><span class=\"ds-rate-cell is-on\"></span><span class=\"ds-rate-cell\"></span><span class=\"ds-rate-cell\"></span><span class=\"ds-rate-cell\"></span><span class=\"ds-rate-cell\"></span><span class=\"ds-rate-cell\"></span><span class=\"ds-rate-cell\"></span></span>",
+      "css": ".ds-rate { display: inline-flex; align-items: flex-end; gap: 2px; } .ds-rate-cell { width: 8px; height: 14px; background: var(--cell); } .ds-rate-cell.is-on { background: var(--foreground); } @media (max-width: 767px) { .ds-rate { gap: 1px; } .ds-rate-cell { width: 6px; height: 12px; } }"
+    },
+    {
+      "name": "Status Tag",
+      "kind": "chip",
+      "refersTo": "new-mark",
+      "description": "Printed state: the amber NEW mark or a cream-bordered flavor tag.",
+      "html": "<span class=\"ds-tag ds-tag-new\">NEW</span> <span class=\"ds-tag\">TURN 1 SOL RING</span>",
+      "css": ".ds-tag { display: inline-block; padding: 2px 6px; border: 2px solid color-mix(in srgb, var(--ink-soft) 70%, transparent); color: var(--ink-soft); font-family: \"Pixelify Sans\", ui-monospace, monospace; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; line-height: 1.3; } .ds-tag-new { border: 0; background: var(--amber); color: var(--background); }"
+    },
+    {
+      "name": "Stat Panel",
+      "kind": "card",
+      "refersTo": "stat-panel",
+      "description": "A cream-framed panel for a headline stat: label, big Jersey number, supporting line.",
+      "html": "<section class=\"ds-panel\"><h2 class=\"ds-panel-label\">TOP COMMANDER</h2><p class=\"ds-panel-number\">5 <span class=\"ds-panel-unit\">wins</span></p><p class=\"ds-panel-line\">Atraxa, Praetors' Voice</p></section>",
+      "css": ".ds-panel { border: 2px solid var(--foreground); padding: 16px; color: var(--foreground); } .ds-panel-label { margin: 0; font-family: \"Pixelify Sans\", ui-monospace, monospace; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft); } .ds-panel-number { margin: 12px 0 0; font-family: \"Jersey 15\", ui-monospace, monospace; font-size: 48px; line-height: 1; } .ds-panel-unit { font-family: \"Pixelify Sans\", ui-monospace, monospace; font-size: 15px; color: var(--ink-soft); } .ds-panel-line { margin: 8px 0 0; font-family: \"Pixelify Sans\", ui-monospace, monospace; font-size: 15px; color: var(--ink-soft); }"
+    },
+    {
+      "name": "Standings Row",
+      "kind": "custom",
+      "description": "The signature composite: rank, player with initials, pips and commander, wins, whole-cell rate.",
+      "html": "<div class=\"ds-row\"><span class=\"ds-rank is-first\">1</span><span class=\"ds-player\"><span class=\"ds-name\">PRIYA</span><span class=\"ds-initials\">PRI</span></span><span class=\"ds-wins\">5</span><span class=\"ds-rate-cell is-on\"></span></div>",
+      "css": ".ds-row { display: grid; grid-template-columns: 56px minmax(0, 1fr) 64px auto; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 2px solid var(--border); } .ds-rank { font-family: \"Jersey 15\", ui-monospace, monospace; font-size: 48px; line-height: 1; color: var(--foreground); } .ds-rank.is-first { color: var(--gold); } .ds-player { display: flex; align-items: center; gap: 8px; } .ds-name { font-family: \"Pixelify Sans\", ui-monospace, monospace; font-size: 16px; font-weight: 700; text-transform: uppercase; } .ds-initials { border: 1px solid var(--border); padding: 0 6px; font-family: \"Jersey 15\", ui-monospace, monospace; font-size: 15px; color: var(--ink-soft); } .ds-wins { font-family: \"Jersey 15\", ui-monospace, monospace; font-size: 30px; text-align: right; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The High-Score Cabinet",
+    "overview": "MTGPod is the screen at the end of an arcade game: a black cabinet face where the season's names and scores stay lit after the cards are packed away. It is a working screen, not a pavilion. The visitor reads the standings first, and the world enters only through type, palette, density and one signature move: the ranked score table whose changed rows hold a mark until they are seen.\n\nThe ground is a screen's black, the ink is warm cream, and first place burns arcade gold. Everything is flat, square and drawn in 2px rules, because a cabinet draws with pixels rather than shadows. Magic arrives as five mana-color pips on every deck; never as card frames, parchment, or bevels.\n\nDeliberately refused: the neutral stats dashboard (white cards, blue accent, rounded stat tiles) and the parchment card-frame homage. Neither is a fallback when the screen feels plain.",
+    "keyCharacteristics": [
+      "Near-black cabinet ground with warm cream ink and no radius anywhere.",
+      "Arcade gold for rank one only; amber for unsettled change; one saturated red for the single action.",
+      "Jersey 15 for scores and headings, Pixelify Sans for everything read, both self-hosted.",
+      "Mana identity as 16px color pips; win rates as ten whole cells.",
+      "State is printed, not glowing: tags, held marks, a dimmed row."
+    ],
+    "rules": [
+      { "name": "The One Action Red Rule", "body": "Saturated red sits only on something that can be pressed. If red is not doing a job, it is decoration and must go.", "section": "colors" },
+      { "name": "The Printed Marks Rule", "body": "State is a printed tag, a filled cell, a dimmed row or a held mark. No glows, no halos, no colored shadows.", "section": "colors" },
+      { "name": "The Read-It-First Rule", "body": "The pixel voice is the world, not a costume: no text below 13px, nothing read as body copy below 15px, and no pixel display face under 24px. Long copy stays short; this system reads in lines, not paragraphs.", "section": "typography" },
+      { "name": "The Cell Armature Rule", "body": "Bars, pips, rank markers and rules snap to the 2px cell grid. A win rate fills whole cells, never a partial-width fill; the exact percentage sits beside it.", "section": "layout" },
+      { "name": "The Fixed Columns Rule", "body": "Columns do not move when a game's state changes. A flagged game restyles its own row in place, so the table is scannable across states.", "section": "layout" },
+      { "name": "The Flat Screen Rule", "body": "If a surface needs a shadow to separate, it needs a rule or a tonal step instead. Faked physicality (CSS bevels, embossing, stamped metal) is refused.", "section": "elevation" },
+      { "name": "The No Radius Rule", "body": "Nothing is rounded. A rounded corner would be the only soft shape in a system built from cells.", "section": "shapes" }
+    ],
+    "dos": [
+      "Do keep red (#ef4b3a) exclusively for actions that can be pressed.",
+      "Do use Arcade Gold (#f2c14e) only for rank one and the wordmark.",
+      "Do draw win rates in whole cells and put the exact percentage beside the bar.",
+      "Do hold a NEW mark until it is acknowledged, and dim other rows rather than removing them.",
+      "Do set body text in Pixelify Sans at 16px (15px for secondary) and reserve Jersey 15 for 24px and above.",
+      "Do keep every border at 2px and every radius at 0.",
+      "Do label sample data in the footer and inside the record dialog."
+    ],
+    "donts": [
+      "Don't add rounded corners, shadows, bevels, gradients, or glows — the screen is flat.",
+      "Don't use cream or other tinted text on Action Red; Action Ink exists for contrast.",
+      "Don't use the mana pips as decoration; they encode color identity.",
+      "Don't let pixel type drop below 13px, or set paragraphs in a pixel display face.",
+      "Don't copy card frames, parchment textures, or the Magic logo; the world is a screen, not a card."
+    ]
+  }
+}

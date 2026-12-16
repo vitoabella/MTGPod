@@ -1,0 +1,202 @@
+---
+name: MTGPod
+description: A Commander pod's season, set as the arcade high-score table.
+colors:
+  cabinet-black: "#0a0a0f"
+  cabinet-panel: "#12121a"
+  cream-ink: "#f4efdc"
+  soft-ink: "#cfc8ad"
+  faint-ink: "#a6a08a"
+  row-rule: "#2a2a33"
+  cell-empty: "#262631"
+  arcade-gold: "#f2c14e"
+  amber-mark: "#f2a93b"
+  action-red: "#ef4b3a"
+  action-ink: "#160c09"
+  mana-white: "#f1ead0"
+  mana-blue: "#3b9ae1"
+  mana-black: "#1d1b22"
+  mana-red: "#ef4b3a"
+  mana-green: "#3fa65b"
+typography:
+  display:
+    fontFamily: "Jersey 15, ui-monospace, monospace"
+    fontSize: "3rem"
+    fontWeight: 400
+    lineHeight: 1
+    letterSpacing: "0.02em"
+  headline:
+    fontFamily: "Jersey 15, ui-monospace, monospace"
+    fontSize: "2rem"
+    fontWeight: 400
+    lineHeight: 1
+  body:
+    fontFamily: "Pixelify Sans, ui-monospace, monospace"
+    fontSize: "1rem"
+    fontWeight: 400
+    lineHeight: 1.4
+  secondary:
+    fontFamily: "Pixelify Sans, ui-monospace, monospace"
+    fontSize: "0.9375rem"
+    fontWeight: 400
+    lineHeight: 1.4
+  label:
+    fontFamily: "Pixelify Sans, ui-monospace, monospace"
+    fontSize: "0.8125rem"
+    fontWeight: 700
+    lineHeight: 1.3
+    letterSpacing: "0.08em"
+rounded:
+  none: "0px"
+spacing:
+  cell: "2px"
+  xs: "4px"
+  sm: "8px"
+  md: "16px"
+  lg: "24px"
+  xl: "40px"
+components:
+  button-primary:
+    backgroundColor: "{colors.action-red}"
+    textColor: "{colors.action-ink}"
+    rounded: "{rounded.none}"
+    padding: "0 16px"
+    height: "44px"
+  button-outline:
+    backgroundColor: "{colors.cabinet-black}"
+    textColor: "{colors.cream-ink}"
+    rounded: "{rounded.none}"
+    padding: "0 8px"
+    height: "36px"
+  stat-panel:
+    backgroundColor: "{colors.cabinet-black}"
+    textColor: "{colors.cream-ink}"
+    rounded: "{rounded.none}"
+    padding: "16px"
+  new-mark:
+    backgroundColor: "{colors.amber-mark}"
+    textColor: "{colors.cabinet-black}"
+---
+
+# Design System: MTGPod
+
+## Overview
+**Creative North Star: "The High-Score Cabinet"**
+
+MTGPod is the screen at the end of an arcade game: a black cabinet face where the season's names and scores stay lit after the cards are packed away. It is a working screen, not a pavilion. The visitor reads the standings first, and the world enters only through type, palette, density and one signature move: the ranked score table whose changed rows hold a mark until they are seen.
+
+The ground is a screen's black, the ink is warm cream, and first place burns arcade gold. Everything is flat, square and drawn in 2px rules, because a cabinet draws with pixels rather than shadows. Magic arrives as five mana-color pips on every deck; never as card frames, parchment, or bevels.
+
+Deliberately refused: the neutral stats dashboard (white cards, blue accent, rounded stat tiles) and the parchment card-frame homage. Neither is a fallback when the screen feels plain.
+
+**Key Characteristics:**
+- Near-black cabinet ground with warm cream ink and no radius anywhere.
+- Arcade gold for rank one only; amber for unsettled change; one saturated red for the single action.
+- Jersey 15 for scores and headings, Pixelify Sans for everything read, both self-hosted.
+- Mana identity as 16px color pips; win rates as ten whole cells.
+- State is printed, not glowing: tags, held marks, a dimmed row.
+
+## Colors
+A screen palette of near-black and cream, with two reserved accents and five data colors.
+
+### Primary
+- **Action Red** (#ef4b3a): the only saturated action color. It appears on the Record a game button and the Save game button, nowhere else. Text on it is Action Ink (#160c09), which clears 4.5:1 where cream would not.
+
+### Secondary
+- **Arcade Gold** (#f2c14e): first place in the standings and the wordmark. A player at rank 1, and the product's own name — no other text.
+
+### Tertiary
+- **Amber Mark** (#f2a93b): unsettled state. The NEW tag on a game and the dot beside a player who won an unseen game. It clears to nothing once the mark is acknowledged.
+
+### Neutral
+- **Cabinet Black** (#0a0a0f): the page and panel ground.
+- **Cabinet Panel** (#12121a): inputs, the dialog, and the surface behind raised controls.
+- **Cream Ink** (#f4efdc): primary text, rank numerals, filled rate cells.
+- **Soft Ink** (#cfc8ad): secondary text, table headers, commanders, dates.
+- **Faint Ink** (#a6a08a): the game count, footer note, and quiet metadata.
+- **Row Rule** (#2a2a33): 2px row and section rules; the quiet border.
+- **Empty Cell** (#262631): unfilled cells in a win-rate bar.
+
+### Data
+- **Mana White** (#f1ead0), **Mana Blue** (#3b9ae1), **Mana Black** (#1d1b22), **Mana Red** (#ef4b3a), **Mana Green** (#3fa65b): the five color identities, as square pips. Mana Black carries a 1px soft-ink border so it reads on black. Mana Red is the same value as Action Red because it encodes a color, not an action.
+
+### Named Rules
+**The One Action Red Rule.** Saturated red sits only on something that can be pressed. If red is not doing a job, it is decoration and must go.
+
+**The Printed Marks Rule.** State is a printed tag, a filled cell, a dimmed row or a held mark. No glows, no halos, no colored shadows.
+
+## Typography
+**Display Font:** Jersey 15 (with ui-monospace, monospace) — a tall, condensed scoreboard face; it carries the title, headings, ranks and scores.
+**Body Font:** Pixelify Sans (with ui-monospace, monospace) — a pixel face with a generous x-height, set for reading rather than atmosphere.
+
+### Hierarchy
+- **Display** (Jersey 15, 400, 48px / 1 desktop, 40px / 1 mobile, 0.02em): the pod title; section headings step down to 32px. Never used below 24px.
+- **Score** (Jersey 15, 400): rank numerals at 48px desktop and 36px mobile, wins at 36px, stat numbers at 48px — tabular and fixed-width by nature of the face.
+- **Body** (Pixelify Sans, 400, 16px / 1.4): player names, commander names, game lines, form labels at 16px and above.
+- **Secondary** (Pixelify Sans, 400, 15px / 1.4, Soft Ink): supporting lines, commander sublines, pairings.
+- **Label** (Pixelify Sans, 700, 13px / 1.3, uppercase, 0.08em): table headers, panel labels, initials chips, tags.
+
+### Named Rules
+**The Read-It-First Rule.** The pixel voice is the world, not a costume: no text below 13px, nothing read as body copy below 15px, and no pixel display face under 24px. Long copy stays short; this system reads in lines, not paragraphs.
+
+## Layout
+- Content is capped at 1152px with 16px gutters on phones and 24px from the md breakpoint.
+- From 1024px the page is two columns: the standing and game log in `minmax(0,1fr)` and a 336px rail of stat panels; below that, the rail stacks between the standings and the log.
+- Section separation is 40px on phones and a 32px column gap on desktop; panels carry 16px internal padding and rows 12px vertical padding.
+- Tables keep fixed column tracks — rank, player, wins, rate — separated by 2px Row Rule lines. On phones the commander, its pips and the game count live inside the player cell so four columns still fit at 390px.
+- The page band order is: top bar (wordmark, section anchors, action), pod band (title, season switcher, game count), standings, rail, game log, footer.
+- Breakpoints follow Tailwind's defaults in use: 640, 768 (game log alignment), 1024 (rail).
+
+### Named Rules
+**The Cell Armature Rule.** Bars, pips, rank markers and rules snap to the 2px cell grid. A win rate fills whole cells, never a partial-width fill; the exact percentage sits beside it.
+
+**The Fixed Columns Rule.** Columns do not move when a game's state changes. A flagged game restyles its own row in place, so the table is scannable across states.
+
+## Elevation & Depth
+No shadows, no bevels, no embossing: a cabinet screen is flat. Depth is tonal and optical — Cabinet Panel (#12121a) lifts out of Cabinet Black (#0a0a0f), 2px rules divide rows, and the highlight panels use a cream border while the quiet list uses Row Rule. The only overlay is the modal dialog, whose backdrop is `rgb(5 5 9 / 0.82)`.
+
+### Named Rules
+**The Flat Screen Rule.** If a surface needs a shadow to separate, it needs a rule or a tonal step instead. Faked physicality (CSS bevels, embossing, stamped metal) is refused.
+
+## Shapes
+- Radius is 0 everywhere: buttons, inputs, panels, tags, the dialog, the season select.
+- Borders are 2px. Cream borders mark the two highlight panels and the dialog; Row Rule borders mark rows, the quiet panel, and inputs.
+- Mana pips are 14px squares on phones and 16px on desktop, with a 1px border on black.
+- Win-rate cells are 6×12px at 1px gaps on phones and 8×14px at 2px gaps on desktop.
+- Tags and initials chips are 2px-bordered squares with 2–6px padding.
+
+### Named Rules
+**The No Radius Rule.** Nothing is rounded. A rounded corner would be the only soft shape in a system built from cells.
+
+## Components
+**Buttons.** A square 2px-bordered block in Label type, uppercase. Primary is Action Red with Action Ink text and stands 44px on phones, 40px from md; Outline is transparent with a Soft Ink border and Cream Ink text, and its border brightens to cream on hover. Focus is a 2px cream outline at 2px offset; hover deepens the primary fill; disabled drops to 50% opacity.
+
+**Panels.** Two kinds. Highlight panels (top commander, most paired) are 2px cream-bordered, 16px padded, with a 13px uppercase Soft Ink label, a 48px Jersey number and a 15px supporting line. The pairing list panel uses a Row Rule border and 15px rows with 1px Row Rule separators.
+
+**Standings row.** Rank numeral (gold at 1, cream otherwise), player name as a toggle button with an initials chip, a 14px/16px pip row plus commander and game count on a secondary line, wins right-aligned, and a whole-cell rate bar with its percentage. Pressing a player dims the other rows to 40% rather than hiding them; the game log dims rows the player was not in. The row flashes amber for 1.1s when a game is recorded, and holds a 1px Amber square beside the initials until the unseen game is acknowledged.
+
+**Game log entry.** Date in Jersey at Soft Ink, winner in uppercase Body, commander with pips in Soft Ink, flavor tags as 2px Soft Ink-bordered squares, a NEW tag in Amber with Cabinet Black text, and a "vs" line of opponents. The NEW tag blinks on a 1.2s steps(2) cycle; reduced-motion turns it off.
+
+**Inputs.** The season select and the date field are 2px Row Rule bordered, Cabinet Panel ground, 16px text, 40px tall; focus replaces the border with cream. Checkboxes and radio options are square: a 20px box that fills Arcade Gold with a 4px Cabinet Panel inset when checked; the winner options are full-width bordered labels that take a gold border and a 10% gold tint when selected.
+
+**Dialog.** Native modal, square, 2px cream border, Cabinet Panel ground, max 576px wide and the viewport height minus 32px. Label headings, 16px fields, inline red-bordered error text, and a sticky action row so Save stays reachable while the form scrolls.
+
+**Navigation and footer.** Section anchors are 13px uppercase Soft Ink labels that brighten to cream. The wordmark is the only gold text outside the table. The footer states that the data is sample data and that nothing is saved, in Faint Ink.
+
+## Do's and Don'ts
+
+### Do:
+- **Do** keep red (#ef4b3a) exclusively for actions that can be pressed.
+- **Do** use Arcade Gold (#f2c14e) only for rank one and the wordmark.
+- **Do** draw win rates in whole cells and put the exact percentage beside the bar.
+- **Do** hold a NEW mark until it is acknowledged, and dim other rows rather than removing them.
+- **Do** set body text in Pixelify Sans at 16px (15px for secondary) and reserve Jersey 15 for 24px and above.
+- **Do** keep every border at 2px and every radius at 0.
+- **Do** label sample data in the footer and inside the record dialog.
+
+### Don't:
+- **Don't** add rounded corners, shadows, bevels, gradients, or glows — the screen is flat.
+- **Don't** use cream or other tinted text on Action Red; Action Ink exists for contrast.
+- **Don't** use the mana pips as decoration; they encode color identity.
+- **Don't** let pixel type drop below 13px, or set paragraphs in a pixel display face.
+- **Don't** copy card frames, parchment textures, or the Magic logo; the world is a screen, not a card.
