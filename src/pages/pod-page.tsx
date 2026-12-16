@@ -3,10 +3,14 @@ import { Link, useParams, useSearchParams } from "react-router";
 
 import { AddPlayerDialog } from "@/components/add-player-dialog";
 import { AwardScreen } from "@/components/awards/award-screen";
+import { Board } from "@/components/board";
+import { Breadcrumbs } from "@/components/breadcrumbs";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { GameHistoryControls } from "@/components/game-history-controls";
 import { GameLog } from "@/components/game-log";
+import { Hint } from "@/components/hint";
 import { PixelSelect } from "@/components/pixel-select";
+import { PixelTooltip } from "@/components/pixel-tooltip";
 import { PodRecord } from "@/components/pod-record";
 import { PlayerPreviewProvider } from "@/components/player-preview";
 import { PodStats } from "@/components/pod-stats";
@@ -21,7 +25,10 @@ import { api, isApiRequestError, messageForError } from "@/lib/api";
 import { playerPagePath } from "@/lib/claim-token";
 import {
   DEFAULT_HISTORY_CHOICES,
+  EVERY_SEASON_LABEL,
   hasHistoryChoices,
+  historySeasonId,
+  historySeasonLabel,
   readHistoryChoices,
   readSeasonParam,
   toGameHistoryQuery,
@@ -35,6 +42,7 @@ import { playSaveChime, playTap } from "@/lib/sound";
 import {
   defaultSeasonId,
   gameCountLabel,
+  isAllTime,
   seasonByIdOrNull,
   seasonIdForDate,
   seasonOptions,
@@ -46,7 +54,7 @@ import {
   seenThroughMoment,
   writeSeenThrough,
 } from "@/lib/seen";
-import { replayAward } from "@/lib/trophy-view";
+import { gameAwardEvent, replayAward } from "@/lib/trophy-view";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { formatGameDate, podPath } from "@/lib/pod-view";
 import type { GameSaveDraft } from "@/lib/idempotency";
@@ -150,7 +158,10 @@ export function PodPage() {
   const requestedSeasonId = readSeasonParam(searchParams, availableSeasonIds);
   const seasonId = podData ? (requestedSeasonId ?? defaultSeasonId(podData.pod.seasonIds)) : null;
   const season = seasonId ? seasonByIdOrNull(seasonId) : null;
-  const historyChoices = useMemo(() => readHistoryChoices(searchParams), [searchParams]);
+  const historyChoices = useMemo(
+    () => readHistoryChoices(searchParams, availableSeasonIds),
+    [searchParams, availableSeasonIds],
+  );
   const historyQuery = seasonId ? toGameHistoryQuery(historyChoices, seasonId) : null;
   const historyQueryKey = historyQuery ? JSON.stringify(historyQuery) : "";
   const filteredHistory = hasHistoryChoices(historyChoices);
@@ -158,7 +169,7 @@ export function PodPage() {
   const setSeason = useCallback(
     (id: string, silent = false) => {
       if (!silent) playTap();
-      if (podData && !podData.pod.seasonIds.includes(id)) setExtraSeasonId(id);
+      if (podData && !isAllTime(id) && !podData.pod.seasonIds.includes(id)) setExtraSeasonId(id);
       setSearchParams(
         (previous) => {
           const next = writeSeasonParam(previous, id);
@@ -177,17 +188,17 @@ export function PodPage() {
       if (
         patch.playerId !== undefined ||
         patch.flavor !== undefined ||
-        patch.allSeasons !== undefined ||
+        patch.season !== undefined ||
         patch.sort !== undefined
       ) {
         playTap();
       }
       setSearchParams(
-        (previous) => writeHistoryChoices(previous, { ...readHistoryChoices(previous), ...patch }),
+        (previous) => writeHistoryChoices(previous, { ...readHistoryChoices(previous, availableSeasonIds), ...patch }),
         { replace: true },
       );
     },
-    [setSearchParams],
+    [setSearchParams, availableSeasonIds],
   );
 
   const clearHistory = useCallback(() => {
@@ -436,22 +447,37 @@ export function PodPage() {
     [games, seenThrough],
   );
 
+  // The amber dot beside a player belongs to the standings, so it counts only
+  // the unseen games of the season the standings show, or of any season for All time.
   const unseenPlayerIds = useMemo(
     () =>
       new Set(
-        games.filter((game) => unseenGameIds.has(game.id)).map((game) => game.winnerId),
+        games
+          .filter((game) => unseenGameIds.has(game.id) && (isAllTime(seasonId) || seasonIdForDate(game.playedOn) === seasonId))
+          .map((game) => game.winnerId),
       ),
-    [games, unseenGameIds],
+    [games, unseenGameIds, seasonId],
   );
 
   const topPair = stats?.pairs[0] ?? null;
   const leader = stats?.commanders[0] ?? null;
+  // The standings and the two figures beside them cover one season, or every season for All time.
+  const allTime = isAllTime(seasonId);
 
   const switcherOptions = useMemo(() => {
     const ids = [...(podData?.pod.seasonIds ?? [])];
-    if (seasonId && !ids.includes(seasonId)) ids.unshift(seasonId);
-    return seasonOptions(ids);
+    if (seasonId && !ids.includes(seasonId) && !isAllTime(seasonId)) ids.unshift(seasonId);
+    return seasonOptions(ids, { allTime: true });
   }, [podData?.pod.seasonIds, seasonId]);
+
+  /** The seasons the game history's own picker offers: every season but All time, which has its own choice there. */
+  const historySeasonOptions = useMemo(
+    () =>
+      switcherOptions
+        .filter((option) => !isAllTime(option.id))
+        .map((option) => ({ value: option.id, label: option.label })),
+    [switcherOptions],
+  );
 
   const gameCount = stats?.standings.reduce((total, row) => total + row.wins, 0) ?? 0;
 
@@ -610,7 +636,9 @@ export function PodPage() {
   }
 
   const { pod, players, access } = podData;
-  const hasGamesElsewhere = pod.seasonIds.some((id) => id !== seasonId);
+  // The season the history reads may be another one than the standings show.
+  const shownSeasonId = historySeasonId(historyChoices, seasonId ?? "");
+  const hasGamesElsewhere = shownSeasonId !== null && pod.seasonIds.some((id) => id !== shownSeasonId);
   const playerHref = (playerId: string) => playerPagePath(slug, playerId);
   const skin = podSkinOf(pod);
 
@@ -650,28 +678,44 @@ export function PodPage() {
         }
       />
 
-      <div className="mx-auto w-full max-w-6xl px-4 pb-4 pt-5 md:px-6">
-        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+      <div className="mx-auto w-full max-w-6xl px-4 md:px-6">
+        <Breadcrumbs items={[{ label: "Home", to: "/" }, { label: pod.name }]} className="pt-2" />
+
+        <div className="mt-3 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
           <div className="min-w-0">
             <h1 className="font-display text-4xl leading-none break-words md:text-5xl">{pod.name}</h1>
             <p className="mt-1.5 text-[15px] text-ink-soft">
               {pod.tagline ?? "Commander games, recorded by hand after play"}
             </p>
-            <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] uppercase tracking-[0.08em] text-ink-faint">
-              <span className="border border-border px-1.5 py-0.5">{pod.isPrivate ? "Private pod" : "Public pod"}</span>
-              <span>
-                {pod.isPrivate
-                  ? "Only the pod's members see the games. Standings and stats stay public."
-                  : "Anyone with the link can see the games."}
-              </span>
+            <p className="mt-2 flex items-center text-[13px] uppercase tracking-[0.08em] text-ink-faint">
+              <PixelTooltip
+                label="Who can see the games"
+                content={
+                  pod.isPrivate
+                    ? "Only the pod's members see the games. Standings and stats stay public."
+                    : "Anyone with the link can see the games."
+                }
+              >
+                <button
+                  type="button"
+                  className="cursor-help border border-border px-1.5 py-0.5 text-[13px] uppercase tracking-[0.08em] hover:border-foreground hover:text-foreground focus-visible:border-foreground"
+                >
+                  {pod.isPrivate ? "Private pod" : "Public pod"}
+                </button>
+              </PixelTooltip>
             </p>
           </div>
 
           <div className="flex w-full flex-wrap items-start gap-3 sm:w-auto">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <label htmlFor="season" className="text-[15px] text-ink-soft">
-                Season
-              </label>
+              <span className="flex items-center gap-1.5">
+                <label htmlFor="season" className="text-[15px] text-ink-soft">
+                  Season
+                </label>
+                <Hint label="How the seasons run">
+                  Seasons run January–April, May–August and September–December.
+                </Hint>
+              </span>
               <PixelSelect
                 id="season"
                 value={seasonId ?? ""}
@@ -694,11 +738,11 @@ export function PodPage() {
             className="mt-4 border-2 border-foreground px-4 py-3"
           >
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <p className="text-[15px]">
+              <p className="flex items-center gap-2 text-[15px]">
                 <span className="font-bold uppercase tracking-wide">
                   {access.isOwner ? "You own this pod." : "You can record games here."}
-                </span>{" "}
-                <span className="text-ink-soft">
+                </span>
+                <Hint label="How you hold this pod">
                   {access.isOwner
                     ? ownerKey
                       ? "This browser holds the owner key."
@@ -708,7 +752,7 @@ export function PodPage() {
                     : access.user
                       ? `Signed in as ${access.user.name}.`
                       : "This browser holds the owner key."}
-                </span>
+                </Hint>
               </p>
               <div className="ml-auto flex flex-wrap items-center gap-2">
                 {access.isOwner ? (
@@ -763,63 +807,81 @@ export function PodPage() {
             ) : null}
           </section>
         ) : null}
-
-        {overviewStatus === "loading" && !overview ? (
-          <LoadingPanel label="Loading the pod record" note="Counting every season, trophy and game night." />
-        ) : overviewStatus === "error" ? (
-          <ErrorPanel
-            title="The pod record did not load"
-            message={overviewError}
-            onRetry={() => setOverviewReload((current) => current + 1)}
-          />
-        ) : overview ? (
-          <PodRecord
-            overview={overview}
-            players={players}
-            place={place}
-            placeStatus={placeStatus}
-            rankedPods={trophies?.rarity.rankedPods ?? 0}
-            statsHref={`${podPath(slug)}/stats`}
-            trophyRoomHref="#trophies"
-          />
-        ) : null}
       </div>
 
-      <PlayerPreviewProvider
-        cacheKey={slug}
-        players={players}
-        trophies={trophies}
-        podAccent={skin.accent}
-        playerHref={playerHref}
-        loadOverview={loadOverview}
-        onShowOnlyGames={showOnlyGames}
+      <main
+        id="content"
+        className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 pb-10 pt-6 md:gap-10 md:px-6"
       >
-        <main id="content" className="mx-auto w-full max-w-6xl flex-1 px-4 py-7 md:px-6">
-          {seasonStatus === "loading" && !stats ? (
-            <LoadingPanel label="Loading the season" note="Pulling the games and standings for this season." />
-          ) : seasonStatus === "error" ? (
-            <ErrorPanel title="This season did not load" message={seasonError} onRetry={retrySeason} />
-          ) : (
-            <div className="grid gap-x-8 gap-y-10 lg:grid-cols-[minmax(0,1fr)_21rem]">
-              <section id="standings" className="min-w-0">
-                <Standings
-                  standings={stats?.standings ?? []}
-                  selectedPlayerId={selectedPlayerId}
-                  unseenPlayerIds={unseenPlayerIds}
-                  flashPlayerId={flashPlayerId}
-                  onSelectPlayer={(playerId) =>
-                    setSelectedPlayerId((current) => (current === playerId ? null : playerId))
-                  }
-                />
-              </section>
+        <PlayerPreviewProvider
+          cacheKey={slug}
+          players={players}
+          trophies={trophies}
+          podAccent={skin.accent}
+          playerHref={playerHref}
+          loadOverview={loadOverview}
+          onShowOnlyGames={showOnlyGames}
+        >
+          <Board>
+            {overviewStatus === "loading" && !overview ? (
+              <LoadingPanel label="Loading the pod record" note="Counting every season, trophy and game night." />
+            ) : overviewStatus === "error" ? (
+              <ErrorPanel
+                title="The pod record did not load"
+                message={overviewError}
+                onRetry={() => setOverviewReload((current) => current + 1)}
+              />
+            ) : overview ? (
+              <PodRecord
+                overview={overview}
+                players={players}
+                place={place}
+                placeStatus={placeStatus}
+                rankedPods={trophies?.rarity.rankedPods ?? 0}
+                statsHref={`${podPath(slug)}/stats`}
+                trophyRoomHref="#trophies"
+              />
+            ) : null}
+          </Board>
 
-              <aside id="stats" className="min-w-0">
-                <PodStats leader={leader} pair={topPair} players={players} />
-              </aside>
-            </div>
-          )}
+          <Board>
+            {seasonStatus === "loading" && !stats ? (
+              <LoadingPanel
+                label={allTime ? "Loading every season" : "Loading the season"}
+                note={allTime ? "Pulling every game and the standings over all of them." : "Pulling the games and standings for this season."}
+              />
+            ) : seasonStatus === "error" ? (
+              <ErrorPanel
+                title={allTime ? "All time did not load" : "This season did not load"}
+                message={seasonError}
+                onRetry={retrySeason}
+              />
+            ) : (
+              <div className="grid gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
+                <section id="standings" className="min-w-0">
+                  <Standings
+                    standings={stats?.standings ?? []}
+                    caption={allTime ? "Standings for every season" : undefined}
+                    selectedPlayerId={selectedPlayerId}
+                    unseenPlayerIds={unseenPlayerIds}
+                    flashPlayerId={flashPlayerId}
+                    onSelectPlayer={(playerId) =>
+                      setSelectedPlayerId((current) => (current === playerId ? null : playerId))
+                    }
+                  />
+                </section>
 
-          <section id="games" className="mt-10 min-w-0">
+                <aside
+                  id="stats"
+                  className="min-w-0 border-t-2 border-border pt-6 lg:border-l-2 lg:border-t-0 lg:pl-8 lg:pt-0"
+                >
+                  <PodStats leader={leader} pair={topPair} players={players} totalGames={gameCount} allTime={allTime} />
+                </aside>
+              </div>
+            )}
+          </Board>
+
+          <Board id="games" className="min-w-0">
             <GameLog
               games={games}
               players={players}
@@ -827,7 +889,7 @@ export function PodPage() {
               unseenGameIds={unseenGameIds}
               onMarkAllSeen={markAllSeen}
               onClearSelection={() => setSelectedPlayerId(null)}
-              seasonLabel={historyChoices.allSeasons ? "Every season" : season?.label ?? ""}
+              seasonLabel={historySeasonLabel(historyChoices, season ?? (allTime ? { label: EVERY_SEASON_LABEL } : null))}
               canViewGames={access.canViewGames}
               isPrivate={pod.isPrivate}
               canRecord={access.canRecord}
@@ -839,7 +901,8 @@ export function PodPage() {
                   choices={historyChoices}
                   onChange={changeHistory}
                   onClear={clearHistory}
-                  seasonLabel={season?.label ?? ""}
+                  seasons={historySeasonOptions}
+                  pageSeasonId={seasonId ?? ""}
                   players={players}
                 />
               }
@@ -858,48 +921,47 @@ export function PodPage() {
                 setDeleteError(null);
                 setDeletingGame(game);
               }}
+              onPlayAward={(game, award, index) =>
+                setAwardsToPlay([gameAwardEvent(game, award, index)])
+              }
               exporting={exporting}
               exportNotice={exportNotice}
               exportError={exportError}
               onExport={() => void exportCsv()}
             />
-          </section>
-        </main>
-      </PlayerPreviewProvider>
+          </Board>
+        </PlayerPreviewProvider>
 
-      <section id="trophies" className="mx-auto w-full max-w-6xl px-4 pb-10 md:px-6">
-        {trophyStatus === "loading" && !trophies ? (
-          <LoadingPanel label="Loading the trophy case" note="Reading the pod's badges and points." />
-        ) : trophyStatus === "error" ? (
-          <ErrorPanel
-            title="The trophy case did not load"
-            message={trophyError}
-            onRetry={() => setTrophyReload((current) => current + 1)}
-          />
-        ) : trophies ? (
-          <TrophyCase
-            trophies={trophies}
-            players={players}
-            playerHref={playerHref}
-            settingsHref={access.isOwner ? `${podPath(slug)}/settings#trophies` : null}
-            onReplay={(state) => setAwardsToPlay([replayAward(state, String(Date.now()))])}
-          />
-        ) : null}
-      </section>
+        <Board id="trophies">
+          {trophyStatus === "loading" && !trophies ? (
+            <LoadingPanel label="Loading the trophy case" note="Reading the pod's badges and points." />
+          ) : trophyStatus === "error" ? (
+            <ErrorPanel
+              title="The trophy case did not load"
+              message={trophyError}
+              onRetry={() => setTrophyReload((current) => current + 1)}
+            />
+          ) : trophies ? (
+            <TrophyCase
+              trophies={trophies}
+              players={players}
+              playerHref={playerHref}
+              settingsHref={access.isOwner ? `${podPath(slug)}/settings#trophies` : null}
+              onReplay={(state) => setAwardsToPlay([replayAward(state, String(Date.now()))])}
+            />
+          ) : null}
+        </Board>
+      </main>
 
       <SiteFooter>
         <p>
           MTGPod · {pod.name} ·{" "}
           {seasonStatus === "ready"
-            ? `${gameCountLabel(gameCount)} this season`
+            ? `${gameCountLabel(gameCount)} ${allTime ? "all time" : "this season"}`
             : seasonStatus === "loading"
               ? "loading this season"
               : "season data unavailable"}
-          , recorded by hand after play.
-        </p>
-        <p className="mt-1">
-          Seasons run January–April, May–August and September–December.{" "}
-          {pod.isPrivate ? "This pod is private: its owner and members see every game." : "This pod is public: anyone with the link can see every game."}
+          .
         </p>
       </SiteFooter>
 
@@ -907,6 +969,8 @@ export function PodPage() {
         <RecordGameDialog
           open={recording || editingGame !== null}
           players={players}
+          seasonIds={pod.seasonIds}
+          lastBracket={stats?.lastBracket ?? null}
           game={editingGame}
           onClose={() => {
             setRecording(false);

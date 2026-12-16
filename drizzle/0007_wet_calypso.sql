@@ -1,0 +1,1 @@
+ALTER TABLE "games" ALTER COLUMN "bracket" SET DATA TYPE numeric(2, 1);

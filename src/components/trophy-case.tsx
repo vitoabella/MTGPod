@@ -2,6 +2,7 @@ import { Link } from "react-router";
 import { useState } from "react";
 
 import { TrophyBadge } from "@/components/awards/trophy-badge";
+import { Hint } from "@/components/hint";
 import { PixelTooltip } from "@/components/pixel-tooltip";
 import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
@@ -89,7 +90,7 @@ function Shelf({ items, density, rarity, label, onReplay }: ShelfProps) {
   if (earned.length === 0) return null;
 
   return (
-    <div className="border-2 border-border bg-card">
+    <div className="border-2 border-border bg-(--surface)">
       <ul aria-label={label} className="flex flex-wrap items-end gap-x-3 gap-y-3 px-3 pb-1 pt-3">
         {earned.map((item) => {
           const state = item.state as TrophyState;
@@ -226,15 +227,15 @@ export function TrophyCase({ trophies, players, playerHref, settingsHref, onRepl
       </SectionHeading>
 
       <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 border-y-2 border-foreground py-3">
-        <p className="flex items-baseline gap-2">
+        <p className="flex items-center gap-2">
           <span className={cn("font-display text-4xl leading-none", ACCENT_TEXT)}>
             {formatTrophyPoints(trophies.points.pod)}
           </span>
           <span className="text-[13px] uppercase tracking-[0.08em] text-ink-soft">pod points</span>
-        </p>
-        <p className="max-w-[52ch] text-[15px] leading-relaxed text-ink-soft">
-          Counted from the pod&rsquo;s own trophies. Its players hold {formatTrophyPoints(playerPoints)} points of
-          their own, never added to the pod&rsquo;s figure.
+          <Hint label="How the pod's points are counted">
+            Counted from the pod&rsquo;s own trophies. Its players hold {formatTrophyPoints(playerPoints)} points of
+            their own, never added to the pod&rsquo;s figure.
+          </Hint>
         </p>
       </div>
 
@@ -251,7 +252,9 @@ export function TrophyCase({ trophies, players, playerHref, settingsHref, onRepl
             />
           </div>
         ) : (
-          <p className="mt-2 border-2 border-border p-3 text-[15px] text-ink-soft">No pod trophies are awarded yet.</p>
+          <p className="mt-2 border-2 border-border bg-background p-3 text-[15px] text-ink-soft">
+            No pod trophies are awarded yet.
+          </p>
         )}
         <LockedRow items={podItems} />
       </div>
@@ -261,7 +264,6 @@ export function TrophyCase({ trophies, players, playerHref, settingsHref, onRepl
           as="h3"
           id="player-trophies-heading"
           className="border-t-2 border-border pt-5"
-          actions={<p className="text-[15px] text-ink-soft">One shelf for each name on the roster.</p>}
         >
           Players
         </SectionHeading>

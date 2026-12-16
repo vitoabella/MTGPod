@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 
+import { Breadcrumbs } from "@/components/breadcrumbs";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { ErrorPanel, LoadingPanel } from "@/components/status-panels";
 import { Button } from "@/components/ui/button";
@@ -67,8 +68,8 @@ export function LeaderboardPage() {
       />
 
       <main id="content" className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 md:px-6 md:py-12">
-        <p className={LABEL}>The cabinet</p>
-        <h1 className="mt-1 font-display text-4xl leading-none md:text-6xl">Leaderboard</h1>
+        <Breadcrumbs items={[{ label: "Home", to: "/" }, { label: "Leaderboard" }]} className="mb-4" />
+        <h1 className="font-display text-4xl leading-none md:text-6xl">Leaderboard</h1>
         <p className="mt-2 max-w-prose text-[15px] leading-relaxed text-ink-soft">
           Pods ranked by their own trophy points across every game and season. The points their players hold sit in a
           separate column, for information only; a pod&rsquo;s points never include its players&apos; points.

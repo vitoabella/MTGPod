@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { Link } from "react-router";
 
+import { Breadcrumbs } from "@/components/breadcrumbs";
 import { PodStatisticsView } from "@/components/statistics-view";
 import { NAV_LINK, SiteFooter, SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
@@ -45,14 +46,13 @@ export function DemoStatsPage() {
       />
 
       <main id="content" className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 md:px-6">
-        <p className="text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft">Statistics · demo pod</p>
-        <h1 className="mt-1 font-display text-4xl leading-none break-words md:text-6xl">{DEMO_POD.name}</h1>
+        <Breadcrumbs
+          items={[{ label: "Home", to: "/" }, { label: "Demo pod", to: "/demo" }, { label: "Statistics" }]}
+          className="mb-4"
+        />
+        <h1 className="font-display text-4xl leading-none md:text-6xl">Statistics</h1>
         <p className="mt-2 text-[15px] text-ink-soft">
-          Sample data: the same statistics screen, worked out from the demo&rsquo;s own made-up games.{" "}
-          <Link to="/demo" className="underline underline-offset-4 hover:text-foreground">
-            Back to the pod
-          </Link>
-          .
+          Sample data: the same statistics screen, worked out from the demo pod&rsquo;s own made-up games.
         </p>
 
         <div className="mt-7">

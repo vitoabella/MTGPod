@@ -22,6 +22,7 @@ import type {
   SessionUser,
   StatsResponse,
 } from "../shared/api";
+import { LIMITS } from "../shared/api";
 import type { Accounts } from "./accounts";
 import { createApp } from "./app";
 import { ScryfallUnavailableError, type ScryfallClient } from "./scryfall";
@@ -460,7 +461,7 @@ describe("games", () => {
         winnerId: "someone-else",
         table: [{ playerId: players[0]?.id, commanderCardId: null }],
         flavor: ["Not a tag"],
-        howWon: "x".repeat(200),
+        howWon: "x".repeat(LIMITS.howWon + 1),
         oneSidedness: 9,
         notes: "x".repeat(600),
       },
@@ -1066,6 +1067,24 @@ describe("turn count", () => {
     );
     expect(edited.status).toBe(200);
     expect((await asJson<SaveGameResponse>(edited)).game.turnCount).toBe(3);
+  });
+});
+
+describe("how it was won", () => {
+  it("keeps a short paragraph, up to the limit, and refuses one character more", async () => {
+    const { app } = setup();
+    const created = await createPod(app);
+    const players = (await roster(app, created.pod.slug)).players;
+    const url = `/api/pods/${created.pod.slug}/games`;
+    const key = owner(created.ownerToken);
+
+    const atLimit = await post(app, url, gameBody(players, { howWon: "x".repeat(LIMITS.howWon) }), key);
+    expect(atLimit.status).toBe(201);
+    expect((await asJson<SaveGameResponse>(atLimit)).game.howWon).toHaveLength(LIMITS.howWon);
+
+    const over = await post(app, url, gameBody(players, { howWon: "x".repeat(LIMITS.howWon + 1) }), key);
+    expect(over.status).toBe(400);
+    expect((await asJson<ApiError>(over)).fields).toHaveProperty("howWon");
   });
 });
 
@@ -1856,6 +1875,131 @@ describe("the player's page details", () => {
   });
 });
 
+describe("the last bracket", () => {
+  const lastBracketOf = async (
+    app: ReturnType<typeof createApp>,
+    slug: string,
+    headers: Record<string, string> = {},
+  ): Promise<number | null> => {
+    const response = await request(app, `/api/pods/${slug}/stats`, { headers });
+    expect(response.status).toBe(200);
+    return (await asJson<StatsResponse>(response)).lastBracket;
+  };
+
+  it("is the bracket of the newest game that has one, over every season", async () => {
+    const { app } = setup();
+    const created = await createPod(app);
+    const players = (await roster(app, created.pod.slug)).players;
+    const url = `/api/pods/${created.pod.slug}/games`;
+    const key = owner(created.ownerToken);
+
+    expect(await lastBracketOf(app, created.pod.slug)).toBeNull();
+
+    const oldest = await post(app, url, gameBody(players, { playedOn: "2026-05-07", bracket: 2.4 }), key);
+    const newest = await post(app, url, gameBody(players, { playedOn: "2026-11-02", bracket: 3.6 }), key);
+    // The newest game of all saved no bracket, so it is passed over.
+    await post(app, url, gameBody(players, { playedOn: "2026-12-10", bracket: null }), key);
+
+    expect(await lastBracketOf(app, created.pod.slug)).toBe(3.6);
+    // Asking for another season changes nothing: the figure is the pod's, not the season's.
+    const otherSeason = await request(app, `/api/pods/${created.pod.slug}/stats?season=2026-05`);
+    expect((await asJson<StatsResponse>(otherSeason)).lastBracket).toBe(3.6);
+
+    const newestId = (await asJson<SaveGameResponse>(newest)).game.id;
+    const changed = await patch(app, `${url}/${newestId}`, gameBody(players, { playedOn: "2026-11-02", bracket: 4.1 }), key);
+    expect(changed.status).toBe(200);
+    expect(await lastBracketOf(app, created.pod.slug)).toBe(4.1);
+
+    const removed = await request(app, `${url}/${newestId}`, { method: "DELETE", headers: key });
+    expect(removed.status).toBe(204);
+    expect(await lastBracketOf(app, created.pod.slug)).toBe(2.4);
+
+    const oldestId = (await asJson<SaveGameResponse>(oldest)).game.id;
+    const removedOldest = await request(app, `${url}/${oldestId}`, { method: "DELETE", headers: key });
+    expect(removedOldest.status).toBe(204);
+    expect(await lastBracketOf(app, created.pod.slug)).toBeNull();
+  });
+
+  it("cleans floating-point noise", async () => {
+    const { app } = setup();
+    const created = await createPod(app);
+    const players = (await roster(app, created.pod.slug)).players;
+    const saved = await post(
+      app,
+      `/api/pods/${created.pod.slug}/games`,
+      gameBody(players, { bracket: 0.1 + 0.2 + 3 }),
+      owner(created.ownerToken),
+    );
+    expect(saved.status).toBe(201);
+    expect(await lastBracketOf(app, created.pod.slug)).toBe(3.3);
+  });
+
+  it("stays with whoever may see a private pod's games", async () => {
+    const { app } = setup();
+    const created = await createPod(app, { isPrivate: true });
+    const players = (await roster(app, created.pod.slug)).players;
+    await post(
+      app,
+      `/api/pods/${created.pod.slug}/games`,
+      gameBody(players, { bracket: 3.6 }),
+      owner(created.ownerToken),
+    );
+
+    expect(await lastBracketOf(app, created.pod.slug)).toBeNull();
+    expect(await lastBracketOf(app, created.pod.slug, owner(created.ownerToken))).toBe(3.6);
+  });
+});
+
+describe("statistics over every season", () => {
+  it("add up every season when asked for all", async () => {
+    const { app } = setup();
+    const created = await createPod(app);
+    const players = (await roster(app, created.pod.slug)).players;
+    const url = `/api/pods/${created.pod.slug}/games`;
+    const key = owner(created.ownerToken);
+    const statsOf = async (query: string) => {
+      const response = await request(app, `/api/pods/${created.pod.slug}/stats${query}`);
+      expect(response.status).toBe(200);
+      const body = await asJson<StatsResponse>(response);
+      return body.standings.map((row) => [row.player.name, row.wins, row.games]);
+    };
+
+    // One game this season and two in May, with a different winner each time.
+    await post(app, url, gameBody(players, { playedOn: "2026-11-02" }), key);
+    await post(app, url, gameBody(players, { playedOn: "2026-05-07", winnerId: players[1]?.id }), key);
+    await post(app, url, gameBody(players, { playedOn: "2026-05-14", winnerId: players[2]?.id }), key);
+
+    expect(await statsOf("")).toEqual([
+      ["Ana", 1, 1],
+      ["Ben", 0, 1],
+      ["Cyd", 0, 1],
+    ]);
+    expect(await statsOf("?season=2026-05")).toEqual([
+      ["Ben", 1, 2],
+      ["Cyd", 1, 2],
+      ["Ana", 0, 2],
+    ]);
+    expect(await statsOf("?season=all")).toEqual([
+      ["Ana", 1, 3],
+      ["Ben", 1, 3],
+      ["Cyd", 1, 3],
+    ]);
+
+    const all = await asJson<StatsResponse>(await request(app, `/api/pods/${created.pod.slug}/stats?season=all`));
+    expect(all.pairs.map((pair) => [pair.first.name, pair.second.name, pair.games])).toHaveLength(3);
+    expect(all.pairs.every((pair) => pair.games === 3)).toBe(true);
+  });
+
+  it("names a season it does not know, and mentions all", async () => {
+    const { app } = setup();
+    const created = await createPod(app);
+
+    const bad = await request(app, `/api/pods/${created.pod.slug}/stats?season=2026-13`);
+    expect(bad.status).toBe(400);
+    expect((await asJson<{ fields: { season: string } }>(bad)).fields.season).toBe('Use a season id such as 2026-01, or "all".');
+  });
+});
+
 describe("the pod record", () => {
   const overviewOf = async (app: ReturnType<typeof createApp>, slug: string) => {
     const response = await request(app, `/api/pods/${slug}/overview`);
@@ -2051,16 +2195,16 @@ describe("the bracket", () => {
     expect((await asJson<SaveGameResponse>(nulled)).game.bracket).toBeNull();
   });
 
-  it("refuses a bracket outside one to five, and anything that is not a whole number", async () => {
+  it("refuses a bracket outside one to five, one in steps finer than a tenth, and anything that is not a number", async () => {
     const { app } = setup();
     const created = await createPod(app);
     const players = (await roster(app, created.pod.slug)).players;
     const url = `/api/pods/${created.pod.slug}/games`;
     const key = owner(created.ownerToken);
 
-    for (const value of [0, 6, 4.5, "3", true]) {
+    for (const value of [0, 6, 5.1, 0.9, 3.55, "3", true]) {
       const response = await post(app, url, gameBody(players, { bracket: value }), key);
-      expect(response.status).toBe(400);
+      expect(response.status, String(value)).toBe(400);
       const error = await asJson<ApiError>(response);
       expect(error.code).toBe("invalid");
       expect(error.fields).toHaveProperty("bracket");
@@ -2068,6 +2212,23 @@ describe("the bracket", () => {
 
     const listed = await asJson<GameListResponse>(await request(app, url));
     expect(listed.games).toHaveLength(0);
+  });
+
+  it("saves a bracket between two whole ones, and keeps it to one decimal", async () => {
+    const { app } = setup();
+    const created = await createPod(app);
+    const players = (await roster(app, created.pod.slug)).players;
+    const url = `/api/pods/${created.pod.slug}/games`;
+    const key = owner(created.ownerToken);
+
+    // Tenths add up with floating-point noise; the game keeps only the decimal.
+    const saved = await post(app, url, gameBody(players, { bracket: 2.7000000000000003 }), key);
+    expect(saved.status).toBe(201);
+    expect((await asJson<SaveGameResponse>(saved)).game.bracket).toBe(2.7);
+
+    const listed = await asJson<GameListResponse>(await request(app, url));
+    expect(listed.games[0]?.bracket).toBe(2.7);
+    expect(JSON.stringify(listed.games[0]?.bracket)).toBe("2.7");
   });
 
   it("puts the bracket in the CSV export", async () => {
@@ -2137,6 +2298,30 @@ describe("the statistics page", () => {
     expect(stats.headToHead[0]).toMatchObject({ games: 2, firstWins: 1, secondWins: 1 });
     expect(stats.nights?.busiest).toEqual([{ playedOn: "2026-11-02", games: 2 }]);
     expect(stats.nights?.favoriteWeekday).toEqual({ weekday: 1, nights: 1 });
+  });
+
+  it("counts a game between two brackets toward the nearer one, and averages its tenths", async () => {
+    const { app } = setup();
+    const created = await createPod(app);
+    const players = (await roster(app, created.pod.slug)).players;
+    const url = `/api/pods/${created.pod.slug}/games`;
+    const key = owner(created.ownerToken);
+
+    await post(app, url, gameBody(players, { playedOn: "2026-11-02", bracket: 2.7 }), key);
+    await post(app, url, gameBody(players, { playedOn: "2026-11-02", bracket: 3.4 }), key);
+    // A dead heat counts toward the stronger bracket.
+    await post(app, url, gameBody(players, { playedOn: "2026-11-02", bracket: 4.5 }), key);
+    await post(app, url, gameBody(players, { playedOn: "2026-11-02", bracket: 1 }), key);
+
+    const stats = await statisticsOf(app, created.pod.slug);
+    expect(stats.brackets).toEqual([
+      { bracket: 1, games: 1 },
+      { bracket: 2, games: 0 },
+      { bracket: 3, games: 2 },
+      { bracket: 4, games: 0 },
+      { bracket: 5, games: 1 },
+    ]);
+    expect(stats.seasons[0]?.averageBracket).toBeCloseTo(2.9, 10);
   });
 
   it("keeps a private pod's days of play for its owner and members", async () => {

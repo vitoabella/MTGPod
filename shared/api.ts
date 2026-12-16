@@ -132,7 +132,8 @@ export const LIMITS = {
   /** Fewest and most players at one table. */
   tableMin: 2,
   tableMax: 8,
-  howWon: 120,
+  /** How the game was won: one line, or a short paragraph. Notes hold the longer story. */
+  howWon: 300,
   notes: 500,
   commanderQuery: 100,
   idempotencyKeyMin: 8,
@@ -143,6 +144,8 @@ export const LIMITS = {
   /** The bracket a table played at, from the most casual to the strongest. */
   bracketMin: 1,
   bracketMax: 5,
+  /** Brackets move in tenths: a table sits at 2.7, rarely exactly at 3. */
+  bracketStep: 0.1,
   /** Fewest games a pod needs before the leaderboard ranks it, and before its trophies count toward rarity. */
   rankedPodGames: 5,
   /** Fewest ranked pods before any trophy shows how many pods hold it. */
@@ -214,8 +217,11 @@ export type GameRecord = {
   turnCount: number | null;
   /**
    * The bracket the table played at, from `LIMITS.bracketMin` to
-   * `LIMITS.bracketMax`. Null for games recorded without one; the question is
-   * optional. Only the number is stored: the names of the brackets change.
+   * `LIMITS.bracketMax` in steps of `LIMITS.bracketStep`. The whole numbers
+   * are the five brackets Wizards of the Coast names; the tenths between say
+   * how far a table sits above one and below the next. Null for games recorded
+   * without one; the question is optional. Only the number is stored: the
+   * names of the brackets change.
    */
   bracket: number | null;
   /** The trophies this game earned or raised. Empty for most games. */
@@ -464,6 +470,12 @@ export type PlayerListResponse = { players: PlayerSummary[] };
 export type PlayerResponse = { player: PlayerSummary };
 export type GameListResponse = { games: GameRecord[] };
 
+/**
+ * The `season` value that asks for every season at once, in the address and in
+ * the API: `?season=all` on a pod's stats and on its game history.
+ */
+export const ALL_SEASONS = "all";
+
 /** How the game history is asked for. A field that is left out changes nothing. */
 export type GameHistoryQuery = {
   /** A season id, or null for every season. The current season when left out. */
@@ -596,6 +608,7 @@ export const API = {
   /** One player's page over every season (`PlayerStatsResponse`). */
   playerStats: (slug: string, playerId: string) => `${API.player(slug, playerId)}/stats`,
   access: (slug: string) => `${API.pod(slug)}/access`,
+  /** A season's standings, commanders and pairs; `ALL_SEASONS` asks for every season together. */
   stats: (slug: string, seasonId?: string) =>
     `${API.pod(slug)}/stats${seasonId ? `?season=${encodeURIComponent(seasonId)}` : ""}`,
   /** The pod record over every season (`PodOverviewResponse`). Public, like the statistics. */

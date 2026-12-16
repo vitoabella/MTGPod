@@ -22,6 +22,8 @@ type StandingsProps = {
   unseenPlayerIds: ReadonlySet<string>;
   flashPlayerId: string | null;
   onSelectPlayer: (playerId: string) => void;
+  /** What a screen reader calls the table, such as "Standings for this season". */
+  caption?: string;
 };
 
 const HEADER_LABEL = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft";
@@ -32,6 +34,7 @@ export function Standings({
   unseenPlayerIds,
   flashPlayerId,
   onSelectPlayer,
+  caption = "Standings for this season",
 }: StandingsProps) {
   const [sort, setSort] = useState<Sort>({ key: "wins", direction: "desc" });
 
@@ -67,17 +70,7 @@ export function Standings({
 
   return (
     <section aria-labelledby="standings-heading">
-      <SectionHeading
-        id="standings-heading"
-        actions={
-          <p className="text-[15px] text-ink-soft">
-            Sorted by {sort.key === "wins" ? "wins" : "win rate"},{" "}
-            {sort.direction === "desc" ? "high to low" : "low to high"}
-          </p>
-        }
-      >
-        High scores
-      </SectionHeading>
+      <SectionHeading id="standings-heading">High scores</SectionHeading>
 
       {rows.length === 0 ? (
         <p className="mt-4 border-t-2 border-foreground pt-4 text-[15px] text-ink-soft">
@@ -85,7 +78,7 @@ export function Standings({
         </p>
       ) : (
         <table className="mt-4 w-full border-collapse text-left">
-          <caption className="sr-only">Standings for this season</caption>
+          <caption className="sr-only">{caption}</caption>
           <thead>
             <tr className="border-b-2 border-foreground">
               <th scope="col" className={cn(HEADER_LABEL, "w-9 pb-2 pr-2 md:w-16")}>

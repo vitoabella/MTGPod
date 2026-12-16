@@ -2,6 +2,7 @@ import { Link } from "react-router";
 
 import { TrophyBadge } from "@/components/awards/trophy-badge";
 import { PixelTooltip } from "@/components/pixel-tooltip";
+import { SectionHeading } from "@/components/section-heading";
 import { ACCENT_TEXT } from "@/lib/pod-skin";
 import {
   averageBracketLine,
@@ -134,12 +135,27 @@ export function PodRecord({ overview, players, place, placeStatus, rankedPods = 
   ];
 
   return (
-    <section aria-labelledby="pod-record-heading" className="mt-6">
-      <h2 id="pod-record-heading" className="sr-only">
-        The pod&rsquo;s record
-      </h2>
+    <section aria-labelledby="pod-record-heading">
+      <SectionHeading
+        id="pod-record-heading"
+        as="h2"
+        size="h3"
+        actions={
+          <Link
+            to={statsHref}
+            className={cn(
+              "text-[13px] font-bold uppercase tracking-[0.08em] underline underline-offset-4 hover:text-foreground",
+              ACCENT_TEXT,
+            )}
+          >
+            More statistics
+          </Link>
+        }
+      >
+        Pod record
+      </SectionHeading>
 
-      <div className="grid grid-cols-2 gap-0.5 border-2 border-foreground bg-border md:grid-cols-3 lg:grid-cols-6">
+      <div className="mt-4 grid grid-cols-2 gap-0.5 bg-border md:grid-cols-3 lg:grid-cols-6">
         <Cell
           label="Games"
           value={String(overview.games)}
@@ -170,10 +186,7 @@ export function PodRecord({ overview, players, place, placeStatus, rankedPods = 
       </div>
 
       <div
-        className={cn(
-          "mt-0.5 grid gap-0.5 border-2 border-foreground bg-border",
-          rarest ? "sm:grid-cols-3" : "sm:grid-cols-2",
-        )}
+        className={cn("mt-0.5 grid gap-0.5 bg-border", rarest ? "sm:grid-cols-3" : "sm:grid-cols-2")}
       >
         {ribbons.map((ribbon) => (
           <Plaque key={ribbon.label} label={ribbon.label} explanation={ribbon.explanation}>
@@ -199,15 +212,6 @@ export function PodRecord({ overview, players, place, placeStatus, rankedPods = 
           </Link>
         ) : null}
       </div>
-
-      <p className="mt-2 text-right">
-        <Link
-          to={statsHref}
-          className={cn("text-[13px] font-bold uppercase tracking-[0.08em] underline underline-offset-4", ACCENT_TEXT)}
-        >
-          More statistics
-        </Link>
-      </p>
     </section>
   );
 }

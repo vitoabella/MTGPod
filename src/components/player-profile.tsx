@@ -22,9 +22,6 @@ type PlayerTrophyStatus = "loading" | "ready" | "error";
 type PlayerProfileProps = {
   player: PlayerSummary;
   overview: PlayerOverview;
-  /** The pod's name and address, for the heading and the return line. */
-  podName: string;
-  podHref: string;
   /** The pod's dress; a player without an accent of their own wears it. */
   skin: PodSkin;
   trophies: PodTrophiesResponse | null;
@@ -41,8 +38,6 @@ type PlayerProfileProps = {
 export function PlayerProfile({
   player,
   overview,
-  podName,
-  podHref,
   skin,
   trophies,
   trophyStatus,
@@ -88,10 +83,6 @@ export function PlayerProfile({
           className="min-w-0"
           nameClassName="text-[15px] text-ink-soft"
         />
-        <span aria-hidden="true">·</span>
-        <Link to={podHref} className="underline underline-offset-4 hover:text-foreground">
-          {podName}
-        </Link>
       </p>
 
       {editor}
@@ -220,14 +211,6 @@ export function PlayerProfile({
       ) : trophies ? (
         <PlayerTrophyShelf trophies={trophies} playerId={player.id} onReplay={onReplay} />
       ) : null}
-
-      <p className="mt-8 text-[13px] leading-relaxed text-ink-faint">
-        This page keeps its record across every season.{" "}
-        <Link to={podHref} className="underline underline-offset-4 hover:text-foreground">
-          Back to {podName}
-        </Link>
-        .
-      </p>
     </>
   );
 }

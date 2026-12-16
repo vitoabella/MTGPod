@@ -2,6 +2,7 @@ import type { Context } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 
 import {
+  ALL_SEASONS,
   OWNER_KEY_HEADER,
   type ApiError,
   type ApiErrorCode,
@@ -163,8 +164,20 @@ export function seasonFromQuery(value: string | undefined, now: Date): SeasonRes
   try {
     return { ok: true, season: seasonById(value) };
   } catch {
-    return { ok: false, fields: { season: "Use a season id such as 2026-01." } };
+    return { ok: false, fields: { season: 'Use a season id such as 2026-01, or "all".' } };
   }
+}
+
+/** The span a pod's statistics cover: one season, or every season together. */
+export type StatsPeriod = { kind: "season"; season: Season } | { kind: "all" };
+
+export type StatsPeriodResult = { ok: true; period: StatsPeriod } | { ok: false; fields: FieldErrors };
+
+/** The ?season= parameter of a pod's statistics: a season id, `all` for every season, or the current season by default. */
+export function statsPeriodFromQuery(value: string | undefined, now: Date): StatsPeriodResult {
+  if (value === ALL_SEASONS) return { ok: true, period: { kind: "all" } };
+  const season = seasonFromQuery(value, now);
+  return season.ok ? { ok: true, period: { kind: "season", season: season.season } } : season;
 }
 
 /** The computer's local date as YYYY-MM-DD. */

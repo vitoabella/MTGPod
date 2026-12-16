@@ -5,6 +5,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 
+import { Breadcrumbs } from "@/components/breadcrumbs";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
 import { signIn, signUp, useSession } from "@/lib/auth-client";
@@ -105,6 +106,10 @@ export function AuthScreen({ mode }: { mode: AuthMode }) {
       <SiteHeader action={<Link to="/" className="text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft hover:text-foreground">Front door</Link>} />
 
       <main id="content" className="mx-auto w-full max-w-3xl flex-1 px-4 py-8 md:px-6 md:py-12">
+        <Breadcrumbs
+          items={[{ label: "Home", to: "/" }, { label: signingIn ? "Sign in" : "Create an account" }]}
+          className="mb-4"
+        />
         <h1 className="font-display text-4xl leading-none md:text-5xl">
           {signingIn ? "Sign in" : "Create an account"}
         </h1>

@@ -10,6 +10,7 @@ import {
 } from "./demo";
 import { seasonIdForDate } from "./season-view";
 import { LIMITS } from "@shared/api";
+import { isBracket, nearestBracket } from "@shared/bracket";
 import { computePodOverview } from "@shared/stats";
 import { BUILT_TROPHIES, trophyById } from "@shared/trophies";
 import { gameThatCompletedTier, supportedTier } from "@shared/trophy-rules";
@@ -121,13 +122,15 @@ describe("demo pod", () => {
     expect(bracketed.length).toBeLessThan(DEMO_GAMES.length);
 
     for (const game of bracketed) {
-      expect(Number.isInteger(game.bracket), game.id).toBe(true);
-      expect(game.bracket, game.id).toBeGreaterThanOrEqual(LIMITS.bracketMin);
-      expect(game.bracket, game.id).toBeLessThanOrEqual(LIMITS.bracketMax);
+      expect(isBracket(game.bracket), game.id).toBe(true);
     }
 
+    // Most tables sit between two brackets rather than exactly on one.
+    const between = bracketed.filter((game) => game.bracket !== null && !Number.isInteger(game.bracket));
+    expect(between.length).toBeGreaterThan(bracketed.length / 2);
+
     // Every bracket appears, so the statistics page has a distribution to draw.
-    const used = new Set(bracketed.map((game) => game.bracket));
+    const used = new Set(bracketed.map((game) => nearestBracket(game.bracket ?? 0)));
     expect([...used].sort()).toEqual([1, 2, 3, 4, 5]);
 
     const average =

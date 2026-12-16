@@ -2,14 +2,14 @@
 version: 1
 slug: "src-app-tsx"
 primary_target: "src/App.tsx"
-related_targets: ["src/index.css"]
+related_targets: ["src/index.css","src/pages/pod-page.tsx","src/components/game-log.tsx","src/components/pod-record.tsx","src/components/trophy-case.tsx","src/components/board.tsx"]
 ---
 
 # MTGPod · pod season page
 
 ## Scope
 
-The pod's season page: season switcher, standings (win rates, games played), top commander, most-paired pair, game log with flavor details, and the record-a-game entry point. First proven surface for the whole app; later surfaces (game entry, stats, pod page) inherit this world.
+The pod's page, for a real pod and for the demo pod: the pod band (title, privacy, the season switcher with All time as its last choice, game count, countdown), the owner strip, and four boards — the pod record, high scores with the period's two side figures, the game history with its own season picker, and the trophy room. It is the surface every other pod screen hangs from: statistics, settings and player pages are reached from here and lead back through the breadcrumb.
 
 ## Mode
 
@@ -21,38 +21,38 @@ The owner's Commander playgroup, at a kitchen or game-shop table on phones right
 
 ## Job
 
-Answer "who is winning this season, and what happened in these games?" in seconds, then let a member record the next game without leaving the page.
+Answer "who is winning this season, and what happened in these games?" in seconds, then let a member record the next game without leaving the page, and let anyone step back through the seasons or replay a trophy.
 
 ## Proof
 
-Sample data, labelled synthetic, derived from one games list so standings, top commander and pairing always agree: 17 games in Season 12 (Sep–Dec 2026) and 9 in Season 11 (May–Aug 2026), six players with one commander each.
+The demo pod: 37 games across six seasons, from January 2025 to September–December 2026, with 22 in the current season, six players, and trophies computed from those games by the shared rules.
 
 ## Constraints
 
 - Phone and laptop both, with all-pixel type kept legible at table density.
 - Seasons of four months; manual entry after play; public view, member edit.
-- Stack: React, Tailwind 4 tokens in `src/index.css`, shadcn primitives, strict TypeScript.
-- No backend tables yet: the record-a-game dialog writes client state and says the data is sample.
+- Stack: React, Tailwind 4 tokens in `src/index.css`, strict TypeScript.
+- The pod's accent and pattern are chosen by its owner; the page must stay readable under all six accents and four patterns.
 
 ## Direction
 
-Arcade High Score: the pod season as the arcade high-score table. Chosen by the user in chat after the direction round; the two held-back alternates (transit map, grid-built numerals) were declined by the user and are not to be dealt again.
+Arcade High Score: the pod season as the arcade high-score table, chosen by the user in chat after the direction round; the two held-back alternates (transit map, grid-built numerals) were declined by the user and are not to be dealt again. The page is set as boards on the cabinet face: each section is a panel one step lighter than the patterned ground, drawn with a 2px rule.
 
 ## Open decisions
 
-- Flavor-characteristic list and the one-sidedness scale are still open in PRODUCT.md; the build shows only "Turn 1 Sol Ring" and "One-sided win".
-- Membership and sign-in are not built; the record action is available in the sample.
+- How strongly the boards should stand off the ground (a tonal step and a rule now); a strip of section tabs under the top bar and a two-column ledger were offered as other layouts and are not chosen.
+- Pod settings is reached from the owner strip; whether it also earns a place in the top bar is undecided.
 
 ## Direction contract
 
-**THESIS:** The pod's season is the arcade high-score table: rank, initials, wins on a black cabinet screen, with Magic's five mana colors marking every deck. It refuses the neutral stats dashboard and the parchment card-frame homage.
+**THESIS:** The pod's season is the arcade high-score table: rank, initials, wins on a black cabinet screen, with Magic's five mana colors marking every deck. Each section of the page is its own board on the cabinet face, so the standings, the games and the trophies never run into one another. It refuses the neutral stats dashboard and the parchment card-frame homage.
 
-**OWN-WORLD:** Near-black cabinet ground, cream ink, arcade gold for first place, one action red; 2px square pixel borders, no radius; Jersey 15 for scores and headings, Pixelify Sans for everything read; 16px mana pips in five colors; whole-cell win-rate bars on a visible 10-cell grid; state marks are printed tags, not glows.
+**OWN-WORLD:** Patterned near-black cabinet ground; boards in a panel one step lighter, bordered by a 2px rule, with shelves and cells dropping back to the cabinet black inside them; cream ink, arcade gold for first place, one action red; no radius. Jersey 15 for scores and headings, Pixelify Sans for everything read; 16px mana pips in five colors; whole-cell win-rate bars on a visible 10-cell grid; state marks are printed tags, not glows; helper sentences live in a square tooltip card behind a small question mark.
 
-**STORY:** In one glance the visitor sees who leads the season, recognizes each game by winner and commander, and reads how one-sided it was; a pod member records the next game and watches it land as a held NEW mark until it is seen.
+**STORY:** In one glance the visitor sees who leads the season, recognizes each game by winner and commander, and reads how one-sided it was. They page through five games at a time, pick another season in the history's own picker without moving the standings, and press a trophy a game earned to watch its award again. A pod member records the next game and watches it land as a held NEW mark until it is seen.
 
-**FIRST VIEWPORT:** A full-width top bar: MTGPod wordmark in gold, nav, and the only action-red button (Record a game). Under it the pod name, a season switcher and the game count. The standings lead: six ranked rows, rank numerals at 40px with first place in gold, color pips inside every commander cell, 10-cell rate bars. The game log follows with a NEW row in amber.
+**FIRST VIEWPORT:** A full-width top bar: MTGPod wordmark in gold, section anchors, and the pod's one accent action (Record a game). Under it the breadcrumb and the pod band on the patterned ground: the pod's name in display type, its tagline, a privacy tag that explains itself on hover, the season switcher with the game count, and the season countdown. The first board follows: the pod record, six dark cells over a 2px rule with "More statistics" at the right of its heading. The next board holds the high scores, six ranked rows with rank numerals at 48px and first place in the accent, and the two season figures beside them across a rule.
 
-**FORM:** Arcade high-score table, position 5 of 7 grounded directions; seed:c09238df16c6ef2b.
+**FORM:** Arcade high score table, position 5 of 7 grounded directions; seed:c09238df16c6ef2b.
 
 **FINISH:** "unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance"

@@ -5,6 +5,10 @@ import {
   HISTORY_PAGE_SIZE,
   groupGamesByMonth,
   hasHistoryChoices,
+  historySeasonFromScope,
+  historySeasonId,
+  historySeasonLabel,
+  historySeasonScope,
   moreGamesLabel,
   monthLabelOf,
   pageGames,
@@ -20,9 +24,11 @@ import {
 } from "./game-history-view";
 import { EMPTY_BANNER, LIMITS, type GameRecord, type PlayerSummary } from "@shared/api";
 
+const SEASONS = ["2026-09", "2026-05", "2026-01"];
+
 function filled(): HistoryChoices {
   return {
-    allSeasons: true,
+    season: { kind: "all" },
     query: "poison counters",
     playerId: "p-priya",
     flavor: "One-sided win",
@@ -34,7 +40,7 @@ function filled(): HistoryChoices {
 
 describe("history choices in the address", () => {
   it("takes the defaults from an empty address", () => {
-    expect(readHistoryChoices(new URLSearchParams())).toEqual(DEFAULT_HISTORY_CHOICES);
+    expect(readHistoryChoices(new URLSearchParams(), SEASONS)).toEqual(DEFAULT_HISTORY_CHOICES);
   });
 
   it("round-trips every choice and keeps the season parameter", () => {
@@ -42,17 +48,21 @@ describe("history choices in the address", () => {
     const written = writeHistoryChoices(params, filled());
     expect(written.get("season")).toBe("2026-09");
     expect(written.get("keep")).toBe("this");
-    expect(readHistoryChoices(written)).toEqual(filled());
+    expect(readHistoryChoices(written, SEASONS)).toEqual(filled());
   });
 
   it("drops default choices from the address", () => {
-    const written = writeHistoryChoices(new URLSearchParams("season=2026-05&q=old&player=p"), DEFAULT_HISTORY_CHOICES);
+    const written = writeHistoryChoices(
+      new URLSearchParams("season=2026-05&q=old&player=p&scope=all"),
+      DEFAULT_HISTORY_CHOICES,
+    );
     expect(written.toString()).toBe("season=2026-05");
   });
 
   it("ignores unknown flavors, sorts and out-of-range turns", () => {
     const choices = readHistoryChoices(
       new URLSearchParams("flavor=Not%20a%20tag&sort=sideways&minTurn=0&maxTurn=100"),
+      SEASONS,
     );
     expect(choices.flavor).toBeNull();
     expect(choices.sort).toBe("newest");
@@ -61,30 +71,79 @@ describe("history choices in the address", () => {
   });
 
   it("keeps the search within the shared limit", () => {
-    const choices = readHistoryChoices(new URLSearchParams(`q=${"x".repeat(LIMITS.gameSearch + 20)}`));
+    const choices = readHistoryChoices(new URLSearchParams(`q=${"x".repeat(LIMITS.gameSearch + 20)}`), SEASONS);
     expect(choices.query).toHaveLength(LIMITS.gameSearch);
   });
 
-  it("knows when anything is set", () => {
+  it("knows when a search, a filter or another sort is set", () => {
     expect(hasHistoryChoices(DEFAULT_HISTORY_CHOICES)).toBe(false);
     expect(hasHistoryChoices({ ...DEFAULT_HISTORY_CHOICES, query: "  " })).toBe(false);
     expect(hasHistoryChoices({ ...DEFAULT_HISTORY_CHOICES, query: "sol ring" })).toBe(true);
-    expect(hasHistoryChoices({ ...DEFAULT_HISTORY_CHOICES, allSeasons: true })).toBe(true);
+    expect(hasHistoryChoices({ ...DEFAULT_HISTORY_CHOICES, playerId: "sam" })).toBe(true);
     expect(hasHistoryChoices({ ...DEFAULT_HISTORY_CHOICES, sort: "oldest" })).toBe(true);
+  });
+
+  it("does not count the season on show as a filter", () => {
+    expect(hasHistoryChoices({ ...DEFAULT_HISTORY_CHOICES, season: { kind: "all" } })).toBe(false);
+    expect(hasHistoryChoices({ ...DEFAULT_HISTORY_CHOICES, season: { kind: "one", id: "2026-01" } })).toBe(false);
+  });
+});
+
+describe("the history's own season", () => {
+  it("follows the page's season until another one or every season is chosen", () => {
+    expect(historySeasonFromScope(null, SEASONS)).toEqual({ kind: "page" });
+    expect(historySeasonFromScope("", SEASONS)).toEqual({ kind: "page" });
+    expect(historySeasonFromScope("all", SEASONS)).toEqual({ kind: "all" });
+    expect(historySeasonFromScope("2026-01", SEASONS)).toEqual({ kind: "one", id: "2026-01" });
+  });
+
+  it("ignores a season the pod does not have", () => {
+    expect(historySeasonFromScope("2024-01", SEASONS)).toEqual({ kind: "page" });
+  });
+
+  it("spells the season for the address and reads it back", () => {
+    for (const season of [{ kind: "page" }, { kind: "all" }, { kind: "one", id: "2026-05" }] as const) {
+      expect(historySeasonFromScope(historySeasonScope(season), SEASONS)).toEqual(season);
+    }
+    const written = writeHistoryChoices(new URLSearchParams("season=2026-09"), {
+      ...DEFAULT_HISTORY_CHOICES,
+      season: { kind: "one", id: "2026-01" },
+    });
+    expect(written.toString()).toBe("season=2026-09&scope=2026-01");
+    expect(readHistoryChoices(written, SEASONS).season).toEqual({ kind: "one", id: "2026-01" });
+  });
+
+  it("names the season the history reads, beside the page's season", () => {
+    const page = { label: "Sep–Dec 2026" };
+    expect(historySeasonId(DEFAULT_HISTORY_CHOICES, "2026-09")).toBe("2026-09");
+    // A page on All time has no single season, so the history that follows it shows every season.
+    expect(historySeasonId(DEFAULT_HISTORY_CHOICES, "all")).toBeNull();
+    expect(historySeasonId({ ...DEFAULT_HISTORY_CHOICES, season: { kind: "all" } }, "2026-09")).toBeNull();
+    expect(
+      historySeasonId({ ...DEFAULT_HISTORY_CHOICES, season: { kind: "one", id: "2026-01" } }, "2026-09"),
+    ).toBe("2026-01");
+    expect(historySeasonLabel(DEFAULT_HISTORY_CHOICES, page)).toBe("Sep–Dec 2026");
+    expect(historySeasonLabel({ ...DEFAULT_HISTORY_CHOICES, season: { kind: "all" } }, page)).toBe("Every season");
+    expect(
+      historySeasonLabel({ ...DEFAULT_HISTORY_CHOICES, season: { kind: "one", id: "2026-05" } }, page),
+    ).toBe("May–Aug 2026");
   });
 });
 
 describe("the season in the address", () => {
-  it("accepts only a season the pod has", () => {
+  it("accepts only a season the pod has, and always All time", () => {
     const params = new URLSearchParams("season=2026-05");
     expect(readSeasonParam(params, ["2026-09", "2026-05"])).toBe("2026-05");
     expect(readSeasonParam(params, ["2026-09"])).toBeNull();
     expect(readSeasonParam(new URLSearchParams(), ["2026-09"])).toBeNull();
+    expect(readSeasonParam(new URLSearchParams("season=all"), ["2026-09"])).toBe("all");
+    expect(readSeasonParam(new URLSearchParams("season=all"), [])).toBe("all");
   });
 
   it("writes and removes one without disturbing history choices", () => {
     const params = new URLSearchParams("scope=all&q=sol");
     expect(writeSeasonParam(params, "2026-05").toString()).toBe("scope=all&q=sol&season=2026-05");
+    expect(writeSeasonParam(params, "all").toString()).toBe("scope=all&q=sol&season=all");
     expect(writeSeasonParam(params, null).toString()).toBe("scope=all&q=sol");
   });
 });
@@ -173,16 +232,17 @@ describe("paging a long history", () => {
     historyGame(index, `2026-12-${String(28 - (index % 28)).padStart(2, "0")}`),
   );
 
-  it("shows twenty at a time", () => {
-    expect(HISTORY_PAGE_SIZE).toBe(20);
-    expect(pageGames(games, HISTORY_PAGE_SIZE)).toHaveLength(20);
+  it("shows five at a time", () => {
+    expect(HISTORY_PAGE_SIZE).toBe(5);
+    expect(pageGames(games, HISTORY_PAGE_SIZE)).toHaveLength(5);
     expect(pageGames(games, 40)).toHaveLength(37);
     expect(pageGames(games, 0)).toHaveLength(0);
   });
 
   it("counts what the next press adds", () => {
-    expect(moreGamesLabel(37 - 20)).toBe("Show 17 more");
-    expect(moreGamesLabel(45)).toBe("Show 20 more");
+    expect(moreGamesLabel(37 - 20)).toBe("Show 5 more");
+    expect(moreGamesLabel(5)).toBe("Show 5 more");
+    expect(moreGamesLabel(2)).toBe("Show 2 more");
     expect(moreGamesLabel(0)).toBe("Show 0 more");
   });
 });

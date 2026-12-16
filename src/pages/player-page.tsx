@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 
 import { AwardScreen } from "@/components/awards/award-screen";
+import { Breadcrumbs } from "@/components/breadcrumbs";
 import { PlayerPageEditor } from "@/components/player-page-editor";
 import { PlayerProfile } from "@/components/player-profile";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
@@ -180,11 +181,17 @@ export function PlayerPage() {
       />
 
       <main id="content" className="mx-auto w-full max-w-4xl flex-1 px-4 py-8 md:px-6 md:py-12">
+        <Breadcrumbs
+          items={[
+            { label: "Home", to: "/" },
+            { label: pod?.name ?? "Pod", to: podPath(slug) },
+            { label: player.name },
+          ]}
+          className="mb-4"
+        />
         <PlayerProfile
           player={player}
           overview={overview}
-          podName={pod?.name ?? "the pod"}
-          podHref={podPath(slug)}
           skin={skin}
           trophies={trophies}
           trophyStatus={trophyStatus}

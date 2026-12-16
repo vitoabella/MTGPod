@@ -10,10 +10,11 @@ import {
   orderedFlavorTags,
   setSeatCommander,
   validateGameForm,
+  withLastBracket,
   type GameFormValues,
 } from "./game-form";
 import type { CommanderCard, GameRecord, PlayerSummary } from "@shared/api";
-import { EMPTY_BANNER } from "@shared/api";
+import { EMPTY_BANNER, LIMITS } from "@shared/api";
 
 const atraxa: CommanderCard = {
   id: "atraxa",
@@ -113,11 +114,12 @@ describe("validateGameForm", () => {
 
   it("counts characters on the written fields", () => {
     const errors = validateGameForm(
-      { ...validForm(), howWon: "x".repeat(121), notes: "y".repeat(501) },
+      { ...validForm(), howWon: "x".repeat(LIMITS.howWon + 1), notes: "y".repeat(LIMITS.notes + 1) },
       today,
     );
     expect(errors.howWon).toBeDefined();
     expect(errors.notes).toBeDefined();
+    expect(validateGameForm({ ...validForm(), howWon: "x".repeat(LIMITS.howWon) }, today).howWon).toBeUndefined();
   });
 
   it("requires a whole turn within the shared limits", () => {
@@ -128,13 +130,13 @@ describe("validateGameForm", () => {
     expect(validateGameForm({ ...validForm(), turnCount: "99" }, today).turnCount).toBeUndefined();
   });
 
-  it("accepts no bracket, or a whole bracket from 1 to 5", () => {
-    expect(validateGameForm({ ...validForm(), bracket: "" }, today).bracket).toBeUndefined();
-    expect(validateGameForm({ ...validForm(), bracket: "1" }, today).bracket).toBeUndefined();
-    expect(validateGameForm({ ...validForm(), bracket: "5" }, today).bracket).toBeUndefined();
-    expect(validateGameForm({ ...validForm(), bracket: "0" }, today).bracket).toMatch(/1 to 5/);
-    expect(validateGameForm({ ...validForm(), bracket: "6" }, today).bracket).toMatch(/1 to 5/);
-    expect(validateGameForm({ ...validForm(), bracket: "3.5" }, today).bracket).toMatch(/whole number/);
+  it("accepts no bracket, or one from 1 to 5 in steps of a tenth", () => {
+    for (const bracket of ["", "1", "2.7", "3.5", "5.0"]) {
+      expect(validateGameForm({ ...validForm(), bracket }, today).bracket, bracket).toBeUndefined();
+    }
+    expect(validateGameForm({ ...validForm(), bracket: "0.9" }, today).bracket).toMatch(/1 to 5/);
+    expect(validateGameForm({ ...validForm(), bracket: "5.1" }, today).bracket).toMatch(/1 to 5/);
+    expect(validateGameForm({ ...validForm(), bracket: "3.55" }, today).bracket).toMatch(/steps of 0\.1/);
   });
 });
 
@@ -180,9 +182,33 @@ describe("formToSaveGame", () => {
     expect(body.bracket).toBeNull();
   });
 
-  it("sends the bracket as a number, and null when it is left empty", () => {
+  it("sends the bracket as a number to one decimal, and null when it is left empty", () => {
     expect(formToSaveGame({ ...validForm(), bracket: "4" }).bracket).toBe(4);
+    expect(formToSaveGame({ ...validForm(), bracket: "2.7" }).bracket).toBe(2.7);
+    expect(JSON.stringify(formToSaveGame({ ...validForm(), bracket: "2.7" }).bracket)).toBe("2.7");
     expect(formToSaveGame({ ...validForm(), bracket: "" }).bracket).toBeNull();
+  });
+});
+
+describe("withLastBracket", () => {
+  it("starts a new game at the bracket the pod played at last", () => {
+    const form = validForm();
+    expect(withLastBracket(form, 3).bracket).toBe("3");
+    expect(withLastBracket(form, 2.7).bracket).toBe("2.7");
+    expect(withLastBracket(form, 2.7000000000000006).bracket).toBe("2.7");
+    expect(formToSaveGame(withLastBracket(form, 2.7)).bracket).toBe(2.7);
+  });
+
+  it("leaves the form alone without a bracket to offer, or with one that is not a bracket", () => {
+    const form = { ...validForm(), bracket: "" };
+    for (const none of [null, 0, 5.5, 3.55, Number.NaN]) {
+      expect(withLastBracket(form, none), String(none)).toBe(form);
+    }
+  });
+
+  it("changes nothing but the bracket", () => {
+    const form = { ...validForm(), bracket: "", howWon: "Poison" };
+    expect(withLastBracket(form, 4)).toEqual({ ...form, bracket: "4" });
   });
 });
 
@@ -245,7 +271,7 @@ describe("gameToForm", () => {
     expect(gameToForm(record).bracket).toBe("");
   });
 
-  it("carries the bracket back so an edit does not wipe it", () => {
+  it("carries the bracket back so an edit does not wipe it, tenths included", () => {
     const form = gameToForm({
       id: "g-bracket",
       playedOn: "2026-12-09",
@@ -260,11 +286,11 @@ describe("gameToForm", () => {
       oneSidedness: null,
       notes: null,
       turnCount: 6,
-      bracket: 5,
+      bracket: 2.7,
       awards: [],
     });
-    expect(form.bracket).toBe("5");
-    expect(formToSaveGame(form).bracket).toBe(5);
+    expect(form.bracket).toBe("2.7");
+    expect(formToSaveGame(form).bracket).toBe(2.7);
   });
 });
 
@@ -289,8 +315,8 @@ describe("mapApiFieldErrors", () => {
     expect(mapApiFieldErrors({ "table.0.playerId": "Not on the roster." }).table).toBe("Not on the roster.");
     expect(mapApiFieldErrors({ "flavor[0]": "Already used." }).flavor).toBe("Already used.");
     expect(mapApiFieldErrors({ turnCount: "Pick a turn." }).turnCount).toBe("Pick a turn.");
-    expect(mapApiFieldErrors({ bracket: "Use a whole number from 1 to 5, or null." }).bracket).toBe(
-      "Use a whole number from 1 to 5, or null.",
+    expect(mapApiFieldErrors({ bracket: "Use a number from 1 to 5 in steps of 0.1, or null." }).bracket).toBe(
+      "Use a number from 1 to 5 in steps of 0.1, or null.",
     );
   });
 

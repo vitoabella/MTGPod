@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 
-import { PixelSelect } from "@/components/pixel-select";
+import { PixelSelect, type PixelSelectOption } from "@/components/pixel-select";
 import { Button } from "@/components/ui/button";
 import {
   GAME_SORT_LABELS,
+  EVERY_SEASON_LABEL,
   hasHistoryChoices,
+  historySeasonFromScope,
+  historySeasonId,
   type HistoryChoices,
 } from "@/lib/game-history-view";
 import { cn } from "@/lib/utils";
-import { FLAVOR_TAGS, LIMITS, type PlayerSummary } from "@shared/api";
+import { ALL_SEASONS, FLAVOR_TAGS, LIMITS, type PlayerSummary } from "@shared/api";
 
 const LABEL = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft";
 const FIELD =
@@ -19,7 +22,6 @@ export function activeFilterCount(choices: HistoryChoices): number {
   return [
     choices.playerId !== null,
     choices.flavor !== null,
-    choices.allSeasons,
     choices.minTurn !== null,
     choices.maxTurn !== null,
   ].filter(Boolean).length;
@@ -98,23 +100,34 @@ function TurnField({
   );
 }
 
+/** The address value of the history's season picker: the page's season is the empty choice. */
+function seasonPickerValue(choices: HistoryChoices, pageSeasonId: string): string {
+  const shown = historySeasonId(choices, pageSeasonId);
+  if (shown === null) return "all";
+  return shown === pageSeasonId ? "" : shown;
+}
+
 type GameHistoryControlsProps = {
   choices: HistoryChoices;
   onChange: (patch: Partial<HistoryChoices>) => void;
   onClear: () => void;
-  seasonLabel: string;
+  /** Every season the history can show, newest first. Fewer than two hides the season picker. */
+  seasons: readonly PixelSelectOption[];
+  /** The season the rest of the page shows, which the history follows until another is picked. */
+  pageSeasonId: string;
   players: readonly PlayerSummary[];
 };
 
 /**
- * The game history's controls in one row: search, sort and a Filters button
- * that opens the rest. Every choice lives in the page's address.
+ * The game history's controls in one row: search, season, sort and a Filters
+ * button that opens the rest. Every choice lives in the page's address.
  */
 export function GameHistoryControls({
   choices,
   onChange,
   onClear,
-  seasonLabel,
+  seasons,
+  pageSeasonId,
   players,
 }: GameHistoryControlsProps) {
   const filterCount = activeFilterCount(choices);
@@ -144,10 +157,22 @@ export function GameHistoryControls({
 
   const cleared = !hasHistoryChoices(choices);
 
+  // The page's season comes first, then the pod's other seasons, then every season at once.
+  // A page on All time already shows every season, so it gets no separate choice here.
+  const pageSeason = seasons.find((season) => season.value === pageSeasonId);
+  const seasonOptions: PixelSelectOption[] = [
+    ...(pageSeasonId === ALL_SEASONS ? [] : [{ value: "", label: pageSeason?.label ?? "This season" }]),
+    ...seasons
+      .filter((season) => season.value !== pageSeasonId)
+      .map((season) => ({ value: season.value, label: season.label })),
+    { value: "all", label: EVERY_SEASON_LABEL },
+  ];
+  const seasonIds = seasons.map((season) => season.value);
+
   return (
     <div className="mt-4">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-        <div className="min-w-0 flex-1 sm:max-w-[28rem]">
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-end">
+        <div className="min-w-0 sm:basis-full sm:max-w-[28rem] lg:basis-auto lg:flex-1">
           <label htmlFor="history-search" className={LABEL}>
             Search games
           </label>
@@ -164,6 +189,17 @@ export function GameHistoryControls({
           />
         </div>
 
+        {seasons.length > 1 ? (
+          <PixelSelect
+            id="history-season"
+            label="Season"
+            className="sm:w-44"
+            value={seasonPickerValue(choices, pageSeasonId)}
+            onChange={(value) => onChange({ season: historySeasonFromScope(value, seasonIds) })}
+            options={seasonOptions}
+          />
+        ) : null}
+
         <PixelSelect
           id="history-sort"
           label="Sort"
@@ -177,7 +213,7 @@ export function GameHistoryControls({
           type="button"
           variant="pixel-outline"
           size="lg"
-          className="h-11 self-end px-3 md:h-10"
+          className="h-11 px-3 md:h-10"
           aria-expanded={panelOpen}
           aria-controls="history-filters"
           onClick={() => setPanelOpen((current) => !current)}
@@ -187,8 +223,8 @@ export function GameHistoryControls({
       </div>
 
       {panelOpen ? (
-        <div id="history-filters" className="mt-2 border-2 border-border p-3 md:p-4">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div id="history-filters" className="mt-2 border-2 border-border bg-background p-3 md:p-4">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <PixelSelect
               id="history-player"
               label="Player"
@@ -208,17 +244,6 @@ export function GameHistoryControls({
               options={[
                 { value: "", label: "Every flavor" },
                 ...FLAVOR_TAGS.map((tag) => ({ value: tag, label: tag })),
-              ]}
-            />
-
-            <PixelSelect
-              id="history-season"
-              label="Seasons"
-              value={choices.allSeasons ? "all" : "season"}
-              onChange={(value) => onChange({ allSeasons: value === "all" })}
-              options={[
-                { value: "season", label: seasonLabel || "The season shown" },
-                { value: "all", label: "Every season" },
               ]}
             />
 

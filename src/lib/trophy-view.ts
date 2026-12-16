@@ -4,7 +4,7 @@
  * which category they sit in, and what a replay should play.
  */
 import { TROPHY_CATEGORY_LABELS, trophyById, type TrophyCategory, type TrophyDefinition, type TrophyOwner } from "@shared/trophies";
-import type { GameAward, TrophyAwardEvent, TrophyState } from "@shared/api";
+import type { GameAward, GameRecord, TrophyAwardEvent, TrophyState } from "@shared/api";
 
 export type TrophyShowcaseItem = {
   definition: TrophyDefinition;
@@ -28,6 +28,9 @@ export type TrophyCategoryGroup = {
   label: string;
   trophies: TrophyDefinition[];
 };
+
+/** Plays one trophy a game earned on the award screen. */
+export type GameAwardPlay = (game: GameRecord, award: GameAward, index: number) => void;
 
 function awardKey(owner: TrophyOwner, playerId: string | null, trophyId: string): string {
   return `${owner}:${playerId ?? ""}:${trophyId}`;
@@ -111,12 +114,35 @@ export function replayAward(state: TrophyState, nonce = "replay"): TrophyAwardEv
   };
 }
 
+/** A trophy one game earned, shaped as the one award the screen plays for it. */
+export function gameAwardEvent(game: GameRecord, award: GameAward, index: number): TrophyAwardEvent {
+  const definition = trophyById(award.trophyId);
+  return {
+    ...award,
+    id: `${game.id}:${award.owner}:${award.playerId ?? "pod"}:${award.trophyId}:${index}`,
+    points: definition?.tiers[award.tier]?.points ?? 0,
+    gameId: game.id,
+    earnedAt: game.createdAt,
+    fromArchive: false,
+  };
+}
+
+/** The points a game's badge was earned at: its step's value, even if the trophy is switched off now. */
+export function awardPoints(award: GameAward): number {
+  return trophyById(award.trophyId)?.tiers[award.tier]?.points ?? 0;
+}
+
+/** A game badge's trophy name and the step it earned, kept apart so a card can set them on two lines. */
+export function awardBadgeParts(award: GameAward): { name: string; tier: string | null } {
+  const definition = trophyById(award.trophyId);
+  if (!definition) return { name: award.trophyId, tier: null };
+  return { name: definition.name, tier: definition.tiers[award.tier]?.label ?? null };
+}
+
 /** The name a game log badge gives on hover or focus. */
 export function awardBadgeLabel(award: GameAward): string {
-  const definition = trophyById(award.trophyId);
-  if (!definition) return award.trophyId;
-  const tier = definition.tiers[award.tier]?.label;
-  return tier ? `${definition.name} · ${tier}` : definition.name;
+  const { name, tier } = awardBadgeParts(award);
+  return tier ? `${name} · ${tier}` : name;
 }
 
 /** Arcade-style points with thousands separators. */

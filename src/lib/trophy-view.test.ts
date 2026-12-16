@@ -2,14 +2,16 @@ import { describe, expect, it } from "vitest";
 
 import {
   awardBadgeLabel,
+  awardPoints,
   awardStatesByTrophy,
   formatTrophyPoints,
+  gameAwardEvent,
   replayAward,
   trophyCategoryGroups,
   trophyShowcase,
 } from "./trophy-view";
 import { BUILT_TROPHIES, type TrophyDefinition } from "@shared/trophies";
-import type { TrophyState } from "@shared/api";
+import type { GameRecord, TrophyState } from "@shared/api";
 
 function state(overrides: Partial<TrophyState> = {}): TrophyState {
   return {
@@ -105,6 +107,38 @@ describe("replay and labels", () => {
 
   it("replays a switched-off trophy at its earned step's points", () => {
     expect(replayAward(state({ points: 0 })).points).toBe(100);
+  });
+
+  it("turns a game's badge into the award the screen plays for that game", () => {
+    const game: GameRecord = {
+      id: "game-9",
+      playedOn: "2026-12-14",
+      createdAt: "2026-12-14T22:00:00.000Z",
+      winnerId: "sam",
+      table: [{ playerId: "sam", commander: null }],
+      flavor: [],
+      howWon: null,
+      oneSidedness: null,
+      notes: null,
+      turnCount: 6,
+      bracket: null,
+      awards: [],
+    };
+    const award = { trophyId: "rule-0", owner: "player", playerId: "sam", tier: 0 } as const;
+
+    expect(gameAwardEvent(game, award, 2)).toEqual({
+      id: "game-9:player:sam:rule-0:2",
+      trophyId: "rule-0",
+      owner: "player",
+      playerId: "sam",
+      tier: 0,
+      points: 100,
+      gameId: "game-9",
+      earnedAt: "2026-12-14T22:00:00.000Z",
+      fromArchive: false,
+    });
+    expect(awardPoints(award)).toBe(100);
+    expect(awardPoints({ ...award, trophyId: "not-a-trophy" })).toBe(0);
   });
 
   it("names a game badge with its step", () => {

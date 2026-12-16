@@ -42,7 +42,8 @@ trophy room.
 Page order from top to bottom:
 
 1. Top bar.
-2. Pod name, with the season switch and the season countdown.
+2. Pod name, with the season switch (whose last choice is All time) and the
+   season countdown.
 3. **The pod record** (new).
 4. High scores, with the season's highlight panels beside it.
 5. Game history.
@@ -173,8 +174,11 @@ Each game is one short line that opens to show its details.
 - A row opens by itself when the search finds its text only in the detail, so
   a match is never hidden.
 - A game that was just saved opens by itself.
-- A long history shows 20 games at a time, with "Show 20 more". "Mark all
-  seen" still covers every game in the list.
+- A long history shows 5 games at a time, with "Show 5 more" until every game
+  is on screen. "Mark all seen" still covers every game in the list.
+- The history has its own Season picker beside the search: the season the page
+  shows, the pod's other seasons, or every season. Picking another season
+  changes the history alone; the standings keep the page's season.
 - A closed row shows a still commander sprite. The sprites move only in the
   opened detail, so a long list does not keep moving.
 - When the games are sorted by date, a quiet heading separates the months.
@@ -258,11 +262,15 @@ The web app and the API share `shared/`, so that changes first.
   The demo gets fixed sample values for the pod record and for rarity, marked
   as sample data.
 - **The bracket, if it is recorded:**
-  - One new column on a game, from 1 to 5, allowed to be empty. The migration
-    file comes from `bun run db:generate`.
-  - An optional question on the record form, "What bracket was the table?",
-    with five square choices.
-  - A column in the CSV export, and the bracket in a game's detail.
+  - One new column on a game, from 1.0 to 5.0 in tenths, allowed to be empty.
+    The whole numbers are the five brackets Wizards of the Coast names; a
+    table usually sits between two of them. The migration file comes from
+    `bun run db:generate`.
+  - An optional "Bracket" slider on the record form that moves in tenths, with
+    the five named brackets notched on it and a line that says what the
+    position means.
+  - A column in the CSV export, and the bracket in a game's detail. The
+    statistics page counts a game toward the whole bracket it is nearest.
 
 ## 10. States and ranges
 

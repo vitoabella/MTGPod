@@ -19,6 +19,7 @@ import {
   type PodPattern,
   type PodRole,
 } from "../shared/api";
+import { cleanBracket, isBracket } from "../shared/bracket";
 import { isIsoDate } from "../shared/season";
 import { BUILT_TROPHIES } from "../shared/trophies";
 
@@ -329,16 +330,10 @@ export function validateGameInput(
   // The bracket is optional: leaving it out or sending null keeps it empty.
   let bracket: number | null = null;
   if (body.bracket !== undefined && body.bracket !== null) {
-    const value = body.bracket;
-    if (
-      typeof value === "number" &&
-      Number.isInteger(value) &&
-      value >= LIMITS.bracketMin &&
-      value <= LIMITS.bracketMax
-    ) {
-      bracket = value;
+    if (isBracket(body.bracket)) {
+      bracket = cleanBracket(body.bracket);
     } else {
-      fields.bracket = `Use a whole number from ${LIMITS.bracketMin} to ${LIMITS.bracketMax}, or null.`;
+      fields.bracket = `Use a number from ${LIMITS.bracketMin} to ${LIMITS.bracketMax} in steps of ${LIMITS.bracketStep}, or null.`;
     }
   }
 

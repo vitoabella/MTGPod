@@ -55,7 +55,7 @@ Confirmed for each game record:
 - A one-sidedness score for the win
 - The date of play
 - The turn the game ended on
-- The bracket the table played at, from 1 to 5. It is optional. Only the number is kept, because the bracket names belong to Wizards of the Coast and can change; the app shows the current name beside it.
+- The bracket the table played at, from 1.0 to 5.0 in tenths, because a table rarely sits exactly on a whole bracket; the whole numbers 1 to 5 are the brackets Wizards of the Coast names. It is optional. Only the number is kept, because the bracket names belong to Wizards of the Coast and can change; the app shows the current name beside it. A new game starts at the bracket of the newest game that has one, over every season, so a pod that plays at the same bracket does not set it each time; it can be moved or cleared before saving.
 - Flavor characteristics that make the game memorable, such as whether a turn 1 Sol Ring was involved
 
 Confirmed statistics:
@@ -63,6 +63,8 @@ Confirmed statistics:
 - Win rates
 - Which commander wins the most
 - Games played
+- The most-paired pair on the pod's page, as their games together out of the games of the period, such as 13/22
+- An All time choice at the end of the Season menu on a pod's page, which shows the standings, the top commander and the most-paired pair over every season together
 - The person each player has played with the most, now on the statistics page
 - Each player's own record over every season: games, wins, commanders and tablemates
 - The pod's record over every season: games and game nights, trophies and pod points, the average bracket, how many seasons and since when, the player with the most wins and their share of all wins, the pod's leaderboard place, the best win rate, the longest run of wins and the rarest trophy
@@ -71,7 +73,7 @@ Confirmed statistics:
 
 Confirmed ways to read the games:
 
-- The game history is a list of one-line rows; a row opens to show everyone at the table with their commanders, the flavor tags, how the game was won, its bracket, the notes and its trophies. Twenty games show at a time, and a dated list is separated by month. A row opens by itself when the search finds its text only in the detail, or when the game was just saved.
+- The game history is a list of one-line rows; a row opens to show everyone at the table with their commanders, the flavor tags, how the game was won, its bracket, the notes and its trophies. Five games show at a time, and a dated list is separated by month. A row opens by itself when the search finds its text only in the detail, or when the game was just saved.
 - The game history can be searched by text, filtered by player, flavor tag, turn count and season, and sorted. The search, sort and a Filters button take one row; the other filters open in a panel. The choices stay in the page's address.
 - Whoever may record games in a pod can export all of its games as a CSV file, with the bracket in its column.
 - Hovering over, focusing or clicking a player's name shows a preview of the player, with a link to their full page.

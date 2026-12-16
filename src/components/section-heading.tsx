@@ -13,6 +13,8 @@ type SectionHeadingProps = {
   id?: string;
   children: ReactNode;
   as?: keyof typeof SIZES;
+  /** The type size, when a heading should read a step quieter than its level. Defaults to `as`. */
+  size?: keyof typeof SIZES;
   /** Quiet controls that sit at the far right, after the rule. */
   actions?: ReactNode;
   className?: string;
@@ -22,11 +24,11 @@ type SectionHeadingProps = {
  * A section heading with the 2px rule that runs to the right edge, like the
  * head of a score table.
  */
-export function SectionHeading({ id, children, as = "h2", actions, className }: SectionHeadingProps) {
+export function SectionHeading({ id, children, as = "h2", size = as, actions, className }: SectionHeadingProps) {
   const Tag = as;
   return (
     <div className={cn("flex flex-wrap items-center gap-x-4 gap-y-2", className)}>
-      <Tag id={id} className={cn(SIZES[as], ACCENT_TEXT, "min-w-0 break-words")}>
+      <Tag id={id} className={cn(SIZES[size], ACCENT_TEXT, "min-w-0 break-words")}>
         {children}
       </Tag>
       <span aria-hidden="true" className="h-0.5 min-w-7 flex-1 bg-border" />

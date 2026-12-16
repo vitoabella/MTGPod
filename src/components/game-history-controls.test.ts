@@ -16,8 +16,13 @@ describe("the Filters count", () => {
       }),
     ).toBe(2);
     expect(
-      activeFilterCount({ ...DEFAULT_HISTORY_CHOICES, allSeasons: true, minTurn: 3, maxTurn: 9 }),
-    ).toBe(3);
+      activeFilterCount({
+        ...DEFAULT_HISTORY_CHOICES,
+        season: { kind: "all" },
+        minTurn: 3,
+        maxTurn: 9,
+      }),
+    ).toBe(2);
   });
 });
 

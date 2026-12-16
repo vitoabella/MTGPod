@@ -1,4 +1,5 @@
 import { CommanderLabel } from "@/components/commander-label";
+import { mostPairedEmpty, pairFigure, topCommanderEmpty } from "@/lib/pod-stats-view";
 import { ACCENT_TEXT } from "@/lib/pod-skin";
 import { playerNames } from "@/lib/pod-view";
 import { cn } from "@/lib/utils";
@@ -9,16 +10,26 @@ type PodStatsProps = {
   leader: CommanderLeader | null;
   pair: PairTally | null;
   players: readonly PlayerSummary[];
+  /** How many games were played in the period the pair is counted over: one season, or every season for All time. */
+  totalGames: number;
+  /** True when the figures cover every season together, rather than the season on show. */
+  allTime?: boolean;
 };
 
 const LABEL = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft";
 
-export function PodStats({ leader, pair, players }: PodStatsProps) {
+/**
+ * The period's two side figures, top commander and most paired, as two cells
+ * on a 2px rule beside the standings. Each cell is a window on the cabinet
+ * black, one step below the board it sits in.
+ */
+export function PodStats({ leader, pair, players, totalGames, allTime = false }: PodStatsProps) {
   const leaderPlayers = leader ? playerNames(players, leader.playerIds) : [];
+  const figure = pair ? pairFigure(pair.games, totalGames) : null;
 
   return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
-      <section className="border-2 border-foreground p-4">
+    <div className="grid gap-0.5 bg-border sm:grid-cols-2 lg:grid-cols-1">
+      <section className="bg-background p-4">
         <h2 className={cn(LABEL, ACCENT_TEXT)}>Top commander</h2>
         {leader ? (
           <>
@@ -40,17 +51,20 @@ export function PodStats({ leader, pair, players }: PodStatsProps) {
             ) : null}
           </>
         ) : (
-          <p className="mt-3 text-[15px] text-ink-soft">No game has been won with a recorded commander this season.</p>
+          <p className="mt-3 text-[15px] text-ink-soft">{topCommanderEmpty(allTime)}</p>
         )}
       </section>
 
-      <section className="border-2 border-foreground p-4">
+      <section className="bg-background p-4">
         <h2 className={cn(LABEL, ACCENT_TEXT)}>Most paired</h2>
-        {pair ? (
+        {pair && figure ? (
           <>
-            <p className="mt-3 flex items-baseline gap-2">
-              <span className="font-display text-5xl leading-none">{pair.games}</span>
-              <span className="text-[15px] text-ink-soft">games together</span>
+            <p className="mt-3 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+              <span className="font-display text-5xl leading-none">
+                <span aria-hidden="true">{figure.figure}</span>
+                <span className="sr-only">{figure.spoken}</span>
+              </span>
+              <span className="text-[15px] text-ink-soft">{figure.unit}</span>
             </p>
             <p className="mt-2 text-[15px]">
               <span className="font-bold uppercase">{pair.first.name}</span>
@@ -59,7 +73,7 @@ export function PodStats({ leader, pair, players }: PodStatsProps) {
             </p>
           </>
         ) : (
-          <p className="mt-3 text-[15px] text-ink-soft">No shared games this season yet.</p>
+          <p className="mt-3 text-[15px] text-ink-soft">{mostPairedEmpty(allTime)}</p>
         )}
       </section>
     </div>

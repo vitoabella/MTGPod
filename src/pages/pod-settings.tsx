@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { TrophyBadge } from "@/components/awards/trophy-badge";
 import { AccentPicker, PatternPicker } from "@/components/pod-skin-picker";
+import { Breadcrumbs } from "@/components/breadcrumbs";
 import { PlayerSettingsRow } from "@/components/player-settings-row";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { ErrorPanel, LoadingPanel, MissingScreen } from "@/components/status-panels";
@@ -605,6 +606,10 @@ export function PodSettingsPage() {
       <div className="flex min-h-dvh flex-col bg-background text-foreground">
         <SiteHeader action={backToPod} />
         <main id="content" className="mx-auto w-full max-w-3xl flex-1 px-4 py-8 md:px-6 md:py-12">
+          <Breadcrumbs
+            items={[{ label: "Home", to: "/" }, { label: pod.name, to: podPath(slug) }, { label: "Settings" }]}
+            className="mb-4"
+          />
           <h1 className="font-display text-4xl leading-none md:text-5xl">Pod settings</h1>
           <div className="mt-5 border-2 border-border p-5">
             <h2 className="font-display text-2xl leading-none md:text-3xl">
@@ -635,11 +640,13 @@ export function PodSettingsPage() {
       <SiteHeader action={backToPod} />
 
       <main id="content" className="mx-auto w-full max-w-3xl flex-1 px-4 py-8 md:px-6 md:py-12">
+        <Breadcrumbs
+          items={[{ label: "Home", to: "/" }, { label: pod.name, to: podPath(slug) }, { label: "Settings" }]}
+          className="mb-4"
+        />
         <h1 className="font-display text-4xl leading-none md:text-5xl">Pod settings</h1>
-        <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] text-ink-soft">
-          <span className="text-base font-bold uppercase tracking-wide text-foreground">{pod.name}</span>
-          <span aria-hidden="true">·</span>
-          <span>{pod.isPrivate ? "Private pod" : "Public pod"}</span>
+        <p className="mt-2 text-[15px] text-ink-soft">
+          {pod.isPrivate ? "This pod is private." : "This pod is public."}
         </p>
 
         <div className="mt-8 space-y-8">

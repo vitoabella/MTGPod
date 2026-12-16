@@ -119,9 +119,11 @@ and to use.
 - **Rare trophies:** every trophy can show how many pods hold it, and the
   rarest ones are those that the fewest pods hold. Nothing shows a count until
   five pods are ranked.
-- **The bracket:** the average bracket the pod plays at. The record form asks
-  "What bracket was the table?" with five square choices, and the answer may be
-  left empty. The app stores the number only and prints its current name.
+- **The bracket:** the average bracket the pod plays at. The record form has a
+  "Bracket" slider from 1.0 to 5.0 that moves in tenths, since a table rarely
+  sits exactly on a whole bracket, and the answer may be left empty. A new
+  game starts at the bracket of the newest game that has one. The app stores
+  the number only and prints its current name.
 - **The trophy room:** the trophy case became shelves. With fewer than 10
   trophies, each one stands on the shelf with its name, its step and its
   points. With 10 or more, only the icons stand on the shelf, and the details
@@ -130,11 +132,18 @@ and to use.
   quiet row.
 - **The game history:** each game is one short line that opens to show who was
   at the table, the story of the game, the notes, its bracket and its trophies.
-  On a laptop the list uses the full width of the page. The search, the sort and
-  a "Filters" button fit on one line, the extra filters open only when wanted,
-  twenty games show at a time, and a dated list is separated by month.
+  On a laptop the list uses the full width of the page. The search, the
+  history's own season picker, the sort and a "Filters" button fit on one line,
+  the extra filters open only when wanted, five games show at a time behind
+  "Show 5 more", and a dated list is separated by month.
 - **Themed controls:** the dropdowns, the number fields and the tooltips take
   the arcade look, and keep working the way visitors expect.
+- **The season switch and All time:** the Season menu ends with All time, which
+  shows the standings, the top commander and the most-paired pair over every
+  season together. On it the game history opens on every season and the
+  countdown is left out.
+- **Most paired:** the pair's games together out of the games of the period,
+  such as 13/22, so the figure follows the season on show or All time.
 - **A statistics page:** `/p/:slug/stats` (and `/demo/stats`) holds the detailed
   tables: each season, every commander, head-to-head records, "Played most
   with", how long games run, the brackets, the flavor tags, runs of wins, the
@@ -142,7 +151,10 @@ and to use.
 
 The owner's decisions on the brief's open questions:
 
-- The bracket is recorded for each game, optional, from 1 to 5.
+- The bracket is recorded for each game, optional, from 1.0 to 5.0 in tenths,
+  and a new game starts at the bracket used in the last game that has one.
+- The Season menu has an All time choice for the standings and the two figures
+  beside them.
 - The detailed statistics have their own page, as above.
 - "Played most with" moved from the pod page to the statistics page.
 - The trophy room uses the flat pixel shelf.

@@ -87,6 +87,9 @@
   --pip-b: #1d1b22;
   --pip-r: #ef4b3a;
   --pip-g: #3fa65b;
+  /* The ground of a recessed surface such as a trophy shelf: the panel by
+     default, and the cabinet black inside a board, which sets its own value. */
+  --surface: #12121a;
 }
 
 @theme inline {
@@ -217,6 +220,159 @@
   .pixel-check:focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
+  }
+
+  /* A square slider. The track is a 2px-ruled bar that fills with gold up to
+     the thumb, a cream square. While nothing is recorded the thumb is hollow
+     and the bar stays empty. The fill's end comes from --fill on the input.
+     Each engine's slider parts are written as their own rule: a browser
+     drops a whole rule when another engine's part shares its selector. */
+  .pixel-range {
+    -webkit-appearance: none;
+    appearance: none;
+    display: block;
+    width: 100%;
+    height: 44px;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  .pixel-range:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  .pixel-range::-webkit-slider-runnable-track {
+    height: 12px;
+    border: 2px solid var(--ink-soft);
+    border-radius: 0;
+    background: linear-gradient(
+      to right,
+      var(--gold) 0,
+      var(--gold) var(--fill, 0%),
+      var(--cell) var(--fill, 0%),
+      var(--cell) 100%
+    );
+  }
+
+  .pixel-range::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    margin-top: -2px;
+    border: 2px solid var(--card);
+    border-radius: 0;
+    background: var(--foreground);
+  }
+
+  .pixel-range:hover::-webkit-slider-thumb {
+    border-color: var(--ink-soft);
+  }
+
+  .pixel-range:active::-webkit-slider-thumb {
+    background: var(--gold);
+  }
+
+  .pixel-range[data-empty="true"]::-webkit-slider-thumb {
+    border-color: var(--ink-soft);
+    background: var(--cell);
+  }
+
+  .pixel-range::-moz-range-track {
+    height: 12px;
+    border: 2px solid var(--ink-soft);
+    border-radius: 0;
+    background: var(--cell);
+  }
+
+  .pixel-range::-moz-range-progress {
+    height: 8px;
+    border-radius: 0;
+    background: var(--gold);
+  }
+
+  .pixel-range::-moz-range-thumb {
+    width: 16px;
+    height: 16px;
+    border: 2px solid var(--card);
+    border-radius: 0;
+    background: var(--foreground);
+  }
+
+  .pixel-range:hover::-moz-range-thumb {
+    border-color: var(--ink-soft);
+  }
+
+  .pixel-range:active::-moz-range-thumb {
+    background: var(--gold);
+  }
+
+  .pixel-range[data-empty="true"]::-moz-range-thumb {
+    border-color: var(--ink-soft);
+    background: var(--cell);
+  }
+
+  /* Whole cells that a snapping slider fills from the left, like a row of
+     stars. The input over them is invisible; its thumb is as wide as one
+     cell (--pitch), so a press on a cell chooses that cell. */
+  .pixel-cells {
+    position: relative;
+  }
+
+  .pixel-cells:hover > [data-cell="empty"] {
+    border-color: var(--ink-soft);
+  }
+
+  .pixel-cells > input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    position: absolute;
+    inset: -8px 0;
+    width: 100%;
+    height: 44px;
+    margin: 0;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  .pixel-cells > input[type="range"]::-webkit-slider-runnable-track {
+    height: 44px;
+    border: 0;
+    background: transparent;
+  }
+
+  .pixel-cells > input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: var(--pitch, 20%);
+    height: 44px;
+    margin-top: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .pixel-cells > input[type="range"]::-moz-range-track {
+    height: 44px;
+    border: 0;
+    background: transparent;
+  }
+
+  .pixel-cells > input[type="range"]::-moz-range-thumb {
+    width: var(--pitch, 20%);
+    height: 44px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  @media (min-width: 768px) {
+    .pixel-range {
+      height: 40px;
+    }
   }
 }
 

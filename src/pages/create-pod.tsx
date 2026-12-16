@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 
+import { Breadcrumbs } from "@/components/breadcrumbs";
 import { CommanderSearch } from "@/components/commander-search";
 import { CommanderLabel } from "@/components/commander-label";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -283,6 +284,7 @@ export function CreatePodPage() {
       <SiteHeader homeGuard={guardHome} />
 
       <main id="content" className="mx-auto w-full max-w-3xl flex-1 px-4 py-8 md:px-6 md:py-12">
+        <Breadcrumbs items={[{ label: "Home", to: "/" }, { label: "Create a pod" }]} className="mb-4" guard={guardHome} />
         <h1 className="font-display text-4xl leading-none md:text-5xl">Create a pod</h1>
         <p className="mt-2 text-[15px] text-ink-soft">
           Three short steps. The last one shows the only copy of your owner link.

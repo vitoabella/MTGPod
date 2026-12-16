@@ -13,6 +13,7 @@ import {
   date,
   index,
   integer,
+  numeric,
   pgTable,
   primaryKey,
   text,
@@ -174,10 +175,11 @@ export const games = pgTable(
     /** The turn the game ended on. Null for games recorded before it was asked. */
     turnCount: integer("turn_count"),
     /**
-     * The bracket the table played at, 1 to 5. Null for games recorded without
-     * one: the question is optional, and only the number is stored.
+     * The bracket the table played at, 1.0 to 5.0 in tenths. Null for games
+     * recorded without one: the question is optional, and only the number is
+     * stored.
      */
-    bracket: integer("bracket"),
+    bracket: numeric("bracket", { precision: 2, scale: 1, mode: "number" }),
     /** Set when the save request carried an idempotency key. Never shown in responses. */
     idempotencyKey: text("idempotency_key"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -196,7 +198,7 @@ export const games = pgTable(
       "games_turn_count_range",
       sql`${table.turnCount} is null or (${table.turnCount} between 1 and 99)`,
     ),
-    // LIMITS.bracketMin (1) and LIMITS.bracketMax (5).
+    // LIMITS.bracketMin (1) and LIMITS.bracketMax (5). The column's one decimal keeps every value to tenths.
     check(
       "games_bracket_range",
       sql`${table.bracket} is null or (${table.bracket} between 1 and 5)`,

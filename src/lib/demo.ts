@@ -121,10 +121,11 @@ type DemoGameInput = {
 
 /**
  * The brackets the demo's recent games were played at, repeated in order. They
- * mix every bracket, so the pod record's average has something to show and the
- * statistics page has a distribution to draw.
+ * sit between the whole brackets, as real tables do, and mix every bracket, so
+ * the pod record's average has something to show and the statistics page has a
+ * distribution to draw.
  */
-const DEMO_BRACKETS = [2, 3, 3, 4, 3, 2, 4, 3, 5, 3] as const;
+const DEMO_BRACKETS = [2.4, 3.1, 3.6, 4.2, 2.8, 1.9, 4.7, 3.3, 5, 2.6] as const;
 
 function buildGames(
   prefix: string,

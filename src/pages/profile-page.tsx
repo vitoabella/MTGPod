@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 
+import { Breadcrumbs } from "@/components/breadcrumbs";
 import { PlayerBanner, bannerOf } from "@/components/player-banner";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { ErrorPanel, LoadingPanel } from "@/components/status-panels";
@@ -65,6 +66,7 @@ export function ProfilePage() {
       <div className="flex min-h-dvh flex-col bg-background text-foreground">
         <SiteHeader />
         <main id="content" className="mx-auto w-full max-w-3xl flex-1 px-4 py-8 md:px-6 md:py-12">
+          <Breadcrumbs items={[{ label: "Home", to: "/" }, { label: "My profile" }]} className="mb-4" />
           <h1 className="font-display text-4xl leading-none md:text-5xl">My profile</h1>
           <div className="mt-5 border-2 border-foreground p-5">
             <h2 className="font-display text-2xl leading-none md:text-3xl">Sign in to see your pods</h2>
@@ -123,8 +125,8 @@ export function ProfilePage() {
       />
 
       <main id="content" className="mx-auto w-full max-w-4xl flex-1 px-4 py-8 md:px-6 md:py-12">
-        <p className="text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft">My profile</p>
-        <h1 className="mt-1 font-display text-4xl leading-none break-words md:text-6xl">
+        <Breadcrumbs items={[{ label: "Home", to: "/" }, { label: "My profile" }]} className="mb-4" />
+        <h1 className="font-display text-4xl leading-none break-words md:text-6xl">
           {session?.user.name ?? "Your account"}
         </h1>
         <p className="mt-2 text-[15px] text-ink-soft">{session?.user.email}</p>

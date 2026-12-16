@@ -2,27 +2,41 @@
  * Turning calendar seasons (`shared/season.ts`) into what the pod page shows:
  * the switcher's options, the default season, and the countdown in the pod band.
  */
+import { ALL_SEASONS } from "@shared/api";
 import { currentSeason, seasonById, seasonEndsAt, seasonForDate, type Season } from "@shared/season";
 
 export type SeasonOption = {
   id: string;
-  season: Season;
+  /** The calendar season. Null for All time, which covers every season together. */
+  season: Season | null;
   label: string;
 };
 
 const pad = (value: number, length = 2) => String(value).padStart(length, "0");
 
-/** The switcher's options, newest first, labelled with the season's dates. */
-export function seasonOptions(ids: readonly string[]): SeasonOption[] {
+/** What the choice covering every season together is called. */
+export const ALL_TIME_LABEL = "All time";
+
+/**
+ * The switcher's options, newest first, labelled with the season's dates. With
+ * `allTime`, a last choice named "All time" stands for every season together.
+ */
+export function seasonOptions(ids: readonly string[], options: { allTime?: boolean } = {}): SeasonOption[] {
   const seen = new Set<string>();
-  const options: SeasonOption[] = [];
+  const list: SeasonOption[] = [];
   for (const id of ids) {
-    if (seen.has(id)) continue;
+    if (seen.has(id) || id === ALL_SEASONS) continue;
     seen.add(id);
     const season = seasonByIdOrNull(id);
-    if (season) options.push({ id: season.id, season, label: season.label });
+    if (season) list.push({ id: season.id, season, label: season.label });
   }
-  return options;
+  if (options.allTime) list.push({ id: ALL_SEASONS, season: null, label: ALL_TIME_LABEL });
+  return list;
+}
+
+/** True for the choice that covers every season together, rather than one season. */
+export function isAllTime(id: string | null | undefined): boolean {
+  return id === ALL_SEASONS;
 }
 
 export function seasonByIdOrNull(id: string): Season | null {
@@ -44,6 +58,17 @@ export function seasonIdForDate(isoDate: string): string | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * Where a season falls in a pod's own history: 1 for the pod's first season,
+ * then one more for each of its seasons that is older. A season the pod has
+ * no games in yet counts as soon as a game is dated inside it.
+ */
+export function seasonNumber(seasonIds: readonly string[], seasonId: string): number | null {
+  if (seasonByIdOrNull(seasonId) === null) return null;
+  const older = new Set(seasonIds.filter((id) => id < seasonId && seasonByIdOrNull(id) !== null));
+  return older.size + 1;
 }
 
 /**

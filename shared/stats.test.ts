@@ -470,6 +470,26 @@ describe("computePodStatistics", () => {
     expect(hidden.nights).toBeNull();
   });
 
+  it("counts a game between two brackets toward the nearer one, and averages its tenths", () => {
+    const between = [
+      game("b1", "alex", ["alex", "sam"], {}, { playedOn: "2026-12-01", bracket: 2.4 }),
+      game("b2", "sam", ["sam", "alex"], {}, { playedOn: "2026-12-02", bracket: 2.6 }),
+      game("b3", "alex", ["alex", "sam"], {}, { playedOn: "2026-12-03", bracket: 3.5 }),
+      game("b4", "sam", ["sam", "alex"], {}, { playedOn: "2026-12-04", bracket: 1 }),
+    ];
+    const stats = computePodStatistics({ players, games: between, includeNights: true });
+
+    // 2.4 is nearer 2, 2.6 is nearer 3, and the dead heat 3.5 counts toward 4.
+    expect(stats.brackets).toEqual([
+      { bracket: 1, games: 1 },
+      { bracket: 2, games: 1 },
+      { bracket: 3, games: 1 },
+      { bracket: 4, games: 1 },
+      { bracket: 5, games: 0 },
+    ]);
+    expect(stats.seasons[0]?.averageBracket).toBeCloseTo(2.375, 10);
+  });
+
   it("counts commanders, pairs, turns, brackets and flavor tags", () => {
     const stats = computePodStatistics({ players, games, includeNights: true });
 

@@ -43,6 +43,7 @@ function stats(rows: { id: string; games: number }[]): StatsResponse {
     })),
     commanders: [],
     pairs: [],
+    lastBracket: null,
   };
 }
 

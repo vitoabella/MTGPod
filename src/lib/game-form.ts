@@ -15,6 +15,7 @@ import {
   type PlayerSummary,
   type SaveGameRequest,
 } from "@shared/api";
+import { cleanBracket, formatBracket, isBracket } from "@shared/bracket";
 import { isIsoDate } from "@shared/season";
 
 import { rootFieldPath } from "@/lib/api-fields";
@@ -32,12 +33,12 @@ export type GameFormValues = {
   winnerId: string;
   flavor: FlavorTag[];
   howWon: string;
-  /** "" or "1" through "5", as a select holds it. */
+  /** "" or "1" through "5", as the slider holds it. */
   oneSidedness: string;
   notes: string;
   /** The turn the game ended on, as a text input holds it. Empty for old games. */
   turnCount: string;
-  /** The bracket the table played at: "" or "1" through "5". The question is optional. */
+  /** The bracket the table played at: "" or "1" to "5" with tenths, such as "2.7". The question is optional. */
   bracket: string;
 };
 
@@ -69,6 +70,16 @@ export function blankGameForm(today: string = todayIso()): GameFormValues {
     turnCount: "",
     bracket: "",
   };
+}
+
+/**
+ * A new game's form with the bracket the pod played at last, so the slider
+ * starts where the last game ended. Anything that is not a bracket leaves the
+ * form as it is.
+ */
+export function withLastBracket(form: GameFormValues, lastBracket: number | null): GameFormValues {
+  if (lastBracket === null || !isBracket(lastBracket)) return form;
+  return { ...form, bracket: formatBracket(cleanBracket(lastBracket)) };
 }
 
 export function gameToForm(game: GameRecord): GameFormValues {
@@ -153,9 +164,8 @@ export function validateGameForm(values: GameFormValues, today: string = todayIs
   }
 
   if (values.bracket !== "") {
-    const bracket = Number(values.bracket);
-    if (!Number.isInteger(bracket) || bracket < LIMITS.bracketMin || bracket > LIMITS.bracketMax) {
-      errors.bracket = `Use a whole number from ${LIMITS.bracketMin} to ${LIMITS.bracketMax}, or leave it empty.`;
+    if (!isBracket(Number(values.bracket))) {
+      errors.bracket = `Use a number from ${LIMITS.bracketMin} to ${LIMITS.bracketMax} in steps of ${LIMITS.bracketStep}, or leave it empty.`;
     }
   }
 
@@ -183,7 +193,7 @@ export function formToSaveGame(values: GameFormValues): SaveGameRequest {
     oneSidedness: score !== null && Number.isFinite(score) ? score : null,
     notes: notes ? notes : null,
     turnCount: Number(values.turnCount),
-    bracket: values.bracket === "" ? null : Number(values.bracket),
+    bracket: values.bracket === "" ? null : cleanBracket(Number(values.bracket)),
   };
 }
 

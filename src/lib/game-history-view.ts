@@ -10,6 +10,7 @@ import {
   type GameSort,
 } from "@shared/game-history";
 import {
+  ALL_SEASONS,
   LIMITS,
   isFlavorTag,
   type FlavorTag,
@@ -19,10 +20,18 @@ import {
 } from "@shared/api";
 
 import { formatGameDate, initialsFor } from "@/lib/pod-view";
+import { seasonLabel } from "@/lib/season-view";
 import { awardBadgeLabel } from "@/lib/trophy-view";
 
+/**
+ * Which seasons the game history covers. It follows the season the page shows
+ * until the visitor picks another season, or every season, in the history's
+ * own picker; the standings keep the page's season either way.
+ */
+export type HistorySeason = { kind: "page" } | { kind: "all" } | { kind: "one"; id: string };
+
 export type HistoryChoices = {
-  allSeasons: boolean;
+  season: HistorySeason;
   query: string;
   playerId: string | null;
   flavor: FlavorTag | null;
@@ -32,7 +41,7 @@ export type HistoryChoices = {
 };
 
 export const DEFAULT_HISTORY_CHOICES: HistoryChoices = {
-  allSeasons: false,
+  season: { kind: "page" },
   query: "",
   playerId: null,
   flavor: null,
@@ -40,6 +49,39 @@ export const DEFAULT_HISTORY_CHOICES: HistoryChoices = {
   maxTurn: null,
   sort: "newest",
 };
+
+/** The history's season as the address and the picker spell it: `all`, a season id, or empty for the page's own. */
+export function historySeasonScope(season: HistorySeason): string {
+  if (season.kind === "all") return "all";
+  return season.kind === "one" ? season.id : "";
+}
+
+/**
+ * The history's season from the address or the picker. A season the pod does
+ * not have is ignored, so the history falls back to the page's season.
+ */
+export function historySeasonFromScope(scope: string | null | undefined, seasons: readonly string[]): HistorySeason {
+  if (scope === "all") return { kind: "all" };
+  if (scope && seasons.includes(scope)) return { kind: "one", id: scope };
+  return { kind: "page" };
+}
+
+/** The season the history reads: the chosen one, the page's own, or null for every season. All time on the page is every season. */
+export function historySeasonId(choices: HistoryChoices, pageSeasonId: string): string | null {
+  if (choices.season.kind === "all" || pageSeasonId === ALL_SEASONS) return null;
+  if (choices.season.kind === "one") return choices.season.id;
+  return pageSeasonId;
+}
+
+/** What the history calls the choice that shows every season together. */
+export const EVERY_SEASON_LABEL = "Every season";
+
+/** What the history calls the season on show: one season's label, or "Every season". */
+export function historySeasonLabel(choices: HistoryChoices, pageSeason: { label: string } | null): string {
+  if (choices.season.kind === "all") return EVERY_SEASON_LABEL;
+  if (choices.season.kind === "one") return seasonLabel(choices.season.id);
+  return pageSeason?.label ?? "";
+}
 
 export const GAME_SORT_LABELS: Record<GameSort, string> = {
   newest: "Newest first",
@@ -63,13 +105,17 @@ function isGameSort(value: string | null): value is GameSort {
   return value !== null && (GAME_SORTS as readonly string[]).includes(value);
 }
 
-/** The history choices in the address. Everything missing takes the default. */
-export function readHistoryChoices(params: URLSearchParams): HistoryChoices {
+/**
+ * The history choices in the address. Everything missing takes the default.
+ * `seasons` are the seasons the pod has: a history season outside them is not
+ * kept.
+ */
+export function readHistoryChoices(params: URLSearchParams, seasons: readonly string[]): HistoryChoices {
   const query = params.get("q") ?? "";
   const flavor = params.get("flavor");
   const sort = params.get("sort");
   return {
-    allSeasons: params.get("scope") === "all",
+    season: historySeasonFromScope(params.get("scope"), seasons),
     query: query.slice(0, LIMITS.gameSearch),
     playerId: params.get("player") || null,
     flavor: flavor && isFlavorTag(flavor) ? flavor : null,
@@ -83,7 +129,8 @@ export function readHistoryChoices(params: URLSearchParams): HistoryChoices {
 export function writeHistoryChoices(params: URLSearchParams, choices: HistoryChoices): URLSearchParams {
   const next = new URLSearchParams(params);
 
-  if (choices.allSeasons) next.set("scope", "all");
+  const scope = historySeasonScope(choices.season);
+  if (scope) next.set("scope", scope);
   else next.delete("scope");
 
   if (choices.query.trim()) next.set("q", choices.query);
@@ -107,9 +154,13 @@ export function writeHistoryChoices(params: URLSearchParams, choices: HistoryCho
   return next;
 }
 
-/** The page's season from the address, if it is one this pod has. */
+/**
+ * The page's season from the address, if it is one this pod has. All time is
+ * always accepted, since it is not one season.
+ */
 export function readSeasonParam(params: URLSearchParams, available: readonly string[]): string | null {
   const season = params.get("season");
+  if (season === ALL_SEASONS) return ALL_SEASONS;
   return season && available.includes(season) ? season : null;
 }
 
@@ -121,9 +172,9 @@ export function writeSeasonParam(params: URLSearchParams, seasonId: string | nul
   return next;
 }
 
-export function toGameFilter(choices: HistoryChoices, seasonId: string): GameFilter {
+export function toGameFilter(choices: HistoryChoices, pageSeasonId: string): GameFilter {
   return {
-    seasonId: choices.allSeasons ? null : seasonId,
+    seasonId: historySeasonId(choices, pageSeasonId),
     query: choices.query,
     playerId: choices.playerId,
     flavor: choices.flavor,
@@ -132,8 +183,8 @@ export function toGameFilter(choices: HistoryChoices, seasonId: string): GameFil
   };
 }
 
-export function toGameHistoryQuery(choices: HistoryChoices, seasonId: string): GameHistoryQuery {
-  const filter = toGameFilter(choices, seasonId);
+export function toGameHistoryQuery(choices: HistoryChoices, pageSeasonId: string): GameHistoryQuery {
+  const filter = toGameFilter(choices, pageSeasonId);
   return {
     season: filter.seasonId,
     q: filter.query.trim() || undefined,
@@ -145,9 +196,13 @@ export function toGameHistoryQuery(choices: HistoryChoices, seasonId: string): G
   };
 }
 
+/**
+ * True when a search, a filter or another sort narrows the history. The season
+ * on show is not a filter: it is the history's own picker, and an empty season
+ * says so in its own words.
+ */
 export function hasHistoryChoices(choices: HistoryChoices): boolean {
   return (
-    choices.allSeasons ||
     choices.query.trim().length > 0 ||
     choices.playerId !== null ||
     choices.flavor !== null ||
@@ -161,8 +216,8 @@ export function hasHistoryChoices(choices: HistoryChoices): boolean {
 /* Paging, month headings and the rows that open by themselves                 */
 /* -------------------------------------------------------------------------- */
 
-/** How many games the history shows before "Show 20 more". */
-export const HISTORY_PAGE_SIZE = 20;
+/** How many games the history shows before "Show 5 more", and how many each press adds. */
+export const HISTORY_PAGE_SIZE = 5;
 
 /** The games the history draws at once. */
 export function pageGames(games: readonly GameRecord[], shown: number): GameRecord[] {

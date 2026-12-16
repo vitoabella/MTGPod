@@ -19,9 +19,15 @@ import {
   usesMonthHeadings,
 } from "@/lib/game-history-view";
 import { formatGameDate, initialsFor, oneSidednessLabel } from "@/lib/pod-view";
-import { awardBadgeLabel } from "@/lib/trophy-view";
+import {
+  awardBadgeLabel,
+  awardBadgeParts,
+  awardPoints,
+  formatTrophyPoints,
+  type GameAwardPlay,
+} from "@/lib/trophy-view";
 import { cn } from "@/lib/utils";
-import type { GameRecord, PlayerSummary } from "@shared/api";
+import type { GameAward, GameRecord, PlayerSummary } from "@shared/api";
 import type { GameSort } from "@shared/game-history";
 
 type GameLogProps = {
@@ -36,12 +42,12 @@ type GameLogProps = {
   isPrivate: boolean;
   /** True for whoever may record, edit and delete games. */
   canRecord: boolean;
-  /** The pod has games in another season, so this season's emptiness is not the pod's first game. */
+  /** The history's season has no games, but the pod has games in another season. */
   hasGamesElsewhere: boolean;
-  /** The history is showing a filtered result rather than every game. */
+  /** The history is showing a filtered result rather than every game of its season. */
   isFiltered?: boolean;
   onClearFilters?: () => void;
-  /** Search, filters and sort, drawn inside the game history. */
+  /** Search, season, filters and sort, drawn inside the game history. */
   controls?: React.ReactNode;
   sort: GameSort;
   /** The search text, so a row that matches only in its detail opens by itself. */
@@ -54,6 +60,8 @@ type GameLogProps = {
   onRecordGame?: () => void;
   onEditGame?: (game: GameRecord) => void;
   onDeleteGame?: (game: GameRecord) => void;
+  /** Plays one trophy this game earned on the award screen. */
+  onPlayAward?: GameAwardPlay;
   /** Exporting is a recorder's action, shown at the right of the heading. */
   exporting?: boolean;
   exportNotice?: string | null;
@@ -82,6 +90,21 @@ function gameCountGamesLabel(count: number): string {
   return `${count} ${count === 1 ? "game" : "games"}`;
 }
 
+/** The square card a badge opens: the trophy, its step and points, and what a press does. */
+function AwardCard({ award }: { award: GameAward }) {
+  const { name, tier } = awardBadgeParts(award);
+  return (
+    <>
+      <span className="block font-bold uppercase">{name}</span>
+      <span className="block">
+        {tier ? `${tier} · ` : ""}
+        {formatTrophyPoints(awardPoints(award))} points
+      </span>
+      <span className="mt-1 block text-ink-faint">Press to play the award</span>
+    </>
+  );
+}
+
 export function GameLog({
   games,
   players,
@@ -106,6 +129,7 @@ export function GameLog({
   onRecordGame,
   onEditGame,
   onDeleteGame,
+  onPlayAward,
   exporting = false,
   exportNotice = null,
   exportError = null,
@@ -265,11 +289,12 @@ export function GameLog({
                     const label = awardBadgeLabel(award);
                     return (
                       <li key={`${award.trophyId}-${award.playerId ?? "pod"}-${award.tier}-${index}`}>
-                        <PixelTooltip label={label} content={label}>
+                        <PixelTooltip label={label} content={<AwardCard award={award} />}>
                           <button
                             type="button"
-                            aria-label={label}
-                            className="block border-2 border-border p-0.5 hover:border-foreground focus-visible:border-foreground"
+                            aria-label={`${label}. Play the award.`}
+                            onClick={() => onPlayAward?.(game, award, index)}
+                            className="relative block border-2 border-border p-0.5 before:absolute before:-inset-x-0.5 before:-inset-y-2.5 hover:border-foreground focus-visible:border-foreground"
                           >
                             <span aria-hidden="true">
                               <TrophyBadge trophyId={award.trophyId} tier={award.tier} size={16} />
@@ -279,6 +304,9 @@ export function GameLog({
                       </li>
                     );
                   })}
+                  {game.awards.length > 3 ? (
+                    <li className="text-[13px] text-ink-faint">+{game.awards.length - 3}</li>
+                  ) : null}
                 </ul>
               ) : (
                 <span className="w-0 shrink-0" aria-hidden="true" />
@@ -345,10 +373,7 @@ export function GameLog({
                   </p>
                 ) : null}
 
-                <p className="text-ink-soft">
-                  <span className="text-ink-faint">Bracket: </span>
-                  {bracketLabel(game.bracket)}
-                </p>
+                <p className="text-ink-soft">{bracketLabel(game.bracket)}</p>
 
                 {game.notes ? (
                   <p className="break-words text-ink-faint">
@@ -358,17 +383,32 @@ export function GameLog({
                 ) : null}
 
                 {game.awards.length > 0 ? (
-                  <div className="text-ink-soft">
-                    <span className="text-ink-faint">Trophies: </span>
-                    {game.awards.map((award, index) => (
-                      <Fragment key={`${award.trophyId}-${award.playerId ?? "pod"}-${award.tier}-${index}`}>
-                        {index > 0 ? " · " : null}
-                        {award.playerId
-                          ? `${players.find((player) => player.id === award.playerId)?.name ?? "A player"}: `
-                          : ""}
-                        {awardBadgeLabel(award)}
-                      </Fragment>
-                    ))}
+                  <div>
+                    <p className="text-ink-faint">Trophies this game earned</p>
+                    <ul className="mt-1.5 flex flex-wrap gap-1.5">
+                      {game.awards.map((award, index) => {
+                        const label = awardBadgeLabel(award);
+                        const earner = award.playerId
+                          ? players.find((player) => player.id === award.playerId)?.name
+                          : null;
+                        return (
+                          <li key={`${award.trophyId}-${award.playerId ?? "pod"}-${award.tier}-${index}`}>
+                            <button
+                              type="button"
+                              aria-label={`${earner ? `${earner}: ` : ""}${label}. Play the award.`}
+                              onClick={() => onPlayAward?.(game, award, index)}
+                              className="flex items-center gap-1.5 border border-ink-soft/70 px-1.5 py-1 text-[13px] leading-none text-ink-soft hover:border-foreground hover:text-foreground focus-visible:border-foreground"
+                            >
+                              <TrophyBadge trophyId={award.trophyId} tier={award.tier} size={16} />
+                              <span>
+                                {earner ? `${earner}: ` : ""}
+                                {label}
+                              </span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
                   </div>
                 ) : null}
 
@@ -448,8 +488,8 @@ export function GameLog({
       ) : null}
 
       {selectedPlayer && canViewGames ? (
-        <p className="mt-1.5 text-[15px] text-ink-soft">
-          Highlighting {selectedPlayer.name}&rsquo;s games. The rest stay in place, dimmed.
+        <p role="status" className="sr-only">
+          Highlighting {selectedPlayer.name}&rsquo;s games. The other games stay in place, dimmed.
         </p>
       ) : null}
 
@@ -457,16 +497,13 @@ export function GameLog({
 
       {!canViewGames ? (
         <EmptyPanel title="The games are private" className="mt-4">
-          <p>
-            This pod is private. Its standings, top commanders and pairings stay public, but only the pod&rsquo;s owner
-            and members can see the game log.
-          </p>
-          {isPrivate ? null : <p>The owner can change its games, and its privacy, from their own browser.</p>}
+          <p>Only the pod&rsquo;s owner and members can see the game log.</p>
+          {isPrivate ? null : <p>The owner can change this from their own browser.</p>}
         </EmptyPanel>
       ) : historyStatus === "loading" ? (
-        <p className="mt-4 border-2 border-border p-4 text-[15px] text-ink-soft">Reading the games…</p>
+        <p className="mt-4 border-2 border-border bg-background p-4 text-[15px] text-ink-soft">Reading the games…</p>
       ) : historyStatus === "error" ? (
-        <div role="alert" className="mt-4 border-2 border-destructive/70 p-4">
+        <div role="alert" className="mt-4 border-2 border-destructive/70 bg-background p-4">
           <p className="text-[15px] text-ink-soft">{historyError ?? "The games did not load."}</p>
           {onRetryHistory ? (
             <Button variant="pixel-outline" size="lg" className="mt-3 h-11 px-3 md:h-10" onClick={onRetryHistory}>
@@ -499,25 +536,13 @@ export function GameLog({
           }
         >
           {isFiltered ? (
-            <p>
-              Try a different search, player, flavor, turn range or season. Clear everything brings the full history
-              back.
-            </p>
+            <p>Try another search or filter.</p>
           ) : hasGamesElsewhere ? (
-            <p>
-              Nothing was played in {seasonLabel}. Pick another season above to look at its games, or record a game
-              played in this one.
-            </p>
+            <p>Pick another season above, or record a game played in this one.</p>
           ) : canRecord ? (
-            <p>
-              The table is set. Add the first result of the season and the standings start keeping score. Everyone at
-              the table counts, and the winner&rsquo;s commander is kept with the game.
-            </p>
+            <p>The standings start keeping score with the first result.</p>
           ) : (
-            <p>
-              This pod has not recorded a game yet. Standings, commanders and pairings appear here after the next game
-              night.
-            </p>
+            <p>Games appear here after the next game night.</p>
           )}
         </EmptyPanel>
       ) : (

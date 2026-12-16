@@ -117,7 +117,7 @@ export type StoredGame = {
   notes: string | null;
   oneSidedness: number | null;
   turnCount: number | null;
-  /** The bracket the table played at, 1 to 5, or null. */
+  /** The bracket the table played at, 1.0 to 5.0 in tenths, or null. */
   bracket: number | null;
   /** The key of the save request that created this game, if it carried one. */
   idempotencyKey: string | null;
@@ -135,7 +135,7 @@ export type GameInput = {
   notes: string | null;
   oneSidedness: number | null;
   turnCount: number;
-  /** The bracket the table played at, 1 to 5, or null. */
+  /** The bracket the table played at, 1.0 to 5.0 in tenths, or null. */
   bracket: number | null;
   table: StoredSeat[];
 };

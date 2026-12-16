@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import { CommanderLabel } from "@/components/commander-label";
 import { CommanderSearch } from "@/components/commander-search";
 import { ManaPips } from "@/components/mana-pips";
+import { NumberStepper } from "@/components/number-stepper";
+import { BarSlider, CellSlider } from "@/components/pixel-slider";
 import { Button } from "@/components/ui/button";
 import { isApiRequestError, messageForError } from "@/lib/api";
-import { BRACKETS, bracketName } from "@/lib/brackets";
+import { BRACKETS, BRACKET_NAMES, bracketDescription, bracketPositionName } from "@/lib/brackets";
 import {
   addSeat,
   blankGameForm,
@@ -15,12 +17,13 @@ import {
   mapApiFieldErrors,
   setSeatCommander,
   validateGameForm,
+  withLastBracket,
   type GameFormErrors,
   type GameFormValues,
 } from "@/lib/game-form";
-import { colorsForPlayer, oneSidednessLabel, todayIso } from "@/lib/pod-view";
 import { openGameSaveDraft, type GameSaveDraft } from "@/lib/idempotency";
-import { seasonIdForDate, seasonLabel } from "@/lib/season-view";
+import { colorsForPlayer, oneSidednessLabel, todayIso } from "@/lib/pod-view";
+import { seasonIdForDate, seasonNumber } from "@/lib/season-view";
 import { cn } from "@/lib/utils";
 import {
   FLAVOR_TAGS,
@@ -33,10 +36,15 @@ import {
   type SaveGameRequest,
   type SaveGameResponse,
 } from "@shared/api";
+import { formatBracket } from "@shared/bracket";
 
 type RecordGameDialogProps = {
   open: boolean;
   players: readonly PlayerSummary[];
+  /** Every season the pod has games in, newest first, so the form can say which season it is recording. */
+  seasonIds: readonly string[];
+  /** The bracket the pod played at last, offered to a new game until the slider is touched or cleared. */
+  lastBracket?: number | null;
   /** The game being changed, or null when recording a new one. */
   game?: GameRecord | null;
   onClose: () => void;
@@ -46,9 +54,25 @@ type RecordGameDialogProps = {
 };
 
 const LABEL = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft";
-const FIELD =
-  "h-11 w-full border-2 border-border bg-background px-2 text-base text-foreground placeholder:text-ink-faint focus-visible:border-foreground md:h-10";
+const FIELD_BOX =
+  "w-full border-2 border-border bg-background px-2 text-base text-foreground placeholder:text-ink-faint focus-visible:border-foreground";
+const FIELD = cn("h-11", FIELD_BOX, "md:h-10");
+const TEXT_AREA = cn("block min-h-11 resize-none overflow-hidden py-2 leading-normal", FIELD_BOX, "md:min-h-10");
 const FIELD_ERROR = "border-2 border-destructive px-2 py-1.5 text-[13px] leading-snug text-destructive";
+const QUIET_ACTION =
+  "min-h-10 border-2 border-border px-2 text-[13px] font-bold uppercase tracking-[0.06em] text-ink-soft hover:border-foreground hover:text-foreground";
+const NUMERAL = "font-display text-3xl leading-none";
+
+/** Where the bracket thumb rests, and which cells stay empty, while nothing is recorded. */
+const BRACKET_RESTING = 3;
+const ONE_SIDEDNESS_RESTING = 3;
+
+/** The five brackets as stops under the slider: their numbers everywhere, their names where there is room. */
+const BRACKET_MARKS = BRACKETS.map((bracket) => ({
+  at: bracket,
+  label: String(bracket),
+  wideLabel: BRACKET_NAMES[bracket],
+}));
 
 function FieldError({ id, message }: { id: string; message?: string }) {
   if (!message) return null;
@@ -59,19 +83,64 @@ function FieldError({ id, message }: { id: string; message?: string }) {
   );
 }
 
-export function RecordGameDialog({ open, players, game = null, onClose, onSave, today = todayIso() }: RecordGameDialogProps) {
+/**
+ * A text box that starts at one line (or three for notes) and grows with what
+ * is written, so a short line and a paragraph each take only the room they need.
+ * It measures again when the form opens, when a font arrives or when the box
+ * changes width, since each of those can change how many lines the text takes.
+ */
+function useAutosize(value: string, open: boolean) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+
+    const resize = () => {
+      element.style.height = "0px";
+      // scrollHeight leaves out the border, so the border is added back.
+      element.style.height = `${element.scrollHeight + (element.offsetHeight - element.clientHeight)}px`;
+    };
+
+    resize();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(resize);
+    observer?.observe(element);
+    document.fonts?.addEventListener("loadingdone", resize);
+    return () => {
+      observer?.disconnect();
+      document.fonts?.removeEventListener("loadingdone", resize);
+    };
+  }, [value, open]);
+
+  return ref;
+}
+
+export function RecordGameDialog({
+  open,
+  players,
+  seasonIds,
+  lastBracket = null,
+  game = null,
+  onClose,
+  onSave,
+  today = todayIso(),
+}: RecordGameDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [values, setValues] = useState<GameFormValues>(() => (game ? gameToForm(game) : blankGameForm(today)));
   const [errors, setErrors] = useState<GameFormErrors>({});
   const [saving, setSaving] = useState(false);
   const [openCommanderFor, setOpenCommanderFor] = useState<string | null>(null);
+  // True once the slider has been moved or cleared in this opening, so the offered bracket is not put back.
+  const [bracketTouched, setBracketTouched] = useState(false);
   const [saveDraft, setSaveDraft] = useState<GameSaveDraft>(() => openGameSaveDraft(game ? "edit" : "create"));
+  const howWonRef = useAutosize(values.howWon, open);
+  const notesRef = useAutosize(values.notes, open);
 
   const editing = game !== null;
   const seasonText = useMemo(() => {
     const id = seasonIdForDate(values.playedOn);
-    return id ? seasonLabel(id) : null;
-  }, [values.playedOn]);
+    return id ? seasonNumber(seasonIds, id) : null;
+  }, [seasonIds, values.playedOn]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -81,12 +150,20 @@ export function RecordGameDialog({ open, players, game = null, onClose, onSave, 
       setErrors({});
       setSaving(false);
       setOpenCommanderFor(null);
+      setBracketTouched(false);
       // One key per opening of the form; retries of this form keep it.
       setSaveDraft(openGameSaveDraft(game ? "edit" : "create"));
       dialog.showModal();
     }
     if (!open && dialog.open) dialog.close();
   }, [open, game, today]);
+
+  // A new game opens at the bracket the pod played at last. The figure can
+  // arrive after the form is open, so it is offered until the slider is touched.
+  useEffect(() => {
+    if (!open || editing || bracketTouched || lastBracket === null) return;
+    setValues((current) => (current.bracket === "" ? withLastBracket(current, lastBracket) : current));
+  }, [open, editing, bracketTouched, lastBracket]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -127,14 +204,9 @@ export function RecordGameDialog({ open, players, game = null, onClose, onSave, 
     }));
   }
 
-  const seatPlayers = useMemo(
-    () =>
-      players.flatMap((player) => {
-        const seat = values.seats.find((candidate) => candidate.playerId === player.id);
-        return seat ? [{ player, seat }] : [];
-      }),
-    [players, values.seats],
-  );
+  function clearError(field: "bracket" | "oneSidedness" | "winnerId") {
+    setErrors((current) => ({ ...current, [field]: undefined, form: undefined }));
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -163,6 +235,11 @@ export function RecordGameDialog({ open, players, game = null, onClose, onSave, 
   }
 
   const tableAtLimit = values.seats.length >= LIMITS.tableMax;
+  const bracket = values.bracket === "" ? null : Number(values.bracket);
+  const bracketText = bracket === null ? "" : formatBracket(bracket);
+  const oneSidedness = values.oneSidedness === "" ? null : Number(values.oneSidedness);
+  // A game saved before turns were kept has to be given one before any change can be saved.
+  const turnHint = editing && game.turnCount === null;
 
   return (
     <dialog
@@ -178,193 +255,189 @@ export function RecordGameDialog({ open, players, game = null, onClose, onSave, 
           <h2 id="record-heading" className="font-display text-3xl leading-none">
             {editing ? "Edit this game" : "Record a game"}
           </h2>
-          <p className="mt-1.5 text-[15px] text-ink-soft">
-            {seasonText ? `${seasonText}. ` : null}
-            {editing ? "Change anything and save the whole game again." : "Fill in what happened at the table."}
-          </p>
+          {seasonText ? <p className="mt-1.5 text-[15px] text-ink-soft">Season {seasonText}</p> : null}
         </div>
 
-        <div className="space-y-2">
-          <label htmlFor="game-date" className={LABEL}>
-            Date played
-          </label>
-          <input
-            id="game-date"
-            type="date"
-            value={values.playedOn}
-            max={today}
-            onChange={(event) => patch({ playedOn: event.target.value })}
-            aria-invalid={Boolean(errors.playedOn)}
-            aria-describedby={errors.playedOn ? "game-date-error" : undefined}
-            className={cn(FIELD, errors.playedOn && "border-destructive")}
-          />
-          <FieldError id="game-date-error" message={errors.playedOn} />
-          <p className="text-[13px] leading-snug text-ink-faint">Today or earlier. Games belong to the season their date falls in.</p>
+        <div className="grid gap-5 sm:grid-cols-2 sm:gap-4">
+          <div className="min-w-0 space-y-2">
+            <label htmlFor="game-date" className={LABEL}>
+              Date played
+            </label>
+            <input
+              id="game-date"
+              type="date"
+              value={values.playedOn}
+              max={today}
+              onChange={(event) => patch({ playedOn: event.target.value })}
+              aria-invalid={Boolean(errors.playedOn)}
+              aria-describedby={errors.playedOn ? "game-date-error" : undefined}
+              className={cn(FIELD, errors.playedOn && "border-destructive")}
+            />
+            <FieldError id="game-date-error" message={errors.playedOn} />
+          </div>
+
+          <div className="min-w-0 space-y-2">
+            <label htmlFor="game-turn" className={LABEL}>
+              Turn the game ended
+            </label>
+            <NumberStepper
+              id="game-turn"
+              value={values.turnCount}
+              min={LIMITS.turnCountMin}
+              max={LIMITS.turnCountMax}
+              onChange={(turnCount) => patch({ turnCount })}
+              decreaseLabel="One turn earlier"
+              increaseLabel="One turn later"
+              invalid={Boolean(errors.turnCount)}
+              describedBy={errors.turnCount ? "game-turn-error" : turnHint ? "game-turn-hint" : undefined}
+            />
+            <FieldError id="game-turn-error" message={errors.turnCount} />
+            {turnHint ? (
+              <p id="game-turn-hint" className="text-[13px] leading-snug text-ink-faint">
+                This game was saved before turns were kept. Add the turn to save any change.
+              </p>
+            ) : null}
+          </div>
         </div>
 
-        <div className="space-y-2">
-          <label htmlFor="game-turn" className={LABEL}>
-            Turn the game ended
-          </label>
-          <input
-            id="game-turn"
-            type="number"
-            inputMode="numeric"
-            min={LIMITS.turnCountMin}
-            max={LIMITS.turnCountMax}
-            step={1}
-            value={values.turnCount}
-            onChange={(event) => patch({ turnCount: event.target.value })}
-            aria-invalid={Boolean(errors.turnCount)}
-            aria-describedby={errors.turnCount ? "game-turn-error" : "game-turn-hint"}
-            className={cn(FIELD, errors.turnCount && "border-destructive")}
-          />
-          <FieldError id="game-turn-error" message={errors.turnCount} />
-          <p id="game-turn-hint" className="text-[13px] leading-snug text-ink-faint">
-            {editing && game?.turnCount === null
-              ? "This game was saved before turns were kept. Add the turn to save any change."
-              : `A whole number from ${LIMITS.turnCountMin} to ${LIMITS.turnCountMax}.`}
-          </p>
-        </div>
-
-        <fieldset className="space-y-2" aria-describedby={errors.table ? "game-table-error" : undefined}>
+        <fieldset
+          className="min-w-0 space-y-2"
+          aria-describedby={errors.table ? "game-table-error" : errors.winnerId ? "game-winner-error" : undefined}
+        >
           <legend className={LABEL}>At the table</legend>
-          <p className="text-[15px] text-ink-soft">
-            Everyone who played, the winner included. {LIMITS.tableMin} to {LIMITS.tableMax} players.
-          </p>
           {players.length === 0 ? (
             <p className="border-2 border-border px-3 py-2 text-[15px] text-ink-soft">
               This pod has no players yet. Add players first, then record a game.
             </p>
           ) : (
-            <div className="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-2">
+            <ul className="space-y-2">
               {players.map((player) => {
-                const seated = values.seats.some((seat) => seat.playerId === player.id);
+                const seat = values.seats.find((candidate) => candidate.playerId === player.id);
+                const seated = seat !== undefined;
+                const winner = values.winnerId === player.id;
                 const disabled = !seated && tableAtLimit;
+                const searching = openCommanderFor === player.id;
+
                 return (
-                  <label
+                  <li
                     key={player.id}
                     className={cn(
-                      "flex min-h-11 cursor-pointer items-center gap-2 text-base",
-                      disabled && "cursor-not-allowed opacity-50",
+                      "relative border-2 px-2",
+                      seated ? (winner ? "border-gold bg-gold/10 py-2" : "border-border py-2") : "border-transparent text-ink-faint",
                     )}
                   >
-                    <input
-                      type="checkbox"
-                      className="pixel-check"
-                      checked={seated}
-                      disabled={disabled}
-                      onChange={() => togglePlayer(player)}
-                    />
-                    <span className="min-w-0 break-words">{player.name}</span>
-                    <ManaPips colors={colorsForPlayer(player)} className="ml-auto" />
-                  </label>
+                    <div className="min-w-0 flex-1">
+                      <label
+                        className={cn(
+                          "flex min-h-11 cursor-pointer items-center gap-3 md:min-h-10",
+                          // Room for the Won tag, which stands at the right of this line.
+                          seated && "pr-[4.5rem]",
+                          disabled && "cursor-not-allowed opacity-50",
+                        )}
+                      >
+                        <input
+                          type="checkbox"
+                          className="pixel-check"
+                          checked={seated}
+                          disabled={disabled}
+                          onChange={() => togglePlayer(player)}
+                          aria-label={`${player.name} at the table`}
+                        />
+                        <span className="min-w-0 break-words text-base font-bold uppercase tracking-wide">{player.name}</span>
+                        <ManaPips colors={seat?.commander?.colorIdentity ?? colorsForPlayer(player)} />
+                      </label>
+
+                      {seated ? (
+                        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 sm:pl-8">
+                          <CommanderLabel
+                            card={seat.commander}
+                            size={26}
+                            showManaCost
+                            emptyLabel="No commander recorded"
+                            className="min-w-0 flex-1"
+                            nameClassName="text-[15px] text-ink-soft"
+                          />
+                          <div className="ml-auto flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
+                            {seat.commander && player.commander && seat.commander.id !== player.commander.id ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setValues((current) => ({
+                                    ...current,
+                                    seats: setSeatCommander(current.seats, player.id, player.commander),
+                                  }))
+                                }
+                                className={QUIET_ACTION}
+                              >
+                                Use usual
+                              </button>
+                            ) : null}
+                            <button
+                              type="button"
+                              aria-expanded={searching}
+                              onClick={() => setOpenCommanderFor((current) => (current === player.id ? null : player.id))}
+                              className={cn(QUIET_ACTION, "border-ink-soft text-foreground")}
+                            >
+                              {searching ? "Close search" : "Change"}
+                            </button>
+                          </div>
+                        </div>
+                      ) : null}
+
+                      {searching ? (
+                        <div className="mt-2">
+                          <CommanderSearch
+                            id={`game-commander-${player.id}`}
+                            label={`Commander for ${player.name}`}
+                            autoFocus
+                            onSelect={(card) => {
+                              setValues((current) => ({
+                                ...current,
+                                seats: setSeatCommander(current.seats, player.id, card),
+                              }));
+                              setOpenCommanderFor(null);
+                            }}
+                          />
+                        </div>
+                      ) : null}
+                    </div>
+
+                    {seated ? (
+                      <label className="absolute right-2 top-2 flex min-h-11 cursor-pointer items-center has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring md:min-h-10">
+                        <input
+                          type="radio"
+                          name="winner"
+                          value={player.id}
+                          checked={winner}
+                          onChange={() => {
+                            patch({ winnerId: player.id });
+                            clearError("winnerId");
+                          }}
+                          aria-label={`${player.name} won`}
+                          className="sr-only"
+                        />
+                        <span
+                          className={cn(
+                            "flex h-8 items-center border-2 px-2 text-[13px] font-bold uppercase tracking-[0.06em]",
+                            winner
+                              ? "border-gold bg-gold text-background"
+                              : "border-ink-soft/70 text-ink-soft hover:border-foreground hover:text-foreground",
+                          )}
+                        >
+                          Won
+                        </span>
+                      </label>
+                    ) : null}
+                  </li>
                 );
               })}
-            </div>
+            </ul>
           )}
           <FieldError id="game-table-error" message={errors.table} />
-        </fieldset>
-
-        {seatPlayers.length > 0 ? (
-          <fieldset className="space-y-2">
-            <legend className={LABEL}>Commanders at the table</legend>
-            <p className="text-[15px] text-ink-soft">
-              Each seat starts with the player&rsquo;s usual commander. Change any that played something else.
-            </p>
-            <ul className="space-y-2">
-              {seatPlayers.map(({ player, seat }) => (
-                <li key={player.id} className="border-2 border-border p-2">
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="text-base font-bold uppercase tracking-wide">{player.name}</span>
-                    <CommanderLabel
-                      card={seat.commander}
-                      size={26}
-                      showManaCost
-                      emptyLabel="No commander recorded"
-                      className="min-w-0"
-                      nameClassName="text-[15px] text-ink-soft"
-                    />
-                    <div className="ml-auto flex flex-wrap items-center gap-2">
-                      {seat.commander && player.commander && seat.commander.id !== player.commander.id ? (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setValues((current) => ({
-                              ...current,
-                              seats: setSeatCommander(current.seats, player.id, player.commander),
-                            }))
-                          }
-                          className="min-h-10 border-2 border-border px-2 text-[13px] font-bold uppercase tracking-[0.06em] text-ink-soft hover:border-foreground hover:text-foreground"
-                        >
-                          Use usual
-                        </button>
-                      ) : null}
-                      <button
-                        type="button"
-                        aria-expanded={openCommanderFor === player.id}
-                        onClick={() => setOpenCommanderFor((current) => (current === player.id ? null : player.id))}
-                        className="min-h-10 border-2 border-ink-soft px-2 text-[13px] font-bold uppercase tracking-[0.06em] hover:border-foreground"
-                      >
-                        {openCommanderFor === player.id ? "Close search" : "Change"}
-                      </button>
-                    </div>
-                  </div>
-                  {openCommanderFor === player.id ? (
-                    <div className="mt-2">
-                      <CommanderSearch
-                        id={`game-commander-${player.id}`}
-                        label={`Commander for ${player.name}`}
-                        autoFocus
-                        onSelect={(card) => {
-                          setValues((current) => ({
-                            ...current,
-                            seats: setSeatCommander(current.seats, player.id, card),
-                          }));
-                          setOpenCommanderFor(null);
-                        }}
-                        hint="Leave the search empty to keep the current commander."
-                      />
-                    </div>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-          </fieldset>
-        ) : null}
-
-        <fieldset className="space-y-2" aria-describedby={errors.winnerId ? "game-winner-error" : undefined}>
-          <legend className={LABEL}>Who won</legend>
-          {values.seats.length === 0 ? (
-            <p className="text-[15px] text-ink-soft">Pick the table first, then choose the winner.</p>
-          ) : (
-            <div className="grid gap-2 sm:grid-cols-2">
-              {seatPlayers.map(({ player, seat }) => (
-                <label
-                  key={player.id}
-                  className="flex min-h-11 cursor-pointer items-center gap-2 border-2 border-border px-3 py-2 has-[:checked]:border-gold has-[:checked]:bg-gold/10 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring"
-                >
-                  <input
-                    type="radio"
-                    name="winner"
-                    value={player.id}
-                    checked={values.winnerId === player.id}
-                    onChange={() => {
-                      patch({ winnerId: player.id });
-                      setErrors((current) => ({ ...current, winnerId: undefined, form: undefined }));
-                    }}
-                    className="sr-only"
-                  />
-                  <span className="text-base font-bold uppercase">{player.name}</span>
-                  <ManaPips colors={seat.commander?.colorIdentity ?? []} className="ml-auto" />
-                </label>
-              ))}
-            </div>
-          )}
           <FieldError id="game-winner-error" message={errors.winnerId} />
         </fieldset>
 
-        <fieldset className="space-y-2" aria-describedby={errors.flavor ? "game-flavor-error" : undefined}>
+        <fieldset className="min-w-0 space-y-2" aria-describedby={errors.flavor ? "game-flavor-error" : undefined}>
           <legend className={LABEL}>Flavor</legend>
           <div className="flex flex-wrap gap-x-4 gap-y-1">
             {FLAVOR_TAGS.map((tag) => (
@@ -386,112 +459,125 @@ export function RecordGameDialog({ open, players, game = null, onClose, onSave, 
           <label htmlFor="game-how-won" className={LABEL}>
             How it was won <span className="font-normal normal-case tracking-normal text-ink-faint">(optional)</span>
           </label>
-          <input
+          <textarea
+            ref={howWonRef}
             id="game-how-won"
-            type="text"
+            rows={1}
             value={values.howWon}
             maxLength={LIMITS.howWon}
             placeholder="For example: goblins, two turns after the Sol Ring"
             onChange={(event) => patch({ howWon: event.target.value })}
             aria-invalid={Boolean(errors.howWon)}
             aria-describedby={errors.howWon ? "game-how-won-error" : undefined}
-            className={cn(FIELD, errors.howWon && "border-destructive")}
+            className={cn(TEXT_AREA, errors.howWon && "border-destructive")}
           />
           <FieldError id="game-how-won-error" message={errors.howWon} />
         </div>
 
         <div className="space-y-2">
-          <label htmlFor="game-one-sidedness" className={LABEL}>
-            How one-sided was it?{" "}
-            <span className="font-normal normal-case tracking-normal text-ink-faint">(optional)</span>
-          </label>
-          <select
+          <div className="flex items-end justify-between gap-x-4">
+            <label htmlFor="game-one-sidedness" className={LABEL}>
+              One-sidedness
+            </label>
+            <p aria-hidden="true" className={cn(NUMERAL, oneSidedness === null && "text-ink-faint")}>
+              {oneSidedness ?? "—"}
+            </p>
+          </div>
+          <CellSlider
             id="game-one-sidedness"
             value={values.oneSidedness}
-            onChange={(event) => patch({ oneSidedness: event.target.value })}
-            aria-invalid={Boolean(errors.oneSidedness)}
-            aria-describedby={errors.oneSidedness ? "game-one-sidedness-error" : undefined}
-            className={cn(FIELD, errors.oneSidedness && "border-destructive")}
-          >
-            <option value="">Not rated</option>
-            {Array.from({ length: ONE_SIDEDNESS_MAX - ONE_SIDEDNESS_MIN + 1 }, (_, index) => {
-              const score = ONE_SIDEDNESS_MIN + index;
-              return (
-                <option key={score} value={String(score)}>
-                  {score} · {oneSidednessLabel(score)}
-                </option>
-              );
-            })}
-          </select>
+            restingValue={ONE_SIDEDNESS_RESTING}
+            min={ONE_SIDEDNESS_MIN}
+            max={ONE_SIDEDNESS_MAX}
+            cellLabel={(score) => String(score)}
+            valueText={oneSidedness === null ? undefined : `${oneSidedness}, ${oneSidednessLabel(oneSidedness) ?? ""}`}
+            onChange={(oneSidedness) => {
+              patch({ oneSidedness });
+              clearError("oneSidedness");
+            }}
+            invalid={Boolean(errors.oneSidedness)}
+            describedBy={errors.oneSidedness ? "game-one-sidedness-error" : "game-one-sidedness-readout"}
+          />
+          <div className="flex min-h-10 items-center justify-between gap-x-3">
+            <p id="game-one-sidedness-readout" className="text-[15px] text-ink-soft">
+              {oneSidedness === null ? "Not recorded" : oneSidednessLabel(oneSidedness)}
+            </p>
+            {oneSidedness !== null ? (
+              <button type="button" className={QUIET_ACTION} onClick={() => patch({ oneSidedness: "" })}>
+                Clear
+              </button>
+            ) : null}
+          </div>
           <FieldError id="game-one-sidedness-error" message={errors.oneSidedness} />
         </div>
 
-        <fieldset className="space-y-2" aria-describedby={errors.bracket ? "game-bracket-error" : "game-bracket-hint"}>
-          <legend className={LABEL}>
-            What bracket was the table?{" "}
-            <span className="font-normal normal-case tracking-normal text-ink-faint">(optional)</span>
-          </legend>
-          <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
-            {BRACKETS.map((bracket) => (
-              <label
-                key={bracket}
-                className="flex min-h-11 cursor-pointer flex-col items-center justify-center gap-0.5 border-2 border-border px-1 py-1.5 text-center has-[:checked]:border-gold has-[:checked]:bg-gold/10 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring"
-              >
-                <input
-                  type="radio"
-                  name="bracket"
-                  value={String(bracket)}
-                  checked={values.bracket === String(bracket)}
-                  onChange={() => {
-                    patch({ bracket: String(bracket) });
-                    setErrors((current) => ({ ...current, bracket: undefined, form: undefined }));
-                  }}
-                  className="sr-only"
-                />
-                <span aria-hidden="true" className="font-display text-2xl leading-none">
-                  {bracket}
-                </span>
-                <span className="text-[13px] leading-snug text-ink-soft">{bracketName(bracket)}</span>
-                <span className="sr-only">Bracket {bracket}</span>
-              </label>
-            ))}
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                patch({ bracket: "" });
-                setErrors((current) => ({ ...current, bracket: undefined, form: undefined }));
-              }}
-              disabled={values.bracket === ""}
-              className="min-h-10 border-2 border-border px-2 text-[13px] font-bold uppercase tracking-[0.06em] text-ink-soft hover:border-foreground hover:text-foreground disabled:opacity-50"
-            >
-              No bracket
-            </button>
-            <p id="game-bracket-hint" className="text-[13px] leading-snug text-ink-faint">
-              Optional. Leave it empty if the table did not track it.
+        <div className="space-y-2">
+          <div className="flex items-end justify-between gap-x-4">
+            <label htmlFor="game-bracket" className={LABEL}>
+              Bracket
+            </label>
+            <p aria-hidden="true" className={cn(NUMERAL, bracket === null && "text-ink-faint")}>
+              {bracketText || "—"}
             </p>
           </div>
+          <BarSlider
+            id="game-bracket"
+            value={values.bracket}
+            restingValue={BRACKET_RESTING}
+            min={LIMITS.bracketMin}
+            max={LIMITS.bracketMax}
+            step={LIMITS.bracketStep}
+            marks={BRACKET_MARKS}
+            valueText={bracket === null ? undefined : `${bracketText}, ${bracketPositionName(bracket)}`}
+            onChange={(bracket) => {
+              patch({ bracket });
+              setBracketTouched(true);
+              clearError("bracket");
+            }}
+            invalid={Boolean(errors.bracket)}
+            describedBy={errors.bracket ? "game-bracket-error" : "game-bracket-readout"}
+          />
+          <div className="flex min-h-10 items-start justify-between gap-x-3">
+            <p id="game-bracket-readout" className="text-[15px] leading-snug text-ink-soft">
+              {bracket === null ? (
+                "Not recorded"
+              ) : (
+                <>
+                  <span className="text-foreground">{bracketPositionName(bracket)}</span> · {bracketDescription(bracket)}
+                </>
+              )}
+            </p>
+            {bracket !== null ? (
+              <button
+                type="button"
+                className={QUIET_ACTION}
+                onClick={() => {
+                  patch({ bracket: "" });
+                  setBracketTouched(true);
+                  clearError("bracket");
+                }}
+              >
+                Clear
+              </button>
+            ) : null}
+          </div>
           <FieldError id="game-bracket-error" message={errors.bracket} />
-        </fieldset>
+        </div>
 
         <div className="space-y-2">
           <label htmlFor="game-notes" className={LABEL}>
             Notes <span className="font-normal normal-case tracking-normal text-ink-faint">(optional)</span>
           </label>
           <textarea
+            ref={notesRef}
             id="game-notes"
+            rows={3}
             value={values.notes}
             maxLength={LIMITS.notes}
-            rows={3}
             onChange={(event) => patch({ notes: event.target.value })}
             aria-invalid={Boolean(errors.notes)}
             aria-describedby={errors.notes ? "game-notes-error" : undefined}
-            className={cn(
-              FIELD,
-              "h-auto min-h-20 py-2",
-              errors.notes && "border-destructive",
-            )}
+            className={cn(TEXT_AREA, "min-h-20 md:min-h-20", errors.notes && "border-destructive")}
           />
           <FieldError id="game-notes-error" message={errors.notes} />
         </div>

@@ -15,6 +15,7 @@ import {
   computePodStatistics,
   computeStandings,
 } from "../../shared/stats";
+import { lastBracket } from "../../shared/bracket";
 import { computePodTrophies } from "../trophies";
 import { buildGameRecord, buildPodSummary, buildPlayerSummary, commanderCards, commanderIdsInGames, commanderIdsInPlayers } from "../views";
 import { generateOwnerKey, hashOwnerKey } from "../owner-key";
@@ -31,7 +32,7 @@ import {
   podForSlug,
   readJson,
   requirePodOwner,
-  seasonFromQuery,
+  statsPeriodFromQuery,
   type RouteDeps,
 } from "./support";
 
@@ -135,11 +136,18 @@ export function createPodRoutes(deps: RouteDeps) {
     const pod = await podForSlug(store, c.req.param("slug"));
     if (!pod) return notFound(c);
 
-    const season = seasonFromQuery(c.req.query("season"), now());
-    if (!season.ok) return invalid(c, season.fields);
+    const span = statsPeriodFromQuery(c.req.query("season"), now());
+    if (!span.ok) return invalid(c, span.fields);
 
     const roster = await store.listPlayers(pod.id);
-    const games = await store.listGamesInRange(pod.id, season.season.startsOn, season.season.endsOn);
+    // The last bracket is one game's detail, so it stays with whoever may see the games.
+    const canViewGames = accessFor(pod, await callerFor(c, pod, deps)).canViewGames;
+    // Every game is read for All time, and for whoever may see the games, to find the last bracket.
+    const everyGame = span.period.kind === "all" || canViewGames ? await store.listGames(pod.id) : [];
+    const games =
+      span.period.kind === "all"
+        ? everyGame
+        : await store.listGamesInRange(pod.id, span.period.season.startsOn, span.period.season.endsOn);
     const cards = await commanderCards(deps.commanders, [
       ...commanderIdsInPlayers(roster),
       ...commanderIdsInGames(games),
@@ -153,6 +161,16 @@ export function createPodRoutes(deps: RouteDeps) {
       standings: computeStandings(players, records),
       commanders: computeCommanderLeaders(records),
       pairs: computePairTally(players, records),
+      lastBracket: canViewGames
+        ? lastBracket(
+            everyGame.map((game) => ({
+              id: game.id,
+              playedOn: game.playedOn,
+              createdAt: game.createdAt.toISOString(),
+              bracket: game.bracket,
+            })),
+          )
+        : null,
     };
     return c.json(body);
   });

@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 
 import { AwardScreen } from "@/components/awards/award-screen";
+import { Breadcrumbs } from "@/components/breadcrumbs";
 import { PlayerProfile } from "@/components/player-profile";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { MissingScreen } from "@/components/status-panels";
@@ -76,11 +77,13 @@ export function DemoPlayerPage() {
       />
 
       <main id="content" className="mx-auto w-full max-w-4xl flex-1 px-4 py-8 md:px-6 md:py-12">
+        <Breadcrumbs
+          items={[{ label: "Home", to: "/" }, { label: "Demo pod", to: "/demo" }, { label: player.name }]}
+          className="mb-4"
+        />
         <PlayerProfile
           player={player}
           overview={overview}
-          podName={DEMO_POD.name}
-          podHref="/demo"
           skin={podSkinOf(DEMO_POD)}
           trophies={DEMO_TROPHY_DATA.response}
           trophyStatus="ready"

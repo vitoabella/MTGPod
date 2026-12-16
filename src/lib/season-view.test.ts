@@ -5,13 +5,16 @@ import {
   countdownText,
   defaultSeasonId,
   gameCountLabel,
+  isAllTime,
   nextSeason,
   seasonByIdOrNull,
   seasonCountdown,
   seasonIdForDate,
   seasonLabel,
+  seasonNumber,
   seasonOptions,
 } from "./season-view";
+import { ALL_SEASONS } from "@shared/api";
 import { seasonForDate } from "@shared/season";
 
 const SEASON = seasonForDate("2026-09-15");
@@ -20,7 +23,20 @@ describe("seasonOptions", () => {
   it("labels each option by the season's dates, keeping the given order", () => {
     const options = seasonOptions(["2026-09", "2026-05"]);
     expect(options.map((option) => option.label)).toEqual(["Sep–Dec 2026", "May–Aug 2026"]);
-    expect(options[0]?.season.endsOn).toBe("2026-12-31");
+    expect(options[0]?.season?.endsOn).toBe("2026-12-31");
+  });
+
+  it("adds All time as the last choice when asked, and never as a season", () => {
+    const options = seasonOptions(["2026-09", ALL_SEASONS, "2026-05"], { allTime: true });
+    expect(options.map((option) => [option.id, option.label, option.season])).toEqual([
+      ["2026-09", "Sep–Dec 2026", SEASON],
+      ["2026-05", "May–Aug 2026", expect.anything()],
+      ["all", "All time", null],
+    ]);
+    expect(seasonOptions(["2026-09", ALL_SEASONS]).map((option) => option.id)).toEqual(["2026-09"]);
+    expect(isAllTime("all")).toBe(true);
+    expect(isAllTime("2026-09")).toBe(false);
+    expect(isAllTime(null)).toBe(false);
   });
 
   it("drops unknown ids and repeats", () => {
@@ -121,5 +137,31 @@ describe("season helpers", () => {
     expect(gameCountLabel(1)).toBe("1 game");
     expect(gameCountLabel(0)).toBe("0 games");
     expect(gameCountLabel(12)).toBe("12 games");
+  });
+});
+
+describe("seasonNumber", () => {
+  // A pod's seasons, newest first, with the current season always among them.
+  const pod = ["2026-09", "2026-05", "2025-09"];
+
+  it("numbers a season by how many of the pod's seasons are older", () => {
+    expect(seasonNumber(pod, "2025-09")).toBe(1);
+    expect(seasonNumber(pod, "2026-05")).toBe(2);
+    expect(seasonNumber(pod, "2026-09")).toBe(3);
+  });
+
+  it("treats a season the pod has no games in yet as its next one", () => {
+    expect(seasonNumber(["2026-09"], "2026-09")).toBe(1);
+    expect(seasonNumber(["2026-05"], "2026-09")).toBe(2);
+  });
+
+  it("puts a game dated before every recorded season in season 1", () => {
+    expect(seasonNumber(pod, "2025-01")).toBe(1);
+  });
+
+  it("ignores repeats and unknown ids, and refuses a season that is not one", () => {
+    expect(seasonNumber(["2026-09", "2026-09", "nonsense", "2025-05", "2025-05"], "2026-09")).toBe(2);
+    expect(seasonNumber(pod, "2026-13")).toBeNull();
+    expect(seasonNumber(pod, "")).toBeNull();
   });
 });

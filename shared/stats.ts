@@ -13,6 +13,7 @@ import {
   type TrophyRarity,
   type TrophyState,
 } from "./api";
+import { nearestBracket } from "./bracket";
 import { isIsoDate, seasonForDate } from "./season";
 import { BUILT_TROPHIES, trophyById } from "./trophies";
 
@@ -50,6 +51,12 @@ export type StatsResponse = {
   commanders: CommanderLeader[];
   /** Pairs of players ranked by games at the same table, most first. */
   pairs: PairTally[];
+  /**
+   * The bracket to offer the next game, over every season: the one on the
+   * newest game that has a bracket. Null when no game has one, and for a
+   * caller who may not see the pod's games.
+   */
+  lastBracket: number | null;
 };
 
 const byName = (first: { name: string }, second: { name: string }) => first.name.localeCompare(second.name);
@@ -351,7 +358,7 @@ export type PodOverview = {
   trophies: number;
   /** The points of the pod's own trophies. */
   podPoints: number;
-  /** The mean bracket of the games that have one, or null when none does. */
+  /** The mean bracket of the games that have one, tenths included, or null when none does. */
   averageBracket: number | null;
   /** How many games have a bracket. */
   bracketGames: number;
@@ -524,7 +531,11 @@ export type HeadToHead = {
 /** How many games ended on one turn. */
 export type TurnTally = { turns: number; games: number };
 
-/** How many games were played at one bracket. */
+/**
+ * How many games were played at one of the five whole brackets. A game recorded
+ * between two, at 2.7, counts toward the one it is nearest; a dead heat counts
+ * toward the stronger.
+ */
 export type BracketTally = { bracket: number; games: number };
 
 /** How many games carried one flavor tag. */
@@ -557,7 +568,11 @@ export type PodStatistics = {
   headToHead: HeadToHead[];
   /** How long games run: how many ended on each turn, shortest first. */
   turns: TurnTally[];
-  /** Which brackets the games were played at, lowest first. Every bracket is listed, even one never played. */
+  /**
+   * The brackets the games were played at, lowest first. Every bracket is
+   * listed, even one never played, and a game between two counts toward the
+   * nearer one.
+   */
   brackets: BracketTally[];
   /** How often each flavor tag comes up, in the order of `FLAVOR_TAGS`. Every tag is listed. */
   flavor: FlavorTally[];
@@ -661,7 +676,9 @@ export function computePodStatistics(input: {
       turnCounts.set(game.turnCount, (turnCounts.get(game.turnCount) ?? 0) + 1);
     }
     if (game.bracket !== null) {
-      bracketCounts.set(game.bracket, (bracketCounts.get(game.bracket) ?? 0) + 1);
+      // A game between two brackets counts toward the one it is nearest.
+      const bracket = nearestBracket(game.bracket);
+      bracketCounts.set(bracket, (bracketCounts.get(bracket) ?? 0) + 1);
     }
     for (const tag of game.flavor) {
       flavorCounts.set(tag, (flavorCounts.get(tag) ?? 0) + 1);
