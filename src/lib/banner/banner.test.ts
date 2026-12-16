@@ -30,7 +30,7 @@ import { Pen } from "./pen";
 import { layoutFor, SCENES, SCENES_BY_ID, sceneForLead } from "./scenes";
 
 function card(id: string, colorIdentity: CommanderCard["colorIdentity"]): CommanderCard {
-  return { id, name: id, colorIdentity, manaCost: null, typeLine: null, imageUrl: null, artist: null, setCode: null, setName: null };
+  return { id, name: id, colorIdentity, manaCost: null, typeLine: null, imageUrl: null, scryfallUri: null, artist: null, setCode: null, setName: null };
 }
 
 const KRENKO = card("krenko", ["R"]);

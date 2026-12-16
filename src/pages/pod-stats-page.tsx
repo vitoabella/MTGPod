@@ -13,6 +13,7 @@ import { podSkinOf, podSkinStyle } from "@/lib/pod-skin";
 import { podPath } from "@/lib/pod-view";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import type { PlayerSummary, PodStatistics, PodSummary } from "@shared/api";
+import { STANDINGS_NAME } from "@/lib/standings-view";
 
 type Status = "loading" | "ready" | "notFound" | "error";
 
@@ -101,7 +102,7 @@ export function PodStatsPage() {
         nav={
           <>
             <Link to={`${podPath(slug)}#standings`} className={NAV_LINK}>
-              Standings
+              {STANDINGS_NAME}
             </Link>
             <Link to={`${podPath(slug)}#games`} className={NAV_LINK}>
               Games

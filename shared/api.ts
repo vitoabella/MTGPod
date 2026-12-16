@@ -19,6 +19,12 @@ export type CommanderCard = {
   typeLine: string | null;
   /** Address of Scryfall's small image of the whole card. */
   imageUrl: string | null;
+  /**
+   * The address of the card's page on scryfall.com, as Scryfall gives it. Null
+   * for a card cached before the address was kept; such a card shows its name
+   * without a link until it is fetched again.
+   */
+  scryfallUri: string | null;
   artist: string | null;
   /** The code of the set the card image comes from, for example "2x2". */
   setCode: string | null;

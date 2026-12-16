@@ -3,8 +3,7 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import { EmptyPanel } from "@/components/empty-panel";
 import { TrophyBadge } from "@/components/awards/trophy-badge";
 import { CommanderLabel } from "@/components/commander-label";
-import { CommanderSprite } from "@/components/commander-sprite";
-import { SetIcon } from "@/components/icons/set-icon";
+import { CommanderName } from "@/components/commander-hover-card";
 import { PixelTooltip } from "@/components/pixel-tooltip";
 import { PlayerName } from "@/components/player-preview";
 import { SectionHeading } from "@/components/section-heading";
@@ -228,7 +227,13 @@ export function GameLog({
             <div
               className="flex min-w-0 cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 md:flex-nowrap"
               onClick={(event) => {
-                if ((event.target as HTMLElement).closest("a,button,input,select,textarea,[role='button']")) return;
+                if (
+                  (event.target as HTMLElement).closest(
+                    "a,button,input,select,textarea,[role='button'],[role='dialog']",
+                  )
+                ) {
+                  return;
+                }
                 toggle(game.id);
               }}
             >
@@ -242,21 +247,14 @@ export function GameLog({
 
               <span className="flex min-w-0 flex-1 items-center gap-1.5">
                 {winnerCommander ? (
-                  <CommanderSprite card={winnerCommander} size={20} animate={false} className="shrink-0" />
-                ) : null}
-                <span className="min-w-0 truncate text-[15px] text-ink-soft">
-                  {winnerCommander?.name ?? "No commander"}
-                </span>
-                {winnerCommander?.setCode ? (
-                  <span className="hidden shrink-0 md:inline-flex">
-                    <SetIcon
-                      setCode={winnerCommander.setCode}
-                      label={winnerCommander.setName ?? winnerCommander.setCode}
-                      size={14}
-                      className="text-ink-faint"
-                    />
-                  </span>
-                ) : null}
+                  <CommanderName
+                    card={winnerCommander}
+                    className="min-w-0"
+                    nameClassName="min-w-0 truncate text-[15px] text-ink-soft"
+                  />
+                ) : (
+                  <span className="min-w-0 truncate text-[15px] text-ink-soft">No commander</span>
+                )}
               </span>
 
               <span className="flex shrink-0 items-center gap-1 text-[13px] uppercase tracking-[0.06em] text-ink-faint">

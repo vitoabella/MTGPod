@@ -18,6 +18,7 @@ import { replayAward } from "@/lib/trophy-view";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import type { PodAccess, PodSummary, PodTrophiesResponse, TrophyAwardEvent } from "@shared/api";
 import type { PlayerOverview } from "@shared/stats";
+import { STANDINGS_NAME } from "@/lib/standings-view";
 
 type PlayerStatus = "loading" | "ready" | "missingPod" | "missingPlayer" | "error";
 
@@ -166,7 +167,7 @@ export function PlayerPage() {
         nav={
           <>
             <Link to={`${podPath(slug)}#standings`} className={NAV_LINK}>
-              Standings
+              {STANDINGS_NAME}
             </Link>
             <Link to={`${podPath(slug)}#games`} className={NAV_LINK}>
               Games

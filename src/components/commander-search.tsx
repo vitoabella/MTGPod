@@ -1,20 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 
-import { CommanderSprite } from "@/components/commander-sprite";
-import { SetIcon } from "@/components/icons/set-icon";
+import { CommanderName } from "@/components/commander-hover-card";
 import { ManaCost } from "@/components/mana-cost";
 import { ManaPips } from "@/components/mana-pips";
+import { ScryfallCredit } from "@/components/scryfall-credit";
 import { api, messageForError } from "@/lib/api";
-import { useReducedMotion } from "@/lib/use-reduced-motion";
 import { cn } from "@/lib/utils";
 import { LIMITS, type CommanderCard } from "@shared/api";
-
-export const SCRYFALL_CREDIT = "Card images © Wizards of the Coast, LLC. Data provided by Scryfall.";
-
-/** The required line wherever card images appear, in the same screen as the images. */
-export function ScryfallCredit({ className }: { className?: string }) {
-  return <p className={cn("text-[13px] leading-snug text-ink-faint", className)}>{SCRYFALL_CREDIT}</p>;
-}
 
 const LABEL = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft";
 const MIN_QUERY = 2;
@@ -41,7 +33,6 @@ export function CommanderSearch({
   disabled = false,
   hint,
 }: CommanderSearchProps) {
-  const reducedMotion = useReducedMotion();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<CommanderCard[]>([]);
   const [status, setStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
@@ -262,7 +253,7 @@ export function CommanderSearch({
                     index === active && "bg-accent",
                   )}
                 >
-                  <span className="flex shrink-0 items-start gap-1.5">
+                  <span className="shrink-0">
                     {card.imageUrl ? (
                       <img
                         src={card.imageUrl}
@@ -274,19 +265,10 @@ export function CommanderSearch({
                         className="block h-auto w-16 shrink-0"
                       />
                     ) : null}
-                    <CommanderSprite card={card} size={36} animate={!reducedMotion} />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-base font-bold leading-snug">
-                      <span className="min-w-0 break-words">{card.name}</span>
-                      {card.setCode ? (
-                        <SetIcon
-                          setCode={card.setCode}
-                          label={card.setName ?? card.setCode}
-                          size={14}
-                          className="shrink-0 text-ink-faint"
-                        />
-                      ) : null}
+                    <span className="block min-w-0 text-base font-bold leading-snug">
+                      <CommanderName card={card} link={false} className="min-w-0" />
                     </span>
                     <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] text-ink-soft">
                       <ManaPips colors={card.colorIdentity} />

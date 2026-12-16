@@ -21,6 +21,7 @@ const commander: CommanderCard = {
   manaCost: "{2}{W}{U}{B}{G}",
   typeLine: "Legendary Creature — Phyrexian Angel Horror",
   imageUrl: "https://cards.scryfall.io/small/example.jpg",
+  scryfallUri: null,
   artist: "Example Artist",
   setCode: "c16",
   setName: "Commander 2016",

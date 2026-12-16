@@ -20,6 +20,7 @@ const ATRAXA: CommanderCard = {
   manaCost: "{2}{W}{U}{B}{G}",
   typeLine: "Legendary Creature",
   imageUrl: null,
+  scryfallUri: null,
   artist: null,
   setCode: "c16",
   setName: "Commander 2016",

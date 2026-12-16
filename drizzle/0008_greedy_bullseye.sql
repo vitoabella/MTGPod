@@ -1,0 +1,1 @@
+ALTER TABLE "commanders" ADD COLUMN "scryfall_uri" text;

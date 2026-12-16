@@ -57,6 +57,13 @@
       "when": 1797434828895,
       "tag": "0007_wet_calypso",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797443759375,
+      "tag": "0008_greedy_bullseye",
+      "breakpoints": true
     }
   ]
 }

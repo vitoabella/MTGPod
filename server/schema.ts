@@ -146,6 +146,8 @@ export const commanders = pgTable("commanders", {
   typeLine: text("type_line"),
   /** Scryfall's "small" image of the whole card. */
   imageUrl: text("image_url"),
+  /** The address of the card's page on scryfall.com, as Scryfall gives it. */
+  scryfallUri: text("scryfall_uri"),
   artist: text("artist"),
   /** The set code of the printing the image comes from, for example "2x2". */
   setCode: text("set_code"),

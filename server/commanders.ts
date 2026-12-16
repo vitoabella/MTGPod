@@ -18,7 +18,7 @@ export interface CommanderResolver {
   resolve(ids: readonly string[]): Promise<Map<string, CommanderCard>>;
   /**
    * Cards for showing. Missing ids stay missing, but a cached card that has no
-   * set yet is fetched again so old cache rows catch up.
+   * set or no Scryfall address yet is fetched again so old cache rows catch up.
    */
   display(ids: readonly string[]): Promise<Map<string, CommanderCard>>;
   search(query: string): Promise<CommanderCard[]>;
@@ -41,8 +41,10 @@ export function createCommanderResolver(
 
     for (const id of unique) {
       const cached = cards.get(id);
-      // Cards cached before set codes existed have no set; fetch those again.
-      const stale = cached !== undefined && (cached.setCode === null || cached.setName === null);
+      // Cards cached before set codes and Scryfall addresses existed lack them; fetch those again.
+      const stale =
+        cached !== undefined &&
+        (cached.setCode === null || cached.setName === null || cached.scryfallUri === null);
       if (cached && !stale) continue;
       if (!cached && !fetchMissing) continue;
 

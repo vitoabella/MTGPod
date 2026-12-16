@@ -20,7 +20,7 @@ function game(
     winnerId: "alex",
     table: options.table ?? [
       { playerId: "alex", commander: null },
-      { playerId: "sam", commander: { id: "krenko", name: "Krenko, Mob Boss", colorIdentity: [], manaCost: null, typeLine: null, imageUrl: null, artist: null, setCode: null, setName: null } },
+      { playerId: "sam", commander: { id: "krenko", name: "Krenko, Mob Boss", colorIdentity: [], manaCost: null, typeLine: null, imageUrl: null, scryfallUri: null, artist: null, setCode: null, setName: null } },
     ],
     flavor: options.flavor ?? [],
     howWon: options.howWon ?? null,

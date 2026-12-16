@@ -16,6 +16,7 @@ const PRIYA: PlayerSummary = {
     manaCost: null,
     typeLine: null,
     imageUrl: null,
+    scryfallUri: null,
     artist: null,
     setCode: "c16",
     setName: "Commander 2016",

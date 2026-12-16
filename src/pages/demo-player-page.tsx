@@ -14,6 +14,7 @@ import { replayAward } from "@/lib/trophy-view";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import type { TrophyAwardEvent } from "@shared/api";
 import { computePlayerOverview } from "@shared/stats";
+import { STANDINGS_NAME } from "@/lib/standings-view";
 
 const NAV_LINK = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft hover:text-foreground";
 
@@ -59,7 +60,7 @@ export function DemoPlayerPage() {
         nav={
           <>
             <Link to="/demo#standings" className={NAV_LINK}>
-              Standings
+              {STANDINGS_NAME}
             </Link>
             <Link to="/demo#games" className={NAV_LINK}>
               Games

@@ -13,8 +13,20 @@ function card(
   manaCost: string,
   setCode: string,
   setName: string,
+  scryfallUri: string,
 ): CommanderCard {
-  return { id, name, colorIdentity, manaCost, typeLine: null, imageUrl: null, artist: null, setCode, setName };
+  return {
+    id,
+    name,
+    colorIdentity,
+    manaCost,
+    typeLine: null,
+    imageUrl: null,
+    scryfallUri,
+    artist: null,
+    setCode,
+    setName,
+  };
 }
 
 export const DEMO_POD: PodSummary = {
@@ -26,17 +38,107 @@ export const DEMO_POD: PodSummary = {
   skin: DEFAULT_POD_SKIN,
 };
 
-const EDGAR = card("demo-edgar", "Edgar Markov", ["W", "B", "R"], "{3}{W}{B}{R}", "voc", "Innistrad: Crimson Vow Commander");
-const KRENKO = card("demo-krenko", "Krenko, Mob Boss", ["R"], "{2}{R}{R}", "m13", "Magic 2013");
-const ATRAXA = card("demo-atraxa", "Atraxa, Praetors' Voice", ["W", "U", "B", "G"], "{2}{W}{U}{B}{G}", "c16", "Commander 2016");
-const TALRAND = card("demo-talrand", "Talrand, Sky Summoner", ["U"], "{2}{U}{U}", "m13", "Magic 2013");
-const MEREN = card("demo-meren", "Meren of Clan Nel Toth", ["B", "G"], "{2}{B}{G}", "c15", "Commander 2015");
-const RHYS = card("demo-rhys", "Rhys the Redeemed", ["G", "W"], "{G/W}", "shm", "Shadowmoor");
-const KENRITH = card("demo-kenrith", "Kenrith, the Returned King", ["W", "U", "B", "R", "G"], "{4}{W}", "eld", "Throne of Eldraine");
-const WINOTA = card("demo-winota", "Winota, Joiner of Forces", ["W", "R"], "{2}{R}{W}", "iko", "Ikoria: Lair of Behemoths");
-const KESS = card("demo-kess", "Kess, Dissident Mage", ["U", "B", "R"], "{1}{U}{B}{R}", "c17", "Commander 2017");
-const OMNATH = card("demo-omnath", "Omnath, Locus of Creation", ["W", "U", "R", "G"], "{1}{G}{W}{U}{R}", "znr", "Zendikar Rising");
-const ZUR = card("demo-zur", "Zur the Enchanter", ["W", "U", "B"], "{1}{W}{U}{B}", "csp", "Coldsnap");
+// The sample cards carry the address of their page on scryfall.com, so the demo
+// shows the same links a real pod does. Edgar Markov's page is his original printing.
+const EDGAR = card(
+  "demo-edgar",
+  "Edgar Markov",
+  ["W", "B", "R"],
+  "{3}{W}{B}{R}",
+  "voc",
+  "Innistrad: Crimson Vow Commander",
+  "https://scryfall.com/card/c17/36/edgar-markov?utm_source=api",
+);
+const KRENKO = card(
+  "demo-krenko",
+  "Krenko, Mob Boss",
+  ["R"],
+  "{2}{R}{R}",
+  "m13",
+  "Magic 2013",
+  "https://scryfall.com/card/m13/138/krenko-mob-boss?utm_source=api",
+);
+const ATRAXA = card(
+  "demo-atraxa",
+  "Atraxa, Praetors' Voice",
+  ["W", "U", "B", "G"],
+  "{2}{W}{U}{B}{G}",
+  "c16",
+  "Commander 2016",
+  "https://scryfall.com/card/c16/28/atraxa-praetors-voice?utm_source=api",
+);
+const TALRAND = card(
+  "demo-talrand",
+  "Talrand, Sky Summoner",
+  ["U"],
+  "{2}{U}{U}",
+  "m13",
+  "Magic 2013",
+  "https://scryfall.com/card/m13/72/talrand-sky-summoner?utm_source=api",
+);
+const MEREN = card(
+  "demo-meren",
+  "Meren of Clan Nel Toth",
+  ["B", "G"],
+  "{2}{B}{G}",
+  "c15",
+  "Commander 2015",
+  "https://scryfall.com/card/c15/49/meren-of-clan-nel-toth?utm_source=api",
+);
+const RHYS = card(
+  "demo-rhys",
+  "Rhys the Redeemed",
+  ["G", "W"],
+  "{G/W}",
+  "shm",
+  "Shadowmoor",
+  "https://scryfall.com/card/shm/237/rhys-the-redeemed?utm_source=api",
+);
+const KENRITH = card(
+  "demo-kenrith",
+  "Kenrith, the Returned King",
+  ["W", "U", "B", "R", "G"],
+  "{4}{W}",
+  "eld",
+  "Throne of Eldraine",
+  "https://scryfall.com/card/eld/303/kenrith-the-returned-king?utm_source=api",
+);
+const WINOTA = card(
+  "demo-winota",
+  "Winota, Joiner of Forces",
+  ["W", "R"],
+  "{2}{R}{W}",
+  "iko",
+  "Ikoria: Lair of Behemoths",
+  "https://scryfall.com/card/iko/216/winota-joiner-of-forces?utm_source=api",
+);
+const KESS = card(
+  "demo-kess",
+  "Kess, Dissident Mage",
+  ["U", "B", "R"],
+  "{1}{U}{B}{R}",
+  "c17",
+  "Commander 2017",
+  "https://scryfall.com/card/c17/39/kess-dissident-mage?utm_source=api",
+);
+const OMNATH = card(
+  "demo-omnath",
+  "Omnath, Locus of Creation",
+  ["W", "U", "R", "G"],
+  "{1}{G}{W}{U}{R}",
+  "znr",
+  "Zendikar Rising",
+  "https://scryfall.com/card/znr/232/omnath-locus-of-creation?utm_source=api",
+);
+const ZUR = card(
+  "demo-zur",
+  "Zur the Enchanter",
+  ["W", "U", "B"],
+  "{1}{W}{U}{B}",
+  "csp",
+  "Coldsnap",
+  "https://scryfall.com/card/csp/135/zur-the-enchanter?utm_source=api",
+);
 
 export const DEMO_PLAYERS: PlayerSummary[] = [
   {

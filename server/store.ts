@@ -274,6 +274,7 @@ function toCommanderCard(row: {
   manaCost: string | null;
   typeLine: string | null;
   imageUrl: string | null;
+  scryfallUri: string | null;
   artist: string | null;
   setCode: string | null;
   setName: string | null;
@@ -286,6 +287,7 @@ function toCommanderCard(row: {
     manaCost: row.manaCost,
     typeLine: row.typeLine,
     imageUrl: row.imageUrl,
+    scryfallUri: row.scryfallUri,
     artist: row.artist,
     setCode: row.setCode,
     setName: row.setName,
@@ -980,6 +982,7 @@ export function createStore(db: Database): Store {
         manaCost: card.manaCost,
         typeLine: card.typeLine,
         imageUrl: card.imageUrl,
+        scryfallUri: card.scryfallUri,
         artist: card.artist,
         setCode: card.setCode,
         setName: card.setName,

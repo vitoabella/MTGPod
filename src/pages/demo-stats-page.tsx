@@ -9,6 +9,7 @@ import { DEMO_GAMES, DEMO_PLAYERS, DEMO_POD } from "@/lib/demo";
 import { podSkinOf, podSkinStyle } from "@/lib/pod-skin";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { computePodStatistics } from "@shared/stats";
+import { STANDINGS_NAME } from "@/lib/standings-view";
 
 const DEMO_SKIN = podSkinOf(DEMO_POD);
 
@@ -28,7 +29,7 @@ export function DemoStatsPage() {
         nav={
           <>
             <Link to="/demo#standings" className={NAV_LINK}>
-              Standings
+              {STANDINGS_NAME}
             </Link>
             <Link to="/demo#games" className={NAV_LINK}>
               Games

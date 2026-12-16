@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { scryfallCardUrl } from "./commander-link";
 import {
   DEMO_GAMES,
   DEMO_PLAYERS,
@@ -54,10 +55,18 @@ describe("demo pod", () => {
     }
   });
 
-  it("gives every commander a set symbol to show beside its name", () => {
-    for (const player of DEMO_PLAYERS) {
-      expect(player.commander?.setCode, player.name).toBeTruthy();
-      expect(player.commander?.setName, player.name).toBeTruthy();
+  it("gives every commander a page on scryfall.com for its name to link to", () => {
+    const cards = [
+      ...DEMO_PLAYERS.flatMap((player) => [
+        player.commander,
+        ...player.banner.commanders,
+      ]),
+      ...DEMO_GAMES.flatMap((game) => game.table.map((seat) => seat.commander)),
+    ].filter((card) => card !== null);
+
+    expect(cards.length).toBeGreaterThan(0);
+    for (const card of cards) {
+      expect(scryfallCardUrl(card), card.name).toMatch(/^https:\/\/scryfall\.com\/card\//);
     }
   });
 

@@ -64,6 +64,9 @@ type CardJson = {
   artist?: string;
   set?: string;
   set_name?: string;
+  /** The address of the card's page on scryfall.com, for example
+   * "https://scryfall.com/card/2x2/205/atraxa-praetors-voice?utm_source=api". */
+  scryfall_uri?: string;
 };
 
 const MANA_COLORS: readonly ManaColor[] = ["W", "U", "B", "R", "G"];
@@ -98,6 +101,7 @@ export function toCommanderCard(json: unknown): CommanderCard | null {
     manaCost,
     typeLine,
     imageUrl,
+    scryfallUri: valueOrNull(card.scryfall_uri),
     artist,
     setCode: valueOrNull(card.set),
     setName: valueOrNull(card.set_name),

@@ -21,6 +21,7 @@ const card = (id: string, name: string): CommanderCard => ({
   manaCost: null,
   typeLine: null,
   imageUrl: null,
+  scryfallUri: null,
   artist: null,
   setCode: null,
   setName: null,

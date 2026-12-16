@@ -40,6 +40,7 @@ const atraxa: CommanderCard = {
   manaCost: "{3}{W}{U}{B}{G}",
   typeLine: "Legendary Creature — Phyrexian Angel Horror",
   imageUrl: "https://cards.scryfall.io/small/front/a/b.jpg",
+  scryfallUri: "https://scryfall.com/card/2x2/205/atraxa-praetors-voice",
   artist: "Anthony Palumbo",
   setCode: "2x2",
   setName: "Double Masters 2022",
@@ -52,6 +53,7 @@ const krenko: CommanderCard = {
   manaCost: "{2}{R}{R}",
   typeLine: "Legendary Creature — Goblin Warrior",
   imageUrl: "https://cards.scryfall.io/small/front/c/d.jpg",
+  scryfallUri: "https://scryfall.com/card/m13/138/krenko-mob-boss",
   artist: "Karl Kopinski",
   setCode: "m13",
   setName: "Magic 2013",
@@ -64,6 +66,7 @@ const talrand: CommanderCard = {
   manaCost: "{2}{U}{U}",
   typeLine: "Legendary Creature — Merfolk Wizard",
   imageUrl: "https://cards.scryfall.io/small/front/t/a.jpg",
+  scryfallUri: "https://scryfall.com/card/m13/72/talrand-sky-summoner",
   artist: "Svetlin Velinov",
   setCode: "m13",
   setName: "Magic 2013",
@@ -1577,8 +1580,8 @@ describe("a player's page", () => {
   });
 });
 
-describe("commander sets", () => {
-  it("fills a fetched card's set and catches up a cache row from before sets", async () => {
+describe("commander sets and pages", () => {
+  it("fills a fetched card's set and page and catches up a cache row from before them", async () => {
     const { app, store, scryfall } = setup();
     const fake = scryfall as FakeScryfall;
     const created = await createPod(app);
@@ -1587,21 +1590,53 @@ describe("commander sets", () => {
     expect(before.players[0]?.commander).toMatchObject({
       setCode: "2x2",
       setName: "Double Masters 2022",
+      scryfallUri: atraxa.scryfallUri,
     });
 
-    // Simulate a row cached before the set columns existed.
-    await store.saveCommander({ ...atraxa, setCode: null, setName: null });
+    // Simulate a row cached before the set columns and the page column existed.
+    await store.saveCommander({ ...atraxa, setCode: null, setName: null, scryfallUri: null });
     const lookupsBefore = fake.lookups.length;
 
     const after = await roster(app, created.pod.slug);
     expect(after.players[0]?.commander).toMatchObject({
       setCode: "2x2",
       setName: "Double Masters 2022",
+      scryfallUri: atraxa.scryfallUri,
     });
     expect(fake.lookups.length).toBe(lookupsBefore + 1);
 
     const cached = await store.commandersByIds([atraxa.id]);
-    expect(cached[0]).toMatchObject({ setCode: "2x2", setName: "Double Masters 2022" });
+    expect(cached[0]).toMatchObject({
+      setCode: "2x2",
+      setName: "Double Masters 2022",
+      scryfallUri: atraxa.scryfallUri,
+    });
+  });
+
+  it("catches up a cache row that has a set but no page", async () => {
+    const { app, store, scryfall } = setup();
+    const fake = scryfall as FakeScryfall;
+    const created = await createPod(app);
+
+    // A row cached after sets were kept, but before the card's page was.
+    await store.saveCommander({ ...atraxa, scryfallUri: null });
+    const lookupsBefore = fake.lookups.length;
+
+    const after = await roster(app, created.pod.slug);
+    expect(after.players[0]?.commander?.scryfallUri).toBe(atraxa.scryfallUri);
+    expect(fake.lookups.length).toBe(lookupsBefore + 1);
+
+    const cached = await store.commandersByIds([atraxa.id]);
+    expect(cached[0]?.scryfallUri).toBe(atraxa.scryfallUri);
+  });
+
+  it("keeps the page address apart from the picture's address", async () => {
+    const { app } = setup();
+    const created = await createPod(app);
+
+    const players = await roster(app, created.pod.slug);
+    expect(players.players[0]?.commander?.imageUrl).toBe(atraxa.imageUrl);
+    expect(players.players[0]?.commander?.scryfallUri).toBe(atraxa.scryfallUri);
   });
 });
 
