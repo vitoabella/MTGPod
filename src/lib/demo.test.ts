@@ -148,6 +148,22 @@ describe("demo pod", () => {
     expect(average).toBeLessThan(3.5);
   });
 
+  it("marks one player with a turn 1 Sol Ring in five games, and keeps no old flavor tags", () => {
+    const marked = DEMO_GAMES.filter((game) => game.table.some((seat) => seat.turnOneSolRing));
+
+    expect(marked.map((game) => game.id)).toEqual(["s12-03", "s12-07", "s12-14", "s11-04", "s12c-01"]);
+    for (const game of marked) {
+      expect(game.table.filter((seat) => seat.turnOneSolRing), game.id).toHaveLength(1);
+    }
+    expect(
+      marked.map((game) => game.table.find((seat) => seat.turnOneSolRing)?.playerId).sort(),
+    ).toEqual(["priya", "sam", "sam", "sam", "sam"]);
+
+    for (const game of DEMO_GAMES) {
+      expect(game.flavor, game.id).toEqual([]);
+    }
+  });
+
   it("puts real trophies on a few demo games", () => {
     const awarded = DEMO_GAMES.filter((game) => game.awards.length > 0);
     expect(awarded.length).toBeGreaterThan(0);

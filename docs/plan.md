@@ -161,6 +161,15 @@ The owner's decisions on the brief's open questions:
 - The suggested extras in section 15 of the brief are not confirmed and are
   left out.
 - The changes to `DESIGN.md` listed in section 13 of the brief are approved.
+- Decisions of the evening of 16 December 2026, which replace the lines above and parts of `docs/pod-screen-brief.md` and `docs/achievements.md`:
+  - Commanders are listed by name. Hovering a name shows Scryfall's picture of the card, and pressing it opens the card's page on Scryfall. The pixel sprites and the set symbols are switched off; only the player banner still draws sprites.
+  - Players are ranked by the Wilson score of their win rate. The section is named Leaderboard, and the board of pods is named Pods.
+  - A pod's points are its own trophies plus the trophies its players earned in that pod, and the board of pods ranks by that number.
+  - The three rarest trophies the pod has earned stand beside its name, followed by a badge for its other trophies that leads to the trophy room.
+  - Only earned trophies are shown. There is no "Still to earn" row and there are no trophy switches: every trophy is always on.
+  - The trophy room shows icons only, with the pod's points on the left and its trophies on the right.
+  - A player's games can no longer be highlighted from the standings. The pod's actions are icons, and "Copy owner link" is named "Invite link", although it is still the owner link and works like a password.
+  - A game records which players had a turn 1 Sol Ring. Flavor tags are no longer recorded, and games recorded earlier keep their old tags as they were.
 
 ## Phase 8: Waiting-room mini-games
 

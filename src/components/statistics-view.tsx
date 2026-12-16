@@ -48,7 +48,7 @@ type PodStatisticsViewProps = {
 
 /**
  * The detailed statistics page: every season, commander, pairing, turn, bracket,
- * flavor tag, run of wins and night. `nights` is null for an outsider on a
+ * turn 1 Sol Ring, run of wins and night. `nights` is null for an outsider on a
  * private pod, and those rows are left out rather than printed as zero.
  */
 export function PodStatisticsView({ statistics, players, playerHref }: PodStatisticsViewProps) {
@@ -289,21 +289,25 @@ export function PodStatisticsView({ statistics, players, playerHref }: PodStatis
           </ul>
         </section>
 
-        <section aria-labelledby="stats-flavor" className="min-w-0">
-          <SectionHeading id="stats-flavor">Flavor</SectionHeading>
-          <ul aria-label="Games by flavor tag" className="mt-3 border-t-2 border-border">
-            {statistics.flavor.map((line) => (
-              <li
-                key={line.flavor}
-                className="flex flex-wrap items-baseline justify-between gap-x-3 border-b-2 border-border py-2 text-[15px]"
-              >
-                <span>{line.flavor}</span>
-                <span className="text-ink-soft">
-                  {line.games} {line.games === 1 ? "game" : "games"}
-                </span>
-              </li>
-            ))}
-          </ul>
+        <section aria-labelledby="stats-sol-ring" className="min-w-0">
+          <SectionHeading id="stats-sol-ring">Turn 1 Sol Ring</SectionHeading>
+          {statistics.turnOneSolRing.length === 0 ? (
+            <p className="mt-3 text-[15px] text-ink-soft">No turn 1 Sol Ring has been recorded yet.</p>
+          ) : (
+            <ul aria-label="Players by games with a turn 1 Sol Ring" className="mt-3 border-t-2 border-border">
+              {statistics.turnOneSolRing.map((line) => (
+                <li
+                  key={line.player.id}
+                  className="flex flex-wrap items-baseline justify-between gap-x-3 border-b-2 border-border py-2 text-[15px]"
+                >
+                  <span>{nameLink(line.player)}</span>
+                  <span className="text-ink-soft">
+                    {line.games} {line.games === 1 ? "game" : "games"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
 
         <section aria-labelledby="stats-runs" className="min-w-0">

@@ -1,0 +1,1 @@
+ALTER TABLE "game_players" ADD COLUMN "turn_one_sol_ring" boolean DEFAULT false NOT NULL;

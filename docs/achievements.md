@@ -1,5 +1,7 @@
 # Trophies: decided list
 
+Changed on 16 December 2026: every trophy is always on for every pod, so the trophy switches described below are not built. A trophy that has not been earned is not shown at all, so a secret trophy no longer appears as a locked square. The Turn 1 Sol Ring trophy counts the games in which a player is marked as having had one, and the games recorded before that mark existed that carry the old tag.
+
 Status: decided with the owner, ready to build. Nothing on this page is built yet. It
 belongs to the phase "Trophies and the pod leaderboard" in the build plan.
 

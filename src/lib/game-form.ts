@@ -4,13 +4,10 @@
  * field paths into messages beside the right input.
  */
 import {
-  FLAVOR_TAGS,
   LIMITS,
   ONE_SIDEDNESS_MAX,
   ONE_SIDEDNESS_MIN,
-  isFlavorTag,
   type CommanderCard,
-  type FlavorTag,
   type GameRecord,
   type PlayerSummary,
   type SaveGameRequest,
@@ -25,13 +22,14 @@ export type SeatDraft = {
   playerId: string;
   /** Null means the game was recorded without a commander for this seat. */
   commander: CommanderCard | null;
+  /** True when this player had a turn 1 Sol Ring in the game. */
+  turnOneSolRing: boolean;
 };
 
 export type GameFormValues = {
   playedOn: string;
   seats: SeatDraft[];
   winnerId: string;
-  flavor: FlavorTag[];
   howWon: string;
   /** "" or "1" through "5", as the slider holds it. */
   oneSidedness: string;
@@ -47,7 +45,6 @@ export type GameFormErrors = Partial<
     | "playedOn"
     | "table"
     | "winnerId"
-    | "flavor"
     | "howWon"
     | "oneSidedness"
     | "notes"
@@ -63,7 +60,6 @@ export function blankGameForm(today: string = todayIso()): GameFormValues {
     playedOn: today,
     seats: [],
     winnerId: "",
-    flavor: [],
     howWon: "",
     oneSidedness: "",
     notes: "",
@@ -85,9 +81,12 @@ export function withLastBracket(form: GameFormValues, lastBracket: number | null
 export function gameToForm(game: GameRecord): GameFormValues {
   return {
     playedOn: game.playedOn,
-    seats: game.table.map((seat) => ({ playerId: seat.playerId, commander: seat.commander })),
+    seats: game.table.map((seat) => ({
+      playerId: seat.playerId,
+      commander: seat.commander,
+      turnOneSolRing: seat.turnOneSolRing,
+    })),
     winnerId: game.winnerId,
-    flavor: game.flavor.filter(isFlavorTag),
     howWon: game.howWon ?? "",
     oneSidedness: game.oneSidedness === null ? "" : String(game.oneSidedness),
     notes: game.notes ?? "",
@@ -102,16 +101,25 @@ export function gameToForm(game: GameRecord): GameFormValues {
 export function addSeat(seats: readonly SeatDraft[], player: PlayerSummary): SeatDraft[] {
   if (seats.some((seat) => seat.playerId === player.id)) return [...seats];
   if (seats.length >= LIMITS.tableMax) return [...seats];
-  return [...seats, { playerId: player.id, commander: player.commander }];
+  return [...seats, { playerId: player.id, commander: player.commander, turnOneSolRing: false }];
 }
 
-/** Change one seat's commander; null clears it. */
+/** Change one seat's commander; null clears it. The Sol Ring mark stays with the seat. */
 export function setSeatCommander(
   seats: readonly SeatDraft[],
   playerId: string,
   commander: CommanderCard | null,
 ): SeatDraft[] {
   return seats.map((seat) => (seat.playerId === playerId ? { ...seat, commander } : seat));
+}
+
+/** Set one seat's turn 1 Sol Ring mark, leaving the rest of the seat alone. */
+export function setSeatTurnOneSolRing(
+  seats: readonly SeatDraft[],
+  playerId: string,
+  turnOneSolRing: boolean,
+): SeatDraft[] {
+  return seats.map((seat) => (seat.playerId === playerId ? { ...seat, turnOneSolRing } : seat));
 }
 
 export function validateGameForm(values: GameFormValues, today: string = todayIso()): GameFormErrors {
@@ -187,8 +195,8 @@ export function formToSaveGame(values: GameFormValues): SaveGameRequest {
     table: values.seats.map((seat) => ({
       playerId: seat.playerId,
       commanderCardId: seat.commander?.id ?? null,
+      turnOneSolRing: seat.turnOneSolRing,
     })),
-    flavor: values.flavor.filter(isFlavorTag),
     howWon: howWon ? howWon : null,
     oneSidedness: score !== null && Number.isFinite(score) ? score : null,
     notes: notes ? notes : null,
@@ -203,7 +211,6 @@ const FIELD_TARGETS: Record<string, keyof GameFormErrors> = {
   table: "table",
   playerId: "table",
   winnerId: "winnerId",
-  flavor: "flavor",
   howWon: "howWon",
   oneSidedness: "oneSidedness",
   notes: "notes",
@@ -220,9 +227,4 @@ export function mapApiFieldErrors(fields: Record<string, string> | undefined): G
     errors[key] = message;
   }
   return errors;
-}
-
-/** Tag list in the order the API declares it. */
-export function orderedFlavorTags(values: readonly FlavorTag[]): FlavorTag[] {
-  return FLAVOR_TAGS.filter((tag) => values.includes(tag));
 }

@@ -3,10 +3,8 @@
  * its stats without publishing its games), and the web app shows them.
  */
 import {
-  FLAVOR_TAGS,
   LIMITS,
   type CommanderCard,
-  type FlavorTag,
   type GameRecord,
   type PlayerSummary,
   type PodTrophiesResponse,
@@ -586,8 +584,8 @@ export type TurnTally = { turns: number; games: number };
  */
 export type BracketTally = { bracket: number; games: number };
 
-/** How many games carried one flavor tag. */
-export type FlavorTally = { flavor: FlavorTag; games: number };
+/** A player and how many games they had a turn 1 Sol Ring in. */
+export type TurnOneSolRingTally = { player: PlayerSummary; games: number };
 
 /** One day of play and how many games it had. */
 export type NightTally = { playedOn: string; games: number };
@@ -606,7 +604,10 @@ export type NightStatistics = {
   favoriteWeekday: WeekdayTally | null;
 };
 
-/** The detailed statistics page: every season, commander, pair, turn and night. */
+/**
+ * The detailed statistics page: every season, commander, pair, turn, bracket,
+ * turn 1 Sol Ring and night.
+ */
 export type PodStatistics = {
   /** Every season with games, newest first. */
   seasons: SeasonStatistics[];
@@ -622,8 +623,12 @@ export type PodStatistics = {
    * nearer one.
    */
   brackets: BracketTally[];
-  /** How often each flavor tag comes up, in the order of `FLAVOR_TAGS`. Every tag is listed. */
-  flavor: FlavorTally[];
+  /**
+   * The players who had a turn 1 Sol Ring, with how many games each had one,
+   * most first. A player without one is left out. Games recorded before the
+   * mark was asked do not name a player, so they are not counted here.
+   */
+  turnOneSolRing: TurnOneSolRingTally[];
   /** Each player's longest run of wins, longest first. Runs shorter than two games are left out. */
   runs: WinRun[];
   /** Null when the caller may not see the pod's game log. */
@@ -689,7 +694,7 @@ export function computePodStatistics(input: {
   const pairRows = new Map<string, PairRow>();
   const turnCounts = new Map<number, number>();
   const bracketCounts = new Map<number, number>();
-  const flavorCounts = new Map<string, number>();
+  const solRingCounts = new Map<string, number>();
   const nightCounts = new Map<string, number>();
 
   for (const game of games) {
@@ -728,8 +733,10 @@ export function computePodStatistics(input: {
       const bracket = nearestBracket(game.bracket);
       bracketCounts.set(bracket, (bracketCounts.get(bracket) ?? 0) + 1);
     }
-    for (const tag of game.flavor) {
-      flavorCounts.set(tag, (flavorCounts.get(tag) ?? 0) + 1);
+    for (const seat of game.table) {
+      if (seat.turnOneSolRing) {
+        solRingCounts.set(seat.playerId, (solRingCounts.get(seat.playerId) ?? 0) + 1);
+      }
     }
 
     for (const seat of game.table) {
@@ -773,6 +780,13 @@ export function computePodStatistics(input: {
     }));
 
   const playersById = new Map(players.map((player) => [player.id, player]));
+
+  const turnOneSolRing: TurnOneSolRingTally[] = [];
+  for (const [playerId, counted] of solRingCounts) {
+    const player = playersById.get(playerId);
+    if (player) turnOneSolRing.push({ player, games: counted });
+  }
+  turnOneSolRing.sort((first, second) => second.games - first.games || byName(first.player, second.player));
 
   const commanders: CommanderStatistics[] = [...commanderRows.values()]
     .map((row) => ({
@@ -828,11 +842,6 @@ export function computePodStatistics(input: {
     brackets.push({ bracket, games: bracketCounts.get(bracket) ?? 0 });
   }
 
-  const flavor: FlavorTally[] = FLAVOR_TAGS.map((tag) => ({
-    flavor: tag,
-    games: flavorCounts.get(tag) ?? 0,
-  }));
-
   const nights: NightStatistics | null = includeNights
     ? {
         busiest: [...nightCounts.entries()]
@@ -849,7 +858,7 @@ export function computePodStatistics(input: {
     headToHead,
     turns,
     brackets,
-    flavor,
+    turnOneSolRing,
     runs: computeWinRuns(players, games),
     nights,
   };

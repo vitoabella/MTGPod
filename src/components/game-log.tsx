@@ -198,6 +198,9 @@ export function GameLog({
     const dateText = formatGameDate(game.playedOn);
     const winnerName = players.find((player) => player.id === game.winnerId)?.name ?? "an unknown player";
     const turnText = game.turnCount === null ? "Turn not recorded" : `Turn ${game.turnCount}`;
+    const solRingPlayerNames = game.table
+      .filter((seat) => seat.turnOneSolRing)
+      .map((seat) => players.find((player) => player.id === seat.playerId)?.name ?? "an unknown player");
 
     return (
       <li
@@ -341,9 +344,16 @@ export function GameLog({
                   })}
                 </ul>
 
+                {solRingPlayerNames.length > 0 ? (
+                  <p className="text-ink-soft">
+                    <span className="text-ink-faint">Turn 1 Sol Ring: </span>
+                    {solRingPlayerNames.join(", ")}
+                  </p>
+                ) : null}
+
                 {game.flavor.length > 0 ? (
                   <p className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-ink-faint">Flavor: </span>
+                    <span className="text-ink-faint">Old tags: </span>
                     {game.flavor.map((tag) => (
                       <span
                         key={tag}

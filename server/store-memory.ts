@@ -395,7 +395,8 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
         podId,
         playedOn: input.playedOn,
         winnerId: input.winnerId,
-        flavor: [...input.flavor],
+        // The tag list is legacy: every new save stores it empty.
+        flavor: [],
         howWon: input.howWon,
         notes: input.notes,
         oneSidedness: input.oneSidedness,
@@ -415,7 +416,8 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
       if (!game || game.podId !== podId) return null;
       game.playedOn = input.playedOn;
       game.winnerId = input.winnerId;
-      game.flavor = [...input.flavor];
+      // The tag list is legacy: every new save stores it empty.
+      game.flavor = [];
       game.howWon = input.howWon;
       game.notes = input.notes;
       game.oneSidedness = input.oneSidedness;

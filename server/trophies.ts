@@ -58,6 +58,7 @@ export async function ruleGames(
             colorIdentity: cards.get(seat.commanderCardId)?.colorIdentity ?? [],
           }
         : null,
+      turnOneSolRing: seat.turnOneSolRing,
     })),
     flavor: game.flavor,
     howWon: game.howWon,

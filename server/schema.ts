@@ -214,6 +214,8 @@ export const gamePlayers = pgTable(
       .references(() => players.id),
     /** The commander this player used in this game, as a Scryfall card id. */
     commanderCardId: text("commander_card_id"),
+    /** True when this player had a turn 1 Sol Ring in this game. */
+    turnOneSolRing: boolean("turn_one_sol_ring").notNull().default(false),
     /** Seat order at the table, zero-based. */
     position: integer("position").notNull(),
   },

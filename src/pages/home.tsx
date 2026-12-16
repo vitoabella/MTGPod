@@ -54,7 +54,7 @@ export function HomePage() {
 
             <p className="mt-5 max-w-[48ch] text-pretty text-base leading-relaxed text-ink-soft">
               MTGPod remembers your Commander pod&rsquo;s games — who sat down, which commander won, how the game went,
-              and the flavor worth bringing up again — and keeps its standings, top commanders and pairings season by
+              and the moments worth bringing up again — and keeps its standings, top commanders and pairings season by
               season.
             </p>
 

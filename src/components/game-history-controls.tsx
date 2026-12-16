@@ -11,7 +11,7 @@ import {
   type HistoryChoices,
 } from "@/lib/game-history-view";
 import { cn } from "@/lib/utils";
-import { ALL_SEASONS, FLAVOR_TAGS, LIMITS, type PlayerSummary } from "@shared/api";
+import { ALL_SEASONS, LIMITS, type PlayerSummary } from "@shared/api";
 
 const LABEL = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft";
 const FIELD =
@@ -19,12 +19,9 @@ const FIELD =
 
 /** The choices the Filters panel holds, and so the number beside its button. */
 export function activeFilterCount(choices: HistoryChoices): number {
-  return [
-    choices.playerId !== null,
-    choices.flavor !== null,
-    choices.minTurn !== null,
-    choices.maxTurn !== null,
-  ].filter(Boolean).length;
+  return [choices.playerId !== null, choices.minTurn !== null, choices.maxTurn !== null].filter(
+    Boolean,
+  ).length;
 }
 
 /** One step of a turn box: empty stays empty on minus, and plus starts at the floor. */
@@ -183,7 +180,7 @@ export function GameHistoryControls({
             value={choices.query}
             maxLength={LIMITS.gameSearch}
             onChange={(event) => onChange({ query: event.target.value })}
-            placeholder="A player, a commander, a tag, a story, a note"
+            placeholder="A player, a commander, a story, a note"
             aria-keyshortcuts="/"
             className={cn(FIELD, "mt-1")}
           />
@@ -224,7 +221,7 @@ export function GameHistoryControls({
 
       {panelOpen ? (
         <div id="history-filters" className="mt-2 border-2 border-border bg-background p-3 md:p-4">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <PixelSelect
               id="history-player"
               label="Player"
@@ -233,17 +230,6 @@ export function GameHistoryControls({
               options={[
                 { value: "", label: "Every player" },
                 ...players.map((player) => ({ value: player.id, label: player.name })),
-              ]}
-            />
-
-            <PixelSelect
-              id="history-flavor"
-              label="Flavor"
-              value={choices.flavor ?? ""}
-              onChange={(value) => onChange({ flavor: value ? (value as HistoryChoices["flavor"]) : null })}
-              options={[
-                { value: "", label: "Every flavor" },
-                ...FLAVOR_TAGS.map((tag) => ({ value: tag, label: tag })),
               ]}
             />
 

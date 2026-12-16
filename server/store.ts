@@ -4,7 +4,6 @@ import type {
   BannerCharacter,
   BannerScene,
   CommanderCard,
-  FlavorTag,
   ManaColor,
   PodAccent,
   PodPattern,
@@ -101,6 +100,8 @@ export type StoredMember = {
 export type StoredSeat = {
   playerId: string;
   commanderCardId: string | null;
+  /** True when this player had a turn 1 Sol Ring in this game. */
+  turnOneSolRing: boolean;
   /** Seat order at the table, zero-based. */
   position: number;
 };
@@ -128,7 +129,6 @@ export type StoredGame = {
 export type GameInput = {
   playedOn: string;
   winnerId: string;
-  flavor: FlavorTag[];
   howWon: string | null;
   notes: string | null;
   oneSidedness: number | null;
@@ -367,6 +367,7 @@ export function createStore(db: Database): Store {
     return rows.map((seat) => ({
       playerId: seat.playerId,
       commanderCardId: seat.commanderCardId,
+      turnOneSolRing: seat.turnOneSolRing,
       position: seat.position,
     }));
   };
@@ -391,7 +392,12 @@ export function createStore(db: Database): Store {
     const seatsByGame = new Map<string, StoredSeat[]>();
     for (const seat of seatRows) {
       const list = seatsByGame.get(seat.gameId) ?? [];
-      list.push({ playerId: seat.playerId, commanderCardId: seat.commanderCardId, position: seat.position });
+      list.push({
+        playerId: seat.playerId,
+        commanderCardId: seat.commanderCardId,
+        turnOneSolRing: seat.turnOneSolRing,
+        position: seat.position,
+      });
       seatsByGame.set(seat.gameId, list);
     }
 
@@ -863,7 +869,8 @@ export function createStore(db: Database): Store {
               podId,
               playedOn: input.playedOn,
               winnerId: input.winnerId,
-              flavor: input.flavor,
+              // The tag list is legacy: every new save stores it empty.
+              flavor: [],
               howWon: input.howWon,
               notes: input.notes,
               oneSidedness: input.oneSidedness,
@@ -879,6 +886,7 @@ export function createStore(db: Database): Store {
               gameId: row.id,
               playerId: seat.playerId,
               commanderCardId: seat.commanderCardId,
+              turnOneSolRing: seat.turnOneSolRing,
               position: seat.position,
             })),
           );
@@ -907,7 +915,8 @@ export function createStore(db: Database): Store {
           .set({
             playedOn: input.playedOn,
             winnerId: input.winnerId,
-            flavor: input.flavor,
+            // The tag list is legacy: every new save stores it empty.
+            flavor: [],
             howWon: input.howWon,
             notes: input.notes,
             oneSidedness: input.oneSidedness,
@@ -925,6 +934,7 @@ export function createStore(db: Database): Store {
             gameId,
             playerId: seat.playerId,
             commanderCardId: seat.commanderCardId,
+            turnOneSolRing: seat.turnOneSolRing,
             position: seat.position,
           })),
         );

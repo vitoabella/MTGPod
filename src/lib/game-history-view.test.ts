@@ -31,7 +31,6 @@ function filled(): HistoryChoices {
     season: { kind: "all" },
     query: "poison counters",
     playerId: "p-priya",
-    flavor: "One-sided win",
     minTurn: 3,
     maxTurn: 9,
     sort: "wildest",
@@ -59,15 +58,20 @@ describe("history choices in the address", () => {
     expect(written.toString()).toBe("season=2026-05");
   });
 
-  it("ignores unknown flavors, sorts and out-of-range turns", () => {
+  it("ignores an old flavor parameter, unknown sorts and out-of-range turns", () => {
     const choices = readHistoryChoices(
       new URLSearchParams("flavor=Not%20a%20tag&sort=sideways&minTurn=0&maxTurn=100"),
       SEASONS,
     );
-    expect(choices.flavor).toBeNull();
+    expect(choices).toEqual({ ...DEFAULT_HISTORY_CHOICES, sort: "newest" });
     expect(choices.sort).toBe("newest");
     expect(choices.minTurn).toBeNull();
     expect(choices.maxTurn).toBeNull();
+  });
+
+  it("drops an old link's flavor parameter from the address", () => {
+    const written = writeHistoryChoices(new URLSearchParams("flavor=One-sided%20win"), DEFAULT_HISTORY_CHOICES);
+    expect(written.toString()).toBe("");
   });
 
   it("keeps the search within the shared limit", () => {
@@ -154,7 +158,6 @@ describe("turning choices into requests", () => {
       seasonId: null,
       query: "poison counters",
       playerId: "p-priya",
-      flavor: "One-sided win",
       minTurn: 3,
       maxTurn: 9,
     });
@@ -166,7 +169,6 @@ describe("turning choices into requests", () => {
       season: null,
       q: "poison counters",
       playerId: "p-priya",
-      flavor: "One-sided win",
       minTurn: 3,
       maxTurn: 9,
       sort: "wildest",
@@ -176,7 +178,6 @@ describe("turning choices into requests", () => {
       season: "2026-05",
       q: undefined,
       playerId: undefined,
-      flavor: undefined,
       minTurn: undefined,
       maxTurn: undefined,
       sort: "newest",
@@ -213,8 +214,8 @@ function historyGame(index: number, playedOn: string, extra: Partial<GameRecord>
     createdAt: `${playedOn}T20:00:00.000Z`,
     winnerId: "sam",
     table: [
-      { playerId: "sam", commander: null },
-      { playerId: "alex", commander: null },
+      { playerId: "sam", commander: null, turnOneSolRing: false },
+      { playerId: "alex", commander: null, turnOneSolRing: false },
     ],
     flavor: [],
     howWon: null,
@@ -276,32 +277,43 @@ describe("month headings", () => {
 });
 
 describe("a row that opens because of the search", () => {
-  const flavored = historyGame(1, "2026-12-14", {
-    flavor: ["Turn 1 Sol Ring"],
+  const detailed = historyGame(1, "2026-12-14", {
     howWon: "Poison counters",
     notes: "The last game of the night.",
     bracket: 4,
   });
 
   it("does not open for words the closed row already shows", () => {
-    expect(queryOpensDetail(flavored, HISTORY_PLAYERS, "sam")).toBe(false);
-    expect(queryOpensDetail(flavored, HISTORY_PLAYERS, "alex")).toBe(false);
-    expect(queryOpensDetail(flavored, HISTORY_PLAYERS, "turn 6")).toBe(false);
+    expect(queryOpensDetail(detailed, HISTORY_PLAYERS, "sam")).toBe(false);
+    expect(queryOpensDetail(detailed, HISTORY_PLAYERS, "alex")).toBe(false);
+    expect(queryOpensDetail(detailed, HISTORY_PLAYERS, "turn 6")).toBe(false);
   });
 
   it("opens for words that live only in the detail", () => {
-    expect(queryOpensDetail(flavored, HISTORY_PLAYERS, "sol ring")).toBe(true);
-    expect(queryOpensDetail(flavored, HISTORY_PLAYERS, "poison")).toBe(true);
-    expect(queryOpensDetail(flavored, HISTORY_PLAYERS, "last game")).toBe(true);
-    expect(queryOpensDetail(flavored, HISTORY_PLAYERS, "night")).toBe(true);
+    expect(queryOpensDetail(detailed, HISTORY_PLAYERS, "poison")).toBe(true);
+    expect(queryOpensDetail(detailed, HISTORY_PLAYERS, "last game")).toBe(true);
+    expect(queryOpensDetail(detailed, HISTORY_PLAYERS, "night")).toBe(true);
   });
 
   it("opens when one of several matched words is only in the detail", () => {
-    expect(queryOpensDetail(flavored, HISTORY_PLAYERS, "sam poison")).toBe(true);
+    expect(queryOpensDetail(detailed, HISTORY_PLAYERS, "sam poison")).toBe(true);
+  });
+
+  it("no longer matches a flavor tag, old or marked", () => {
+    const tagged = historyGame(2, "2026-12-15", { flavor: ["Turn 1 Sol Ring"] });
+    const marked = historyGame(3, "2026-12-16", {
+      table: [
+        { playerId: "sam", commander: null, turnOneSolRing: true },
+        { playerId: "alex", commander: null, turnOneSolRing: false },
+      ],
+    });
+
+    expect(queryOpensDetail(tagged, HISTORY_PLAYERS, "sol ring")).toBe(false);
+    expect(queryOpensDetail(marked, HISTORY_PLAYERS, "sol ring")).toBe(false);
   });
 
   it("does not open a game the search does not match, or an empty search", () => {
-    expect(queryOpensDetail(flavored, HISTORY_PLAYERS, "maya")).toBe(false);
-    expect(queryOpensDetail(flavored, HISTORY_PLAYERS, "   ")).toBe(false);
+    expect(queryOpensDetail(detailed, HISTORY_PLAYERS, "maya")).toBe(false);
+    expect(queryOpensDetail(detailed, HISTORY_PLAYERS, "   ")).toBe(false);
   });
 });

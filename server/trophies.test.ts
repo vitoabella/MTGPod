@@ -149,7 +149,6 @@ function gameBody(
     playedOn: "2026-11-02",
     winnerId: players[0]?.id,
     table: players.map((player) => ({ playerId: player.id, commanderCardId: null })),
-    flavor: [],
     howWon: null,
     oneSidedness: null,
     notes: null,
@@ -204,13 +203,17 @@ function storedGameInput(playerIds: string[], winnerId: string): GameInput {
   return {
     playedOn: "2026-11-02",
     winnerId,
-    flavor: [],
     howWon: null,
     notes: null,
     oneSidedness: null,
     turnCount: 8,
     bracket: null,
-    table: playerIds.map((playerId, position) => ({ playerId, commanderCardId: null, position })),
+    table: playerIds.map((playerId, position) => ({
+      playerId,
+      commanderCardId: null,
+      turnOneSolRing: false,
+      position,
+    })),
   };
 }
 

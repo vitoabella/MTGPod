@@ -43,7 +43,7 @@ function game(id: string, playedOn: string, createdAt: string): GameRecord {
     playedOn,
     createdAt,
     winnerId: "priya",
-    table: [{ playerId: "priya", commander }],
+    table: [{ playerId: "priya", commander, turnOneSolRing: false }],
     flavor: [],
     howWon: null,
     oneSidedness: null,

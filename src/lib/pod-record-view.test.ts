@@ -53,7 +53,11 @@ function game(id: string, playedOn: string, winnerId: string, bracket: number | 
   };
 }
 
-const PLAYS = PLAYERS.map((player) => ({ playerId: player.id, commander: null }));
+const PLAYS = PLAYERS.map((player) => ({
+  playerId: player.id,
+  commander: null,
+  turnOneSolRing: false,
+}));
 
 const NO_TROPHIES = { awards: [], points: { pod: 0, players: {} }, rarity: { rankedPods: 0, podsByTrophy: {} } };
 

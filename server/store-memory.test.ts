@@ -97,13 +97,17 @@ function gameInput(playerIds: string[], winnerId: string, index: number): GameIn
   return {
     playedOn: `2026-11-${String(index + 1).padStart(2, "0")}`,
     winnerId,
-    flavor: [],
     howWon: null,
     notes: null,
     oneSidedness: null,
     turnCount: 8,
     bracket: null,
-    table: playerIds.map((playerId, position) => ({ playerId, commanderCardId: null, position })),
+    table: playerIds.map((playerId, position) => ({
+      playerId,
+      commanderCardId: null,
+      turnOneSolRing: false,
+      position,
+    })),
   };
 }
 

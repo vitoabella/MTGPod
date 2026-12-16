@@ -67,6 +67,7 @@ export function buildGameRecord(
       .map((seat) => ({
         playerId: seat.playerId,
         commander: seat.commanderCardId ? (cards.get(seat.commanderCardId) ?? null) : null,
+        turnOneSolRing: seat.turnOneSolRing,
       })),
     flavor: game.flavor.filter(isFlavorTag),
     howWon: game.howWon,

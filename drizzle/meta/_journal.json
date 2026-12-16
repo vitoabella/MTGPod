@@ -71,6 +71,13 @@
       "when": 1797445403366,
       "tag": "0009_hard_whiplash",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797447579550,
+      "tag": "0010_clever_bishop",
+      "breakpoints": true
     }
   ]
 }

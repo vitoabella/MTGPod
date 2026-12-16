@@ -68,7 +68,6 @@ function toGameInput(draft: GameDraft): GameInput {
   return {
     playedOn: draft.playedOn,
     winnerId: draft.winnerId,
-    flavor: draft.flavor,
     howWon: draft.howWon,
     notes: draft.notes,
     oneSidedness: draft.oneSidedness,

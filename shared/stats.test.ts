@@ -43,16 +43,23 @@ function game(
   tableIds: string[],
   commanders: Record<string, CommanderCard> = {},
   options: Partial<
-    Pick<GameRecord, "playedOn" | "createdAt" | "turnCount" | "bracket" | "flavor" | "oneSidedness">
-  > = {},
+    Pick<GameRecord, "playedOn" | "createdAt" | "turnCount" | "bracket" | "oneSidedness">
+  > & {
+    /** The players who had a turn 1 Sol Ring. */
+    solRing?: readonly string[];
+  } = {},
 ): GameRecord {
   return {
     id,
     playedOn: options.playedOn ?? "2026-12-01",
     createdAt: options.createdAt ?? "2026-12-02T00:00:00.000Z",
     winnerId,
-    table: tableIds.map((playerId) => ({ playerId, commander: commanders[playerId] ?? null })),
-    flavor: options.flavor ?? [],
+    table: tableIds.map((playerId) => ({
+      playerId,
+      commander: commanders[playerId] ?? null,
+      turnOneSolRing: options.solRing?.includes(playerId) ?? false,
+    })),
+    flavor: [],
     howWon: null,
     oneSidedness: options.oneSidedness ?? null,
     notes: null,
@@ -572,7 +579,7 @@ describe("computePodStatistics", () => {
         createdAt: "2026-05-10T20:00:00.000Z",
         turnCount: 10,
         bracket: 2,
-        flavor: ["Turn 1 Sol Ring"],
+        solRing: ["alex"],
       },
     ),
     game(
@@ -585,7 +592,7 @@ describe("computePodStatistics", () => {
         createdAt: "2026-12-01T20:00:00.000Z",
         turnCount: 8,
         bracket: 4,
-        flavor: ["One-sided win"],
+        solRing: ["sam"],
       },
     ),
     game(
@@ -598,6 +605,7 @@ describe("computePodStatistics", () => {
         createdAt: "2026-12-08T20:00:00.000Z",
         turnCount: 12,
         bracket: null,
+        solRing: ["alex"],
       },
     ),
   ];
@@ -649,7 +657,7 @@ describe("computePodStatistics", () => {
     expect(stats.seasons[0]?.averageBracket).toBeCloseTo(2.375, 10);
   });
 
-  it("counts commanders, pairs, turns, brackets and flavor tags", () => {
+  it("counts commanders, pairs, turns, brackets and turn 1 Sol Rings", () => {
     const stats = computePodStatistics({ players, games, includeNights: true });
 
     expect(
@@ -682,9 +690,9 @@ describe("computePodStatistics", () => {
       { bracket: 4, games: 1 },
       { bracket: 5, games: 0 },
     ]);
-    expect(stats.flavor).toEqual([
-      { flavor: "Turn 1 Sol Ring", games: 1 },
-      { flavor: "One-sided win", games: 1 },
+    expect(stats.turnOneSolRing.map((line) => [line.player.id, line.games])).toEqual([
+      ["alex", 2],
+      ["sam", 1],
     ]);
     // Each of these wins is broken up by a loss, so there is no run to show.
     expect(stats.runs).toEqual([]);
@@ -697,6 +705,17 @@ describe("computePodStatistics", () => {
       ],
       favoriteWeekday: { weekday: 2, nights: 2 },
     });
+  });
+
+  it("does not credit an old game's tag to any player", () => {
+    const legacy: GameRecord = {
+      ...game("legacy", "alex", ["alex", "sam"]),
+      flavor: ["Turn 1 Sol Ring"],
+    };
+
+    expect(
+      computePodStatistics({ players, games: [legacy], includeNights: true }).turnOneSolRing,
+    ).toEqual([]);
   });
 
   it("lists the runs of wins, longest first", () => {
@@ -726,10 +745,7 @@ describe("computePodStatistics", () => {
         { bracket: 4, games: 0 },
         { bracket: 5, games: 0 },
       ],
-      flavor: [
-        { flavor: "Turn 1 Sol Ring", games: 0 },
-        { flavor: "One-sided win", games: 0 },
-      ],
+      turnOneSolRing: [],
       runs: [],
       nights: { busiest: [], favoriteWeekday: null },
     });

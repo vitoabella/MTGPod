@@ -2,14 +2,7 @@
  * Parsing a game-history request and turning games into the CSV export.
  * The filtering and sorting themselves are the pure rules in shared/game-history.ts.
  */
-import {
-  FLAVOR_TAGS,
-  LIMITS,
-  isFlavorTag,
-  type CommanderCard,
-  type FlavorTag,
-  type GameAward,
-} from "../shared/api";
+import { LIMITS, type CommanderCard, type GameAward } from "../shared/api";
 import { GAME_SORTS, type GameFilter, type GameSort } from "../shared/game-history";
 import { currentSeason, seasonById, seasonForDate } from "../shared/season";
 import { trophyById } from "../shared/trophies";
@@ -85,16 +78,6 @@ export function parseGameHistory(params: QuerySource, now: Date): GameHistoryPar
   const rawPlayer = params.get("player");
   const playerId = rawPlayer === undefined || rawPlayer === "" ? null : rawPlayer;
 
-  const rawFlavor = params.get("flavor");
-  let flavor: FlavorTag | null = null;
-  if (rawFlavor !== undefined && rawFlavor !== "") {
-    if (!isFlavorTag(rawFlavor)) {
-      fields.flavor = `Use one of: ${FLAVOR_TAGS.join(", ")}.`;
-    } else {
-      flavor = rawFlavor;
-    }
-  }
-
   const minTurn = wholeNumber(
     params.get("minTurn"),
     "minTurn",
@@ -125,7 +108,7 @@ export function parseGameHistory(params: QuerySource, now: Date): GameHistoryPar
   return {
     ok: true,
     value: {
-      filter: { seasonId, query, playerId, flavor, minTurn, maxTurn },
+      filter: { seasonId, query, playerId, minTurn, maxTurn },
       sort,
       range,
     },
@@ -154,7 +137,7 @@ const CSV_HEADER = [
   "Winner",
   "Table",
   "Commanders",
-  "Flavor",
+  "Turn 1 Sol Ring",
   "How it was won",
   "One-sidedness",
   "Notes",
@@ -190,6 +173,17 @@ export function buildGamesCsv({ roster, games, cards, awardsByGame }: CsvGamesIn
       })
       .join(" | ");
 
+    const solRingPlayers = game.table
+      .filter((seat) => seat.turnOneSolRing)
+      .map((seat) => nameOf(seat.playerId));
+    // An old game's tag does not say who had the Sol Ring, only that someone did.
+    const solRing =
+      solRingPlayers.length > 0
+        ? solRingPlayers.join(" | ")
+        : game.flavor.includes("Turn 1 Sol Ring")
+          ? "Player not recorded (old game tagged Turn 1 Sol Ring)"
+          : "";
+
     const row = [
       game.id,
       game.playedOn,
@@ -199,7 +193,7 @@ export function buildGamesCsv({ roster, games, cards, awardsByGame }: CsvGamesIn
       nameOf(game.winnerId),
       table,
       commanders,
-      game.flavor.join(" | "),
+      solRing,
       game.howWon ?? "",
       game.oneSidedness === null ? "" : String(game.oneSidedness),
       game.notes ?? "",

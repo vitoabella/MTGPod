@@ -112,7 +112,11 @@ export type PlayerBanner = {
 /** A banner nobody has dressed yet. */
 export const EMPTY_BANNER: PlayerBanner = { scene: null, character: null, commanders: [] };
 
-/** The flavor details a game can be tagged with. The full list is still to be decided. */
+/**
+ * The tags a game could once carry. They are legacy: new games mark the players
+ * who had a turn 1 Sol Ring instead, and a save no longer accepts these tags.
+ * An old game keeps its list so it can still be read.
+ */
 export const FLAVOR_TAGS = ["Turn 1 Sol Ring", "One-sided win"] as const;
 
 export type FlavorTag = (typeof FLAVOR_TAGS)[number];
@@ -202,6 +206,11 @@ export type GamePlayer = {
   playerId: string;
   /** The commander this player used in this game. */
   commander: CommanderCard | null;
+  /**
+   * True when this player had a turn 1 Sol Ring in this game. False for games
+   * recorded before the mark was asked, and for a player who had none.
+   */
+  turnOneSolRing: boolean;
 };
 
 export type GameRecord = {
@@ -213,6 +222,11 @@ export type GameRecord = {
   winnerId: string;
   /** Everyone at the table, the winner included. */
   table: GamePlayer[];
+  /**
+   * The old flavor tags of a game recorded before they were replaced with a
+   * mark on each player. Kept for reading only: new saves always store an empty
+   * list, so an old game's tags disappear when it is edited.
+   */
   flavor: FlavorTag[];
   /** How the game was won, in the recorder's words. */
   howWon: string | null;
@@ -235,6 +249,17 @@ export type GameRecord = {
   /** The trophies this game earned or raised. Empty for most games. */
   awards: GameAward[];
 };
+
+/**
+ * True when a player at the table had a turn 1 Sol Ring, or when an old game
+ * still carries the old tag. A game with only the tag does not say who had it.
+ */
+export function hadTurnOneSolRing(game: {
+  table: readonly { turnOneSolRing: boolean }[];
+  flavor: readonly string[];
+}): boolean {
+  return game.table.some((seat) => seat.turnOneSolRing) || game.flavor.includes("Turn 1 Sol Ring");
+}
 
 /** A trophy step that one game earned or raised. See shared/trophies.ts for the trophies. */
 export type GameAward = {
@@ -390,8 +415,12 @@ export type CreatePodResponse = {
 export type SaveGameRequest = {
   playedOn: string;
   winnerId: string;
-  table: { playerId: string; commanderCardId: string | null }[];
-  flavor: FlavorTag[];
+  table: {
+    playerId: string;
+    commanderCardId: string | null;
+    /** True when this player had a turn 1 Sol Ring. Left out means false. */
+    turnOneSolRing?: boolean;
+  }[];
   howWon: string | null;
   oneSidedness: number | null;
   notes: string | null;
@@ -486,7 +515,6 @@ export type GameHistoryQuery = {
   /** Text to find, at most `LIMITS.gameSearch` characters. */
   q?: string;
   playerId?: string;
-  flavor?: FlavorTag;
   minTurn?: number;
   maxTurn?: number;
   sort?: GameSort;
@@ -628,7 +656,6 @@ export const API = {
     else if (query.season === null) params.set("season", "all");
     if (query.q) params.set("q", query.q);
     if (query.playerId) params.set("player", query.playerId);
-    if (query.flavor) params.set("flavor", query.flavor);
     if (query.minTurn !== undefined && query.minTurn !== null) params.set("minTurn", String(query.minTurn));
     if (query.maxTurn !== undefined && query.maxTurn !== null) params.set("maxTurn", String(query.maxTurn));
     if (query.sort) params.set("sort", query.sort);

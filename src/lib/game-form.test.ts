@@ -7,8 +7,8 @@ import {
   gameToForm,
   hasErrors,
   mapApiFieldErrors,
-  orderedFlavorTags,
   setSeatCommander,
+  setSeatTurnOneSolRing,
   validateGameForm,
   withLastBracket,
   type GameFormValues,
@@ -52,8 +52,8 @@ function validForm(): GameFormValues {
   return {
     ...blankGameForm("2026-12-16"),
     seats: [
-      { playerId: "priya", commander: atraxa },
-      { playerId: "sam", commander: krenko },
+      { playerId: "priya", commander: atraxa, turnOneSolRing: false },
+      { playerId: "sam", commander: krenko, turnOneSolRing: false },
     ],
     winnerId: "priya",
     turnCount: "7",
@@ -61,9 +61,9 @@ function validForm(): GameFormValues {
 }
 
 describe("seats", () => {
-  it("defaults a new seat to the player's usual commander", () => {
+  it("defaults a new seat to the player's usual commander and no Sol Ring", () => {
     const seats = addSeat([], players[0]!);
-    expect(seats).toEqual([{ playerId: "priya", commander: atraxa }]);
+    expect(seats).toEqual([{ playerId: "priya", commander: atraxa, turnOneSolRing: false }]);
   });
 
   it("does not seat a player twice", () => {
@@ -76,6 +76,18 @@ describe("seats", () => {
     expect(setSeatCommander(seats, "priya", krenko)[0]?.commander?.id).toBe("krenko");
     expect(setSeatCommander(seats, "priya", null)[0]?.commander).toBeNull();
     expect(setSeatCommander(seats, "priya", null)[1]?.commander?.id).toBe("krenko");
+  });
+
+  it("keeps the Sol Ring mark through seating, changing the commander and the other seats", () => {
+    const seats = addSeat(addSeat([], players[0]!), players[1]!);
+    const marked = setSeatTurnOneSolRing(seats, "priya", true);
+
+    expect(marked[0]?.turnOneSolRing).toBe(true);
+    expect(marked[1]?.turnOneSolRing).toBe(false);
+    expect(setSeatCommander(marked, "priya", krenko)[0]?.turnOneSolRing).toBe(true);
+    expect(setSeatCommander(marked, "priya", null)[0]?.turnOneSolRing).toBe(true);
+    expect(addSeat(marked, players[0]!)[0]?.turnOneSolRing).toBe(true);
+    expect(setSeatTurnOneSolRing(marked, "priya", false)[0]?.turnOneSolRing).toBe(false);
   });
 });
 
@@ -146,9 +158,12 @@ describe("formToSaveGame", () => {
   it("trims text, maps commanders and drops empty optionals", () => {
     const body = formToSaveGame({
       ...validForm(),
+      seats: [
+        { playerId: "priya", commander: atraxa, turnOneSolRing: true },
+        { playerId: "sam", commander: krenko, turnOneSolRing: false },
+      ],
       howWon: "  Poison counters  ",
       notes: "   ",
-      flavor: ["Turn 1 Sol Ring"],
       oneSidedness: "4",
     });
 
@@ -156,10 +171,9 @@ describe("formToSaveGame", () => {
       playedOn: "2026-12-16",
       winnerId: "priya",
       table: [
-        { playerId: "priya", commanderCardId: "atraxa" },
-        { playerId: "sam", commanderCardId: "krenko" },
+        { playerId: "priya", commanderCardId: "atraxa", turnOneSolRing: true },
+        { playerId: "sam", commanderCardId: "krenko", turnOneSolRing: false },
       ],
-      flavor: ["Turn 1 Sol Ring"],
       howWon: "Poison counters",
       oneSidedness: 4,
       notes: null,
@@ -172,12 +186,12 @@ describe("formToSaveGame", () => {
     const body = formToSaveGame({
       ...validForm(),
       seats: [
-        { playerId: "priya", commander: null },
-        { playerId: "sam", commander: krenko },
+        { playerId: "priya", commander: null, turnOneSolRing: false },
+        { playerId: "sam", commander: krenko, turnOneSolRing: false },
       ],
       oneSidedness: "",
     });
-    expect(body.table[0]).toEqual({ playerId: "priya", commanderCardId: null });
+    expect(body.table[0]).toEqual({ playerId: "priya", commanderCardId: null, turnOneSolRing: false });
     expect(body.oneSidedness).toBeNull();
     expect(body.howWon).toBeNull();
     expect(body.notes).toBeNull();
@@ -222,8 +236,8 @@ describe("gameToForm", () => {
       createdAt: "2026-12-09T22:00:00.000Z",
       winnerId: "sam",
       table: [
-        { playerId: "priya", commander: atraxa },
-        { playerId: "sam", commander: krenko },
+        { playerId: "priya", commander: atraxa, turnOneSolRing: false },
+        { playerId: "sam", commander: krenko, turnOneSolRing: true },
       ],
       flavor: ["One-sided win"],
       howWon: "Goblins",
@@ -237,11 +251,10 @@ describe("gameToForm", () => {
     expect(gameToForm(record)).toEqual({
       playedOn: "2026-12-09",
       seats: [
-        { playerId: "priya", commander: atraxa },
-        { playerId: "sam", commander: krenko },
+        { playerId: "priya", commander: atraxa, turnOneSolRing: false },
+        { playerId: "sam", commander: krenko, turnOneSolRing: true },
       ],
       winnerId: "sam",
-      flavor: ["One-sided win"],
       howWon: "Goblins",
       oneSidedness: "3",
       notes: "A long one.",
@@ -257,8 +270,8 @@ describe("gameToForm", () => {
       createdAt: "2026-05-07T20:00:00.000Z",
       winnerId: "sam",
       table: [
-        { playerId: "priya", commander: atraxa },
-        { playerId: "sam", commander: krenko },
+        { playerId: "priya", commander: atraxa, turnOneSolRing: false },
+        { playerId: "sam", commander: krenko, turnOneSolRing: false },
       ],
       flavor: [],
       howWon: null,
@@ -280,8 +293,8 @@ describe("gameToForm", () => {
       createdAt: "2026-12-09T22:00:00.000Z",
       winnerId: "sam",
       table: [
-        { playerId: "priya", commander: atraxa },
-        { playerId: "sam", commander: krenko },
+        { playerId: "priya", commander: atraxa, turnOneSolRing: false },
+        { playerId: "sam", commander: krenko, turnOneSolRing: false },
       ],
       flavor: [],
       howWon: null,
@@ -293,6 +306,29 @@ describe("gameToForm", () => {
     });
     expect(form.bracket).toBe("2.7");
     expect(formToSaveGame(form).bracket).toBe(2.7);
+  });
+
+  it("carries the Sol Ring mark back through an edit", () => {
+    const form = gameToForm({
+      id: "g-mark",
+      playedOn: "2026-12-09",
+      createdAt: "2026-12-09T22:00:00.000Z",
+      winnerId: "sam",
+      table: [
+        { playerId: "priya", commander: atraxa, turnOneSolRing: true },
+        { playerId: "sam", commander: krenko, turnOneSolRing: false },
+      ],
+      flavor: [],
+      howWon: null,
+      oneSidedness: null,
+      notes: null,
+      turnCount: 6,
+      bracket: null,
+      awards: [],
+    });
+
+    expect(form.seats[0]?.turnOneSolRing).toBe(true);
+    expect(formToSaveGame(form).table[0]?.turnOneSolRing).toBe(true);
   });
 });
 
@@ -315,7 +351,7 @@ describe("mapApiFieldErrors", () => {
 
   it("understands dotted paths as well as brackets", () => {
     expect(mapApiFieldErrors({ "table.0.playerId": "Not on the roster." }).table).toBe("Not on the roster.");
-    expect(mapApiFieldErrors({ "flavor[0]": "Already used." }).flavor).toBe("Already used.");
+    expect(mapApiFieldErrors({ "table[0].turnOneSolRing": "Use true or false." }).table).toBe("Use true or false.");
     expect(mapApiFieldErrors({ turnCount: "Pick a turn." }).turnCount).toBe("Pick a turn.");
     expect(mapApiFieldErrors({ bracket: "Use a number from 1 to 5 in steps of 0.1, or null." }).bracket).toBe(
       "Use a number from 1 to 5 in steps of 0.1, or null.",
@@ -326,14 +362,5 @@ describe("mapApiFieldErrors", () => {
     const errors = mapApiFieldErrors({ table: "First.", "table[0].playerId": "Second.", mystery: "Nope." });
     expect(errors.table).toBe("First.");
     expect(Object.keys(errors)).toEqual(["table"]);
-  });
-});
-
-describe("orderedFlavorTags", () => {
-  it("follows the API's tag order", () => {
-    expect(orderedFlavorTags(["One-sided win", "Turn 1 Sol Ring"])).toEqual([
-      "Turn 1 Sol Ring",
-      "One-sided win",
-    ]);
   });
 });

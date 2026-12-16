@@ -9,7 +9,7 @@ related_targets: ["src/components/game-history-controls.tsx","src/lib/game-histo
 
 ## Scope
 
-The game history board: one closed line per game (the arrow that opens it, the date, the winner and commander, the other players' initials, the turn, up to three trophies, the NEW tag), an opened detail, and the heading's own actions — Mark all seen and Export CSV, with Expand all and Collapse all over the list. The "Clear highlight" action and the dimmed games it explained are gone.
+The game history board: one closed line per game (the arrow that opens it, the date, the winner and commander, the other players' initials, the turn, up to three trophies, the NEW tag), an opened detail, and the heading's own actions — Mark all seen and Export CSV, with Expand all and Collapse all over the list. The "Clear highlight" action and the dimmed games it explained are gone. The detail names the players who had a turn 1 Sol Ring and shows an old game's tags under the neutral label "Old tags"; the Flavor filter is gone from the controls.
 
 ## Mode
 
@@ -25,7 +25,7 @@ Answer "what happened in these games?" game by game, let a visitor page through 
 
 ## Proof
 
-The demo pod at 390, 768 and 1440 pixels: 22 games in the history with month headings, the NEW tag on the unseen game, the Filters panel and the Player filter intact, no dimmed row and no sentence about highlighting. The in-memory pod's three-game list was checked at the same widths with its Export CSV action.
+The demo pod at 390, 768 and 1440 pixels: 22 games in the history with month headings, the NEW tag on the unseen game, the Filters panel with Player, Least turns and Most turns and no Flavor field, and the search placeholder "A player, a commander, a story, a note". Opening the demo game s12c-01 named "Turn 1 Sol Ring: Sam" in its detail, and the page did not scroll sideways. A throwaway in-memory pod was checked at the same widths: its just-saved game opened by itself and named "Turn 1 Sol Ring: Ben" in the detail.
 
 ## Constraints
 
@@ -48,7 +48,7 @@ The owner asked for the highlight to be removed, so this board no longer dims th
 
 **OWN-WORLD:** Rows under 2px Row Rules, the date in Jersey 15 at soft ink, the winner in uppercase Body, the others as initials, the NEW tag in amber with cabinet-black text, trophy badges at 16px on a ruled plate.
 
-**STORY:** The visitor reads the newest games first, sees which game is new, opens a line for the flavor, the bracket, the notes and the trophies, and plays an award from its badge. A recorder exports the pod's games, or edits and deletes one from its detail.
+**STORY:** The visitor reads the newest games first, sees which game is new, opens a line for the players who had a turn 1 Sol Ring, the bracket, the notes and the trophies, and plays an award from its badge. A recorder exports the pod's games, or edits and deletes one from its detail.
 
 **FIRST VIEWPORT:** The ruled heading "Game history" with Mark all seen and Export CSV at its right, the count and period, the search field, Season, Sort and Filters, then the first month heading and its games.
 

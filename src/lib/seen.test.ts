@@ -10,7 +10,7 @@ function game(id: string, createdAt: string): GameRecord {
     playedOn: createdAt.slice(0, 10),
     createdAt,
     winnerId: "alex",
-    table: [{ playerId: "alex", commander: null }],
+    table: [{ playerId: "alex", commander: null, turnOneSolRing: false }],
     flavor: [],
     howWon: null,
     oneSidedness: null,

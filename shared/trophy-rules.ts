@@ -5,7 +5,7 @@
  * the tests use them without a database. The rules in words are in
  * docs/achievements.md and the trophy definitions are in shared/trophies.ts.
  */
-import type { ManaColor } from "./api";
+import { hadTurnOneSolRing, type ManaColor } from "./api";
 import { seasonForDate } from "./season";
 import { BUILT_TROPHIES, trophyById, type TrophyOwner } from "./trophies";
 
@@ -18,6 +18,8 @@ export type TrophyRulePlayer = {
 export type TrophyRuleSeat = {
   playerId: string;
   commander: { id: string; colorIdentity: readonly ManaColor[] } | null;
+  /** True when this player had a turn 1 Sol Ring. False for games recorded before the mark. */
+  turnOneSolRing: boolean;
 };
 
 /** The smallest part of a game the rules need. */
@@ -184,7 +186,8 @@ function podTier(
     }
 
     case "turn-1-sol-ring": {
-      const count = games.filter((game) => game.flavor.includes("Turn 1 Sol Ring")).length;
+      // A game counts when a player had the mark, or when an old game carries the old tag.
+      const count = games.filter((game) => hadTurnOneSolRing(game)).length;
       return tierAt(count, [1, 10, 25]);
     }
 

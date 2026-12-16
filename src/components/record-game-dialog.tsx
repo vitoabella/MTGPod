@@ -16,6 +16,7 @@ import {
   hasErrors,
   mapApiFieldErrors,
   setSeatCommander,
+  setSeatTurnOneSolRing,
   validateGameForm,
   withLastBracket,
   type GameFormErrors,
@@ -26,11 +27,9 @@ import { colorsForPlayer, oneSidednessLabel, todayIso } from "@/lib/pod-view";
 import { seasonIdForDate, seasonNumber } from "@/lib/season-view";
 import { cn } from "@/lib/utils";
 import {
-  FLAVOR_TAGS,
   LIMITS,
   ONE_SIDEDNESS_MAX,
   ONE_SIDEDNESS_MIN,
-  type FlavorTag,
   type GameRecord,
   type PlayerSummary,
   type SaveGameRequest,
@@ -195,15 +194,6 @@ export function RecordGameDialog({
     setErrors((current) => ({ ...current, table: undefined, winnerId: undefined, form: undefined }));
   }
 
-  function toggleFlavor(tag: FlavorTag) {
-    setValues((current) => ({
-      ...current,
-      flavor: current.flavor.includes(tag)
-        ? current.flavor.filter((value) => value !== tag)
-        : [...current.flavor, tag],
-    }));
-  }
-
   function clearError(field: "bracket" | "oneSidedness" | "winnerId") {
     setErrors((current) => ({ ...current, [field]: undefined, form: undefined }));
   }
@@ -349,6 +339,31 @@ export function RecordGameDialog({
 
                       {seated ? (
                         <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 sm:pl-8">
+                          <label className="flex h-8 shrink-0 cursor-pointer items-center has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring">
+                            <input
+                              type="checkbox"
+                              checked={seat.turnOneSolRing}
+                              onChange={(event) => {
+                                setValues((current) => ({
+                                  ...current,
+                                  seats: setSeatTurnOneSolRing(current.seats, player.id, event.target.checked),
+                                }));
+                                setErrors((current) => ({ ...current, table: undefined, form: undefined }));
+                              }}
+                              aria-label={`${player.name} had a turn 1 Sol Ring`}
+                              className="sr-only"
+                            />
+                            <span
+                              className={cn(
+                                "flex h-8 items-center border-2 px-2 text-[13px] font-bold uppercase tracking-[0.06em]",
+                                seat.turnOneSolRing
+                                  ? "border-gold bg-gold text-background"
+                                  : "border-ink-soft/70 text-ink-soft hover:border-foreground hover:text-foreground",
+                              )}
+                            >
+                              Turn 1 Sol Ring
+                            </span>
+                          </label>
                           <CommanderLabel
                             card={seat.commander}
                             size={26}
@@ -437,24 +452,6 @@ export function RecordGameDialog({
           <FieldError id="game-winner-error" message={errors.winnerId} />
         </fieldset>
 
-        <fieldset className="min-w-0 space-y-2" aria-describedby={errors.flavor ? "game-flavor-error" : undefined}>
-          <legend className={LABEL}>Flavor</legend>
-          <div className="flex flex-wrap gap-x-4 gap-y-1">
-            {FLAVOR_TAGS.map((tag) => (
-              <label key={tag} className="flex min-h-11 cursor-pointer items-center gap-2 text-base">
-                <input
-                  type="checkbox"
-                  className="pixel-check"
-                  checked={values.flavor.includes(tag)}
-                  onChange={() => toggleFlavor(tag)}
-                />
-                {tag}
-              </label>
-            ))}
-          </div>
-          <FieldError id="game-flavor-error" message={errors.flavor} />
-        </fieldset>
-
         <div className="space-y-2">
           <label htmlFor="game-how-won" className={LABEL}>
             How it was won <span className="font-normal normal-case tracking-normal text-ink-faint">(optional)</span>
@@ -465,7 +462,7 @@ export function RecordGameDialog({
             rows={1}
             value={values.howWon}
             maxLength={LIMITS.howWon}
-            placeholder="For example: goblins, two turns after the Sol Ring"
+            placeholder="Turn 1 Sol Ring into Arcane Signet into Krenko :'0"
             onChange={(event) => patch({ howWon: event.target.value })}
             aria-invalid={Boolean(errors.howWon)}
             aria-describedby={errors.howWon ? "game-how-won-error" : undefined}

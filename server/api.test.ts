@@ -219,8 +219,8 @@ function gameBody(players: PlayerListResponse["players"], overrides: Record<stri
     table: players.slice(0, 3).map((player) => ({
       playerId: player.id,
       commanderCardId: player.commander?.id ?? null,
+      turnOneSolRing: false,
     })),
-    flavor: ["One-sided win"],
     howWon: "Overrun on turn 8",
     oneSidedness: 4,
     notes: "Good game",
@@ -512,6 +512,59 @@ describe("games", () => {
     expect((await asJson<ApiError>(notADay)).fields).toHaveProperty("playedOn");
   });
 
+  it("saves a turn 1 Sol Ring mark per player and refuses a bad mark or a flavor tag", async () => {
+    const { app } = setup();
+    const created = await createPod(app);
+    const players = (await roster(app, created.pod.slug)).players;
+    const url = `/api/pods/${created.pod.slug}/games`;
+    const key = owner(created.ownerToken);
+
+    const saved = await post(
+      app,
+      url,
+      gameBody(players, {
+        table: [
+          { playerId: players[0]?.id, commanderCardId: atraxa.id, turnOneSolRing: true },
+          { playerId: players[1]?.id, commanderCardId: krenko.id, turnOneSolRing: false },
+          // The mark may be left out, which means false.
+          { playerId: players[2]?.id, commanderCardId: null },
+        ],
+      }),
+      key,
+    );
+    expect(saved.status).toBe(201);
+    const record = (await asJson<SaveGameResponse>(saved)).game;
+    expect(record.table.map((seat) => seat.playerId)).toEqual([
+      players[0]?.id,
+      players[1]?.id,
+      players[2]?.id,
+    ]);
+    expect(record.table.map((seat) => seat.turnOneSolRing)).toEqual([true, false, false]);
+
+    // The mark is read back in the game list too.
+    const list = await asJson<GameListResponse>(await request(app, url));
+    expect(list.games[0]?.table.map((seat) => seat.turnOneSolRing)).toEqual([true, false, false]);
+
+    const badMark = await post(
+      app,
+      url,
+      gameBody(players, {
+        table: [
+          { playerId: players[0]?.id, commanderCardId: null, turnOneSolRing: "yes" },
+          { playerId: players[1]?.id, commanderCardId: null, turnOneSolRing: false },
+        ],
+      }),
+      key,
+    );
+    expect(badMark.status).toBe(400);
+    expect((await asJson<ApiError>(badMark)).fields).toHaveProperty("table[0].turnOneSolRing");
+
+    // A save request no longer accepts flavor tags.
+    const flavored = await post(app, url, { ...gameBody(players), flavor: ["Turn 1 Sol Ring"] }, key);
+    expect(flavored.status).toBe(400);
+    expect((await asJson<ApiError>(flavored)).fields).toHaveProperty("flavor");
+  });
+
   it("saves the table's commanders and updates and deletes a game", async () => {
     const { app } = setup();
     const created = await createPod(app);
@@ -525,7 +578,9 @@ describe("games", () => {
     expect(record.table).toHaveLength(3);
     expect(record.table[0]?.commander?.name).toBe(atraxa.name);
     expect(record.table[2]?.commander).toBeNull();
-    expect(record.flavor).toEqual(["One-sided win"]);
+    // A new save no longer carries flavor tags.
+    expect(record.flavor).toEqual([]);
+    expect(record.table.every((seat) => seat.turnOneSolRing === false)).toBe(true);
 
     const changed = await patch(
       app,
@@ -533,10 +588,9 @@ describe("games", () => {
       gameBody(players, {
         playedOn: "2026-12-01",
         winnerId: players[1]?.id,
-        flavor: ["Turn 1 Sol Ring"],
         table: [
-          { playerId: players[1]?.id, commanderCardId: krenko.id },
-          { playerId: players[2]?.id, commanderCardId: null },
+          { playerId: players[1]?.id, commanderCardId: krenko.id, turnOneSolRing: true },
+          { playerId: players[2]?.id, commanderCardId: null, turnOneSolRing: false },
         ],
       }),
       key,
@@ -547,7 +601,8 @@ describe("games", () => {
     expect(updated.playedOn).toBe("2026-12-01");
     expect(updated.winnerId).toBe(players[1]?.id);
     expect(updated.table.map((seat) => seat.playerId)).toEqual([players[1]?.id, players[2]?.id]);
-    expect(updated.flavor).toEqual(["Turn 1 Sol Ring"]);
+    expect(updated.table.map((seat) => seat.turnOneSolRing)).toEqual([true, false]);
+    expect(updated.flavor).toEqual([]);
 
     const removed = await request(app, `/api/pods/${created.pod.slug}/games/${record.id}`, {
       method: "DELETE",

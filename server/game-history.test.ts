@@ -13,7 +13,9 @@ import type {
 import { LIMITS } from "../shared/api";
 import type { Accounts } from "./accounts";
 import { createApp } from "./app";
+import { buildGamesCsv } from "./history";
 import type { ScryfallClient } from "./scryfall";
+import type { StoredGame, StoredPlayer } from "./store";
 import { createMemoryStore } from "./store-memory";
 
 const NOW = new Date(2026, 11, 16, 12, 0, 0);
@@ -141,11 +143,12 @@ async function roster(app: ReturnType<typeof createApp>, slug: string): Promise<
 
 function seats(
   players: PlayerListResponse["players"],
-  specs: { player: number; commander: CommanderCard | null }[],
+  specs: { player: number; commander: CommanderCard | null; solRing?: boolean }[],
 ) {
   return specs.map((spec) => ({
     playerId: players[spec.player]?.id,
     commanderCardId: spec.commander?.id ?? null,
+    turnOneSolRing: spec.solRing ?? false,
   }));
 }
 
@@ -183,7 +186,6 @@ async function seed(): Promise<Seed> {
       { player: 1, commander: krenko },
       { player: 2, commander: null },
     ]),
-    flavor: [],
     howWon: null,
     oneSidedness: 2,
     notes: "first night",
@@ -198,7 +200,6 @@ async function seed(): Promise<Seed> {
       { player: 0, commander: null },
       { player: 1, commander: krenko },
     ]),
-    flavor: [],
     howWon: "Long game",
     oneSidedness: 1,
     notes: "mulligan story",
@@ -210,9 +211,8 @@ async function seed(): Promise<Seed> {
     winnerId: players[2]?.id,
     table: seats(players, [
       { player: 0, commander: atraxa },
-      { player: 2, commander: null },
+      { player: 2, commander: null, solRing: true },
     ]),
-    flavor: ["Turn 1 Sol Ring"],
     howWon: "Combo",
     oneSidedness: 5,
     notes: "short",
@@ -299,7 +299,7 @@ const HEADER = [
   "Winner",
   "Table",
   "Commanders",
-  "Flavor",
+  "Turn 1 Sol Ring",
   "How it was won",
   "One-sidedness",
   "Notes",
@@ -332,7 +332,7 @@ describe("game history", () => {
     expect((await asJson<ApiError>(invalid)).fields).toHaveProperty("season");
   });
 
-  it("searches names, commanders, flavor, stories and notes", async () => {
+  it("searches names, commanders, stories and notes, but not flavor words", async () => {
     const { app, created, a, b, c } = await seed();
     const search = (q: string) => history(app, created.pod.slug, { season: "all", q });
 
@@ -343,6 +343,9 @@ describe("game history", () => {
     expect(ids(await search("first night"))).toEqual([a.game.id]);
     expect(ids(await search("  atraxa   combo  "))).toEqual([c.game.id]);
     expect(ids(await search("nothing matches this"))).toEqual([]);
+    // A marked game is found through its player's name, but not the words of the mark.
+    expect(ids(await search("cyd"))).toEqual([c.game.id, a.game.id]);
+    expect(ids(await search("sol ring"))).toEqual([]);
 
     const tooLong = await request(
       app,
@@ -352,21 +355,21 @@ describe("game history", () => {
     expect((await asJson<ApiError>(tooLong)).fields).toHaveProperty("q");
   });
 
-  it("filters by player, flavor and turn counts", async () => {
+  it("filters by player and turn counts, and ignores the old flavor parameter", async () => {
     const { app, created, players, a, b, c } = await seed();
     const all = (params: Record<string, string>) =>
       history(app, created.pod.slug, { season: "all", ...params });
 
     expect(ids(await all({ player: players[1]?.id ?? "" }))).toEqual([b.game.id, a.game.id]);
     expect(ids(await all({ player: "00000000-0000-4000-8000-000000000000" }))).toEqual([]);
-    expect(ids(await all({ flavor: "Turn 1 Sol Ring" }))).toEqual([c.game.id]);
+    // The API no longer has a flavor filter, so an old link's parameter changes nothing.
+    expect(ids(await all({ flavor: "Turn 1 Sol Ring" }))).toEqual([c.game.id, b.game.id, a.game.id]);
 
     expect(ids(await all({ minTurn: "8" }))).toEqual([b.game.id, a.game.id]);
     expect(ids(await all({ maxTurn: "8" }))).toEqual([c.game.id, a.game.id]);
     expect(ids(await all({ minTurn: "7", maxTurn: "10" }))).toEqual([a.game.id]);
 
     const invalidCases: Record<string, string>[] = [
-      { flavor: "Not a tag" },
       { minTurn: "0" },
       { maxTurn: "100" },
       { minTurn: "1.5" },
@@ -407,7 +410,6 @@ describe("game history", () => {
         { player: 0, commander: null },
         { player: 1, commander: null },
       ]),
-      flavor: [],
       howWon: null,
       oneSidedness: null,
       notes: null,
@@ -504,7 +506,8 @@ describe("the CSV export", () => {
     expect(cRow?.[2]).toBe("Sep–Dec 2026");
     expect(cRow?.[4]).toBe("5");
     expect(cRow?.[7]).toBe("Ana: Atraxa, Praetors' Voice");
-    expect(cRow?.[8]).toBe("Turn 1 Sol Ring");
+    // The player who had the Sol Ring is named.
+    expect(cRow?.[8]).toBe("Cyd");
     expect(cRow?.[9]).toBe("Combo");
     expect(cRow?.[10]).toBe("5");
     expect(cRow?.[12]).toContain("First Win (step 0)");
@@ -515,6 +518,81 @@ describe("the CSV export", () => {
     expect(aRow?.[7]).toBe("Ana: Atraxa, Praetors' Voice | Ben: Krenko, Mob Boss");
     expect(aRow?.[12]).toContain("Rule 0 (step 0)");
     expect(aRow?.[12]).toContain("The 99 (step 2)");
+  });
+
+  it("names the players who had a Sol Ring, and says when an old game only carried the tag", () => {
+    const roster: StoredPlayer[] = [
+      {
+        id: "ana",
+        podId: "pod",
+        name: "Ana",
+        tagline: null,
+        accent: null,
+        commanderCardId: null,
+        bannerScene: null,
+        bannerCharacter: null,
+        showcaseCommanderCardIds: [],
+        accountId: null,
+        claimedAt: null,
+        claimTokenHash: null,
+        claimTokenCreatedAt: null,
+        createdAt: NOW,
+      },
+      {
+        id: "ben",
+        podId: "pod",
+        name: "Ben",
+        tagline: null,
+        accent: null,
+        commanderCardId: null,
+        bannerScene: null,
+        bannerCharacter: null,
+        showcaseCommanderCardIds: [],
+        accountId: null,
+        claimedAt: null,
+        claimTokenHash: null,
+        claimTokenCreatedAt: null,
+        createdAt: NOW,
+      },
+    ];
+
+    const game = (id: string, playedOn: string, marks: [boolean, boolean], flavor: string[]): StoredGame => ({
+      id,
+      podId: "pod",
+      playedOn,
+      winnerId: "ana",
+      flavor,
+      howWon: null,
+      notes: null,
+      oneSidedness: null,
+      turnCount: 8,
+      bracket: null,
+      idempotencyKey: null,
+      createdAt: NOW,
+      updatedAt: NOW,
+      table: ["ana", "ben"].map((playerId, position) => ({
+        playerId,
+        commanderCardId: null,
+        turnOneSolRing: marks[position] ?? false,
+        position,
+      })),
+    });
+
+    const csv = buildGamesCsv({
+      roster,
+      // An old game with only the tag has no player recorded; a new game marks Ben.
+      games: [
+        game("legacy", "2026-09-20", [false, false], ["Turn 1 Sol Ring"]),
+        game("marked", "2026-10-01", [false, true], []),
+      ],
+      cards: new Map(),
+      awardsByGame: new Map(),
+    });
+
+    const rows = parseCsv(csv);
+    expect(rows[0]?.[8]).toBe("Turn 1 Sol Ring");
+    expect(rows[1]?.[8]).toBe("Player not recorded (old game tagged Turn 1 Sol Ring)");
+    expect(rows[2]?.[8]).toBe("Ben");
   });
 
   it("quotes commas, quotes and line breaks and guards formulas", async () => {
@@ -536,7 +614,6 @@ describe("the CSV export", () => {
         { player: 1, commander: null },
         { player: 2, commander: null },
       ]),
-      flavor: [],
       howWon: "@mention",
       oneSidedness: null,
       notes: "+plus",
@@ -549,7 +626,6 @@ describe("the CSV export", () => {
         { player: 0, commander: null },
         { player: 1, commander: null },
       ]),
-      flavor: [],
       howWon: "=formula",
       oneSidedness: null,
       notes: '-minus, "quoted"\nsecond line',

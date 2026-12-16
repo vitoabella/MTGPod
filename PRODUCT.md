@@ -20,7 +20,7 @@ Anyone can browse a public pod's games and statistics. The pod's owner records a
 
 ## Product Purpose
 
-MTGPod records a pod's Commander games so the group can remember them and talk about them again later. Each game keeps who played, the commander each player used, how it was won, the date, the turn it ended on, and flavor details such as whether a turn 1 Sol Ring was involved. From those records the pod gets its win rates, which commander wins the most, games played, and who each person has played with the most, grouped into seasons that change every four months.
+MTGPod records a pod's Commander games so the group can remember them and talk about them again later. Each game keeps who played, the commander each player used, how it was won, the date, the turn it ended on, and which players had a turn 1 Sol Ring. From those records the pod gets its win rates, which commander wins the most, games played, and who each person has played with the most, grouped into seasons that change every four months.
 
 Success means the group's past games are easy to look back on and fun to bring up again.
 
@@ -56,7 +56,7 @@ Confirmed for each game record:
 - The date of play
 - The turn the game ended on
 - The bracket the table played at, from 1.0 to 5.0 in tenths, because a table rarely sits exactly on a whole bracket; the whole numbers 1 to 5 are the brackets Wizards of the Coast names. It is optional. Only the number is kept, because the bracket names belong to Wizards of the Coast and can change; the app shows the current name beside it. A new game starts at the bracket of the newest game that has one, over every season, so a pod that plays at the same bracket does not set it each time; it can be moved or cleared before saving.
-- Flavor characteristics that make the game memorable, such as whether a turn 1 Sol Ring was involved
+- Which players had a turn 1 Sol Ring.
 
 Confirmed statistics:
 
@@ -69,12 +69,12 @@ Confirmed statistics:
 - Each player's own record over every season: games, wins, commanders and tablemates
 - The pod's record over every season: games and game nights, trophies and pod points, the average bracket, how many seasons and since when, the player with the most wins and their share of all wins, the pod's place among pods, the best win rate, the longest run of wins and the three rarest trophies, which also stand beside the pod's name.
 - How many ranked pods hold each trophy, shown only once at least five pods are ranked
-- A detailed statistics page at `/p/<slug>/stats`, with the demo's own at `/demo/stats`: each season, every commander, head-to-head pairs, how long games run, the brackets played, the flavor tags, runs of wins, the busiest nights, the favorite weekday and who each player has played most with
+- A detailed statistics page at `/p/<slug>/stats`, with the demo's own at `/demo/stats`: each season, every commander, head-to-head pairs, how long games run, the brackets played, how many turn 1 Sol Rings each player had, runs of wins, the busiest nights, the favorite weekday and who each player has played most with
 
 Confirmed ways to read the games:
 
-- The game history is a list of one-line rows; a row opens to show everyone at the table with their commanders, the flavor tags, how the game was won, its bracket, the notes and its trophies. Five games show at a time, and a dated list is separated by month. A row opens by itself when the search finds its text only in the detail, or when the game was just saved.
-- The game history can be searched by text, filtered by player, flavor tag, turn count and season, and sorted. The search, sort and a Filters button take one row; the other filters open in a panel. The choices stay in the page's address.
+- The game history is a list of one-line rows; a row opens to show everyone at the table with their commanders, who had a turn 1 Sol Ring, how the game was won, its bracket, the notes and its trophies. Five games show at a time, and a dated list is separated by month. A row opens by itself when the search finds its text only in the detail, or when the game was just saved.
+- The game history can be searched by text, filtered by player, turn count and season, and sorted. The search, sort and a Filters button take one row; the other filters open in a panel. The choices stay in the page's address.
 - Whoever may record games in a pod can export all of its games as a CSV file, with the bracket in its column.
 - Hovering over, focusing or clicking a player's name shows a preview of the player, with a link to their full page.
 - Dropdowns, number fields and tooltips take the arcade look while keeping the keyboard behavior visitors expect.
@@ -87,7 +87,7 @@ Confirmed rules:
 - Seasons change every four months.
 - The one-sidedness score runs from 1 (a close game) to 5 (a total blowout). It is optional, and the owner assigns it.
 - The turn a game ended on is required. Games recorded before it was asked show that it is missing until they are edited.
-- The flavor characteristics recorded so far are "Turn 1 Sol Ring" and "One-sided win".
+- A game records which players had a turn 1 Sol Ring. Games recorded earlier carry two old tags, "Turn 1 Sol Ring" and "One-sided win", which stay readable.
 - Two-player games count as real records.
 
 Confirmed trophies:
@@ -107,7 +107,7 @@ Decided, not built yet:
 Undecided:
 
 - Positioning
-- The full list of flavor characteristics
+- Whether any other memorable moment should be recorded per player, as the turn 1 Sol Ring is.
 
 Project constraints from the repository:
 
@@ -122,11 +122,11 @@ Project constraints from the repository:
 
 ## Evidence on Hand
 
-The repository holds no real game records. A made-up pod, "Thursday Night Pod", stands in as sample data. The only example of a flavor characteristic is the owner's question, "Was there a turn 1 Sol Ring involved?"
+The repository holds no real game records. A made-up pod, "Thursday Night Pod", stands in as sample data. Its sample games mark the players who had a turn 1 Sol Ring.
 
 ## Product Principles
 
-1. Memory comes first. A game record exists to make a past game fun to remember, not only to count wins, so flavor details are part of the record.
+1. Memory comes first. A game record exists to make a past game fun to remember, not only to count wins, so details such as who had a turn 1 Sol Ring are part of the record.
 2. Entry stays manual. A game is recorded by hand in a form after play.
 3. Open to view, owned by the pod. Anyone can browse a public pod's games, and only the pod's owner and its recorders change them.
 4. Every pod is equal. Any pod can record its games and be compared with others.

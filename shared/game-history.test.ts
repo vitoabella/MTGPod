@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { GameRecord, PlayerSummary } from "./api";
+import type { GamePlayer, GameRecord, PlayerSummary } from "./api";
 import { EMPTY_BANNER } from "./api";
 import { NO_GAME_FILTER, filterGames, gameMatchesQuery, sortGames } from "./game-history";
 
@@ -11,17 +11,25 @@ const players = [alex, sam];
 function game(
   id: string,
   playedOn: string,
-  options: Partial<Pick<GameRecord, "turnCount" | "oneSidedness" | "flavor" | "howWon" | "createdAt" | "table">> = {},
+  options: Partial<Pick<GameRecord, "turnCount" | "oneSidedness" | "flavor" | "howWon" | "createdAt">> & {
+    /** The table, without the Sol Ring marks, which `solRing` adds. */
+    table?: readonly { playerId: string; commander: GamePlayer["commander"] }[];
+    /** The players who had a turn 1 Sol Ring. */
+    solRing?: readonly string[];
+  } = {},
 ): GameRecord {
+  const table =
+    options.table ??
+    [
+      { playerId: "alex", commander: null },
+      { playerId: "sam", commander: { id: "krenko", name: "Krenko, Mob Boss", colorIdentity: [], manaCost: null, typeLine: null, imageUrl: null, scryfallUri: null, artist: null, setCode: null, setName: null } },
+    ];
   return {
     id,
     playedOn,
     createdAt: options.createdAt ?? `2026-12-01T00:00:0${id.length % 10}.000Z`,
     winnerId: "alex",
-    table: options.table ?? [
-      { playerId: "alex", commander: null },
-      { playerId: "sam", commander: { id: "krenko", name: "Krenko, Mob Boss", colorIdentity: [], manaCost: null, typeLine: null, imageUrl: null, scryfallUri: null, artist: null, setCode: null, setName: null } },
-    ],
+    table: table.map((seat) => ({ ...seat, turnOneSolRing: options.solRing?.includes(seat.playerId) ?? false })),
     flavor: options.flavor ?? [],
     howWon: options.howWon ?? null,
     oneSidedness: options.oneSidedness ?? null,
@@ -54,6 +62,13 @@ describe("gameMatchesQuery", () => {
   it("matches every game when the search text is empty", () => {
     expect(gameMatchesQuery(g, players, "   ")).toBe(true);
   });
+
+  it("no longer matches the old flavor tags", () => {
+    const tagged = game("tagged", "2026-12-05", { flavor: ["Turn 1 Sol Ring", "One-sided win"] });
+
+    expect(gameMatchesQuery(tagged, players, "sol ring")).toBe(false);
+    expect(gameMatchesQuery(tagged, players, "one-sided")).toBe(false);
+  });
 });
 
 describe("filterGames", () => {
@@ -72,10 +87,6 @@ describe("filterGames", () => {
     const onlyAlex = filterGames(games, players, { ...NO_GAME_FILTER, playerId: "alex" });
     expect(onlyAlex.map((g) => g.id)).toEqual(["a", "b", "c", "d"]);
     expect(filterGames(games, players, { ...NO_GAME_FILTER, playerId: "ghost" })).toEqual([]);
-  });
-
-  it("keeps only games with a flavor tag", () => {
-    expect(filterGames(games, players, { ...NO_GAME_FILTER, flavor: "Turn 1 Sol Ring" }).map((g) => g.id)).toEqual(["a"]);
   });
 
   it("filters by turn count and leaves out games with no turn count", () => {

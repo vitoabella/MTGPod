@@ -119,7 +119,7 @@ describe("replay and labels", () => {
       playedOn: "2026-12-14",
       createdAt: "2026-12-14T22:00:00.000Z",
       winnerId: "sam",
-      table: [{ playerId: "sam", commander: null }],
+      table: [{ playerId: "sam", commander: null, turnOneSolRing: false }],
       flavor: [],
       howWon: null,
       oneSidedness: null,

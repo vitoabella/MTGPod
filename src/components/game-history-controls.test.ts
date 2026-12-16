@@ -8,13 +8,7 @@ describe("the Filters count", () => {
   it("counts only the choices inside the panel", () => {
     expect(activeFilterCount(DEFAULT_HISTORY_CHOICES)).toBe(0);
     expect(activeFilterCount({ ...DEFAULT_HISTORY_CHOICES, query: "sol", sort: "oldest" })).toBe(0);
-    expect(
-      activeFilterCount({
-        ...DEFAULT_HISTORY_CHOICES,
-        playerId: "sam",
-        flavor: "One-sided win",
-      }),
-    ).toBe(2);
+    expect(activeFilterCount({ ...DEFAULT_HISTORY_CHOICES, playerId: "sam" })).toBe(1);
     expect(
       activeFilterCount({
         ...DEFAULT_HISTORY_CHOICES,

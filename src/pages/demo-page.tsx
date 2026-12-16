@@ -130,7 +130,6 @@ export function DemoPage() {
     (patch: Partial<HistoryChoices>) => {
       if (
         patch.playerId !== undefined ||
-        patch.flavor !== undefined ||
         patch.season !== undefined ||
         patch.sort !== undefined
       ) {

@@ -5,16 +5,13 @@
 import {
   BANNER_CHARACTERS,
   BANNER_SCENES,
-  FLAVOR_TAGS,
   LIMITS,
   ONE_SIDEDNESS_MAX,
   ONE_SIDEDNESS_MIN,
   POD_ACCENTS,
   POD_PATTERNS,
-  isFlavorTag,
   type BannerCharacter,
   type BannerScene,
-  type FlavorTag,
   type PodAccent,
   type PodPattern,
   type PodRole,
@@ -41,8 +38,7 @@ export type PodDraft = {
 export type GameDraft = {
   playedOn: string;
   winnerId: string;
-  table: { playerId: string; commanderCardId: string | null }[];
-  flavor: FlavorTag[];
+  table: { playerId: string; commanderCardId: string | null; turnOneSolRing: boolean }[];
   howWon: string | null;
   oneSidedness: number | null;
   notes: string | null;
@@ -238,7 +234,7 @@ export function validateGameInput(
     fields.playedOn = "The day of play can't be in the future.";
   }
 
-  const table: { playerId: string; commanderCardId: string | null }[] = [];
+  const table: { playerId: string; commanderCardId: string | null; turnOneSolRing: boolean }[] = [];
   const playerIds = new Set<string>();
 
   if (!Array.isArray(body.table)) {
@@ -265,7 +261,16 @@ export function validateGameInput(
       }
 
       const commanderCardId = commanderId(entry.commanderCardId, `${prefix}.commanderCardId`, fields);
-      table.push({ playerId: playerId ?? "", commanderCardId });
+      // The mark is optional: leaving it out means this player had no turn 1 Sol Ring.
+      let turnOneSolRing = false;
+      if (entry.turnOneSolRing !== undefined) {
+        if (typeof entry.turnOneSolRing !== "boolean") {
+          fields[`${prefix}.turnOneSolRing`] = "Use true or false.";
+        } else {
+          turnOneSolRing = entry.turnOneSolRing;
+        }
+      }
+      table.push({ playerId: playerId ?? "", commanderCardId, turnOneSolRing });
     });
   }
 
@@ -276,23 +281,10 @@ export function validateGameInput(
     fields.winnerId = "The winner must be one of the players at the table.";
   }
 
-  const flavor: FlavorTag[] = [];
-  if (!Array.isArray(body.flavor)) {
-    fields.flavor = "Send an array of flavor tags.";
-  } else {
-    const seen = new Set<string>();
-    body.flavor.forEach((tag, index) => {
-      if (!isFlavorTag(tag)) {
-        fields.flavor = `Use tags from: ${FLAVOR_TAGS.join(", ")}.`;
-        return;
-      }
-      if (seen.has(tag)) {
-        fields[`flavor[${index}]`] = "Each tag can appear only once.";
-        return;
-      }
-      seen.add(tag);
-      flavor.push(tag);
-    });
+  // Flavor tags are no longer accepted: the players who had a turn 1 Sol Ring
+  // carry the mark instead, and one-sidedness carries the rest.
+  if (body.flavor !== undefined) {
+    fields.flavor = "Flavor tags are no longer saved. Mark the players who had a turn 1 Sol Ring instead.";
   }
 
   const howWon = optionalText(body.howWon, "howWon", LIMITS.howWon, fields);
@@ -346,7 +338,6 @@ export function validateGameInput(
       playedOn,
       winnerId: winnerId ?? "",
       table,
-      flavor,
       howWon,
       oneSidedness,
       notes,

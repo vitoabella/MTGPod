@@ -2,7 +2,7 @@
  * The demonstration pod. It is fixed data in the API's shape, so the demo page
  * runs through the same components as a real pod and always looks the same.
  */
-import type { CommanderCard, FlavorTag, GameAward, GameRecord, ManaColor, PlayerSummary, PodSummary } from "@shared/api";
+import type { CommanderCard, GameAward, GameRecord, ManaColor, PlayerSummary, PodSummary } from "@shared/api";
 import { DEFAULT_POD_SKIN, EMPTY_BANNER } from "@shared/api";
 import { computeDemoTrophies } from "@/lib/demo-trophies";
 
@@ -207,7 +207,8 @@ type DemoGameInput = {
   date: string;
   winner: string;
   others: string[];
-  flavor?: FlavorTag[];
+  /** The player who had a turn 1 Sol Ring in this game. Omit for a game without one. */
+  solRing?: string;
   howWon?: string;
   oneSidedness?: number;
   notes?: string;
@@ -238,6 +239,7 @@ function buildGames(
     const table = [input.winner, ...input.others].map((playerId) => ({
       playerId,
       commander: input.commanders?.[playerId] ?? COMMANDERS[playerId] ?? null,
+      turnOneSolRing: input.solRing === playerId,
     }));
 
     const generatedBracket = brackets === "none" ? null : (DEMO_BRACKETS[index % DEMO_BRACKETS.length] ?? 3);
@@ -248,7 +250,7 @@ function buildGames(
       createdAt: `${input.date}T${input.date.startsWith("2026-12") ? "22" : "20"}:00:00.000Z`,
       winnerId: input.winner,
       table,
-      flavor: input.flavor ?? [],
+      flavor: [],
       howWon: input.howWon ?? null,
       oneSidedness: input.oneSidedness ?? null,
       notes: input.notes ?? null,
@@ -266,7 +268,6 @@ const DEMO_GAME_SEEDS: GameRecord[] = [
       date: "2026-09-10",
       winner: "alex",
       others: ["jordan", "theo", "sam"],
-      flavor: ["One-sided win"],
       howWon: "Vampires went wide by turn six",
       oneSidedness: 4,
     },
@@ -274,7 +275,7 @@ const DEMO_GAME_SEEDS: GameRecord[] = [
       date: "2026-09-17",
       winner: "sam",
       others: ["maya", "priya", "theo"],
-      flavor: ["Turn 1 Sol Ring"],
+      solRing: "sam",
       howWon: "Goblins, one turn after the Sol Ring",
       oneSidedness: 5,
       bracket: 5,
@@ -294,7 +295,7 @@ const DEMO_GAME_SEEDS: GameRecord[] = [
       date: "2026-10-15",
       winner: "priya",
       others: ["theo", "maya", "alex"],
-      flavor: ["Turn 1 Sol Ring"],
+      solRing: "priya",
       howWon: "Proliferate ran away",
       oneSidedness: 5,
     },
@@ -303,7 +304,6 @@ const DEMO_GAME_SEEDS: GameRecord[] = [
       date: "2026-10-29",
       winner: "sam",
       others: ["alex", "maya", "jordan"],
-      flavor: ["One-sided win"],
       howWon: "Twenty goblins on turn seven",
       oneSidedness: 4,
     },
@@ -323,7 +323,7 @@ const DEMO_GAME_SEEDS: GameRecord[] = [
       date: "2026-12-03",
       winner: "sam",
       others: ["theo", "maya", "priya"],
-      flavor: ["Turn 1 Sol Ring"],
+      solRing: "sam",
       howWon: "Goblins on turn five",
       oneSidedness: 5,
     },
@@ -333,7 +333,6 @@ const DEMO_GAME_SEEDS: GameRecord[] = [
       date: "2026-12-11",
       winner: "alex",
       others: ["jordan", "theo", "sam"],
-      flavor: ["One-sided win"],
       howWon: "Vampires never let up",
       oneSidedness: 4,
     },
@@ -363,7 +362,7 @@ const DEMO_GAME_SEEDS: GameRecord[] = [
       date: "2026-06-18",
       winner: "sam",
       others: ["alex", "maya", "jordan"],
-      flavor: ["Turn 1 Sol Ring"],
+      solRing: "sam",
       howWon: "Goblins on turn six",
       oneSidedness: 4,
     },
@@ -374,7 +373,6 @@ const DEMO_GAME_SEEDS: GameRecord[] = [
       date: "2026-08-13",
       winner: "priya",
       others: ["jordan", "theo", "sam"],
-      flavor: ["One-sided win"],
       howWon: "Poison counters",
       oneSidedness: 4,
     },
@@ -396,7 +394,7 @@ const DEMO_GAME_SEEDS: GameRecord[] = [
       date: "2026-12-15",
       winner: "sam",
       others: ["priya", "alex", "maya"],
-      flavor: ["Turn 1 Sol Ring"],
+      solRing: "sam",
       howWon: "Goblins, then dragons",
       oneSidedness: 4,
       turnCount: 14,

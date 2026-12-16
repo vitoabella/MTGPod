@@ -31,8 +31,9 @@ function commander(id: string, colorIdentity: ManaColor[] = []) {
 function seat(
   playerId: string,
   card: { id: string; colorIdentity: ManaColor[] } | null = null,
+  turnOneSolRing = false,
 ): TrophyRuleSeat {
-  return { playerId, commander: card };
+  return { playerId, commander: card, turnOneSolRing };
 }
 
 function makeGame(overrides: Partial<TrophyRuleGame> = {}): TrophyRuleGame {
@@ -254,16 +255,27 @@ describe("pod trophies", () => {
     expect(podTier("hat-trick", fiveWinners)).toBe(1);
   });
 
-  it("Turn 1 Sol Ring counts flagged games at 1, 10 and 25", () => {
+  it("Turn 1 Sol Ring counts games with the mark at 1, 10 and 25", () => {
     reset();
-    const flagged = (count: number) =>
-      countGames(count, () => ({ flavor: ["Turn 1 Sol Ring"] }));
+    const marked = (count: number) =>
+      countGames(count, () => ({ table: [seat("p1", null, true), seat("p2")] }));
 
-    expect(podTier("turn-1-sol-ring", flagged(0))).toBe(-1);
-    expect(podTier("turn-1-sol-ring", flagged(1))).toBe(0);
-    expect(podTier("turn-1-sol-ring", flagged(9))).toBe(0);
-    expect(podTier("turn-1-sol-ring", flagged(10))).toBe(1);
-    expect(podTier("turn-1-sol-ring", flagged(25))).toBe(2);
+    expect(podTier("turn-1-sol-ring", marked(0))).toBe(-1);
+    expect(podTier("turn-1-sol-ring", marked(1))).toBe(0);
+    expect(podTier("turn-1-sol-ring", marked(9))).toBe(0);
+    expect(podTier("turn-1-sol-ring", marked(10))).toBe(1);
+    expect(podTier("turn-1-sol-ring", marked(25))).toBe(2);
+
+    // The mark counts on any seat, not only the winner's.
+    expect(
+      podTier("turn-1-sol-ring", [
+        makeGame({ winnerId: "p1", table: [seat("p1"), seat("p2", null, true)] }),
+      ]),
+    ).toBe(0);
+
+    // An old game that carries only the old tag still counts.
+    expect(podTier("turn-1-sol-ring", [makeGame({ flavor: ["Turn 1 Sol Ring"] })])).toBe(0);
+    expect(podTier("turn-1-sol-ring", [makeGame({ table: [seat("p1"), seat("p2")] })])).toBe(-1);
   });
 
   it("Blowout counts a game once when both the score and the tag are there", () => {

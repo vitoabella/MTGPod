@@ -3,7 +3,7 @@
  * The API uses these rules to answer a history request. They are pure, so
  * they can be tested without a server.
  */
-import type { FlavorTag, GameRecord, PlayerSummary } from "./api";
+import type { GameRecord, PlayerSummary } from "./api";
 
 export type GameSort =
   /** Day of play, latest first. */
@@ -22,12 +22,10 @@ export const GAME_SORTS: readonly GameSort[] = ["newest", "oldest", "longest", "
 export type GameFilter = {
   /** The season to show, or null for every season. */
   seasonId: string | null;
-  /** Text to find in player names, commanders, flavor tags, the story of the win and the notes. */
+  /** Text to find in player names, commanders, the story of the win and the notes. */
   query: string;
   /** Only games this player sat down for, or null. */
   playerId: string | null;
-  /** Only games with this flavor tag, or null. */
-  flavor: FlavorTag | null;
   /** Only games that ended on this turn or later, or null. */
   minTurn: number | null;
   /** Only games that ended on this turn or earlier, or null. */
@@ -39,7 +37,6 @@ export const NO_GAME_FILTER: GameFilter = {
   seasonId: null,
   query: "",
   playerId: null,
-  flavor: null,
   minTurn: null,
   maxTurn: null,
 };
@@ -51,7 +48,6 @@ function wordsOf(game: GameRecord, players: readonly PlayerSummary[]): string[] 
     if (player) names.push(player.name);
     if (seat.commander) names.push(seat.commander.name);
   }
-  names.push(...game.flavor);
   if (game.howWon) names.push(game.howWon);
   if (game.notes) names.push(game.notes);
   return names;
@@ -72,14 +68,16 @@ export function filterGames(
 ): GameRecord[] {
   return games.filter((game) => {
     if (filter.playerId && !game.table.some((seat) => seat.playerId === filter.playerId)) return false;
-    if (filter.flavor && !game.flavor.includes(filter.flavor)) return false;
     if (filter.minTurn !== null && (game.turnCount === null || game.turnCount < filter.minTurn)) return false;
     if (filter.maxTurn !== null && (game.turnCount === null || game.turnCount > filter.maxTurn)) return false;
     return gameMatchesQuery(game, players, filter.query);
   });
 }
 
-/** How one-sided a game was, from 1 to 5. A game with no score sorts last. */
+/**
+ * How one-sided a game was, from 1 to 5. A game with no score sorts last. An
+ * old game that carries only the old "One-sided win" tag still sorts as one.
+ */
 function oneSidedness(game: GameRecord): number | null {
   if (game.oneSidedness !== null) return game.oneSidedness;
   if (game.flavor.includes("One-sided win")) return 5;

@@ -12,8 +12,6 @@ import {
 import {
   ALL_SEASONS,
   LIMITS,
-  isFlavorTag,
-  type FlavorTag,
   type GameHistoryQuery,
   type GameRecord,
   type PlayerSummary,
@@ -34,7 +32,6 @@ export type HistoryChoices = {
   season: HistorySeason;
   query: string;
   playerId: string | null;
-  flavor: FlavorTag | null;
   minTurn: number | null;
   maxTurn: number | null;
   sort: GameSort;
@@ -44,7 +41,6 @@ export const DEFAULT_HISTORY_CHOICES: HistoryChoices = {
   season: { kind: "page" },
   query: "",
   playerId: null,
-  flavor: null,
   minTurn: null,
   maxTurn: null,
   sort: "newest",
@@ -112,13 +108,11 @@ function isGameSort(value: string | null): value is GameSort {
  */
 export function readHistoryChoices(params: URLSearchParams, seasons: readonly string[]): HistoryChoices {
   const query = params.get("q") ?? "";
-  const flavor = params.get("flavor");
   const sort = params.get("sort");
   return {
     season: historySeasonFromScope(params.get("scope"), seasons),
     query: query.slice(0, LIMITS.gameSearch),
     playerId: params.get("player") || null,
-    flavor: flavor && isFlavorTag(flavor) ? flavor : null,
     minTurn: parseTurn(params.get("minTurn")),
     maxTurn: parseTurn(params.get("maxTurn")),
     sort: isGameSort(sort) ? sort : "newest",
@@ -139,8 +133,8 @@ export function writeHistoryChoices(params: URLSearchParams, choices: HistoryCho
   if (choices.playerId) next.set("player", choices.playerId);
   else next.delete("player");
 
-  if (choices.flavor) next.set("flavor", choices.flavor);
-  else next.delete("flavor");
+  // The history no longer has a flavor filter, so an old link's parameter goes.
+  next.delete("flavor");
 
   if (choices.minTurn !== null) next.set("minTurn", String(choices.minTurn));
   else next.delete("minTurn");
@@ -177,7 +171,6 @@ export function toGameFilter(choices: HistoryChoices, pageSeasonId: string): Gam
     seasonId: historySeasonId(choices, pageSeasonId),
     query: choices.query,
     playerId: choices.playerId,
-    flavor: choices.flavor,
     minTurn: choices.minTurn,
     maxTurn: choices.maxTurn,
   };
@@ -189,7 +182,6 @@ export function toGameHistoryQuery(choices: HistoryChoices, pageSeasonId: string
     season: filter.seasonId,
     q: filter.query.trim() || undefined,
     playerId: filter.playerId ?? undefined,
-    flavor: filter.flavor ?? undefined,
     minTurn: filter.minTurn ?? undefined,
     maxTurn: filter.maxTurn ?? undefined,
     sort: choices.sort,
@@ -205,7 +197,6 @@ export function hasHistoryChoices(choices: HistoryChoices): boolean {
   return (
     choices.query.trim().length > 0 ||
     choices.playerId !== null ||
-    choices.flavor !== null ||
     choices.minTurn !== null ||
     choices.maxTurn !== null ||
     choices.sort !== "newest"
