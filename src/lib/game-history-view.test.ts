@@ -2,16 +2,23 @@ import { describe, expect, it } from "vitest";
 
 import {
   DEFAULT_HISTORY_CHOICES,
+  HISTORY_PAGE_SIZE,
+  groupGamesByMonth,
   hasHistoryChoices,
+  moreGamesLabel,
+  monthLabelOf,
+  pageGames,
+  queryOpensDetail,
   readHistoryChoices,
   readSeasonParam,
   toGameFilter,
   toGameHistoryQuery,
+  usesMonthHeadings,
   writeHistoryChoices,
   writeSeasonParam,
   type HistoryChoices,
 } from "./game-history-view";
-import { LIMITS } from "@shared/api";
+import { EMPTY_BANNER, LIMITS, type GameRecord, type PlayerSummary } from "@shared/api";
 
 function filled(): HistoryChoices {
   return {
@@ -115,5 +122,126 @@ describe("turning choices into requests", () => {
       maxTurn: undefined,
       sort: "newest",
     });
+  });
+});
+
+const SAM: PlayerSummary = {
+  id: "sam",
+  name: "Sam",
+  commander: null,
+  claimed: false,
+  tagline: null,
+  accent: null,
+  banner: EMPTY_BANNER,
+};
+
+const ALEX: PlayerSummary = {
+  id: "alex",
+  name: "Alex",
+  commander: null,
+  claimed: false,
+  tagline: null,
+  accent: null,
+  banner: EMPTY_BANNER,
+};
+
+const HISTORY_PLAYERS = [SAM, ALEX];
+
+function historyGame(index: number, playedOn: string, extra: Partial<GameRecord> = {}): GameRecord {
+  return {
+    id: `g-${index}`,
+    playedOn,
+    createdAt: `${playedOn}T20:00:00.000Z`,
+    winnerId: "sam",
+    table: [
+      { playerId: "sam", commander: null },
+      { playerId: "alex", commander: null },
+    ],
+    flavor: [],
+    howWon: null,
+    oneSidedness: null,
+    notes: null,
+    turnCount: 6,
+    bracket: null,
+    awards: [],
+    ...extra,
+  };
+}
+
+describe("paging a long history", () => {
+  const games = Array.from({ length: 37 }, (_, index) =>
+    historyGame(index, `2026-12-${String(28 - (index % 28)).padStart(2, "0")}`),
+  );
+
+  it("shows twenty at a time", () => {
+    expect(HISTORY_PAGE_SIZE).toBe(20);
+    expect(pageGames(games, HISTORY_PAGE_SIZE)).toHaveLength(20);
+    expect(pageGames(games, 40)).toHaveLength(37);
+    expect(pageGames(games, 0)).toHaveLength(0);
+  });
+
+  it("counts what the next press adds", () => {
+    expect(moreGamesLabel(37 - 20)).toBe("Show 17 more");
+    expect(moreGamesLabel(45)).toBe("Show 20 more");
+    expect(moreGamesLabel(0)).toBe("Show 0 more");
+  });
+});
+
+describe("month headings", () => {
+  const games = [
+    historyGame(1, "2026-12-14"),
+    historyGame(2, "2026-12-03"),
+    historyGame(3, "2026-11-26"),
+    historyGame(4, "2026-11-05"),
+  ];
+
+  it("groups a dated list by month, in order", () => {
+    const groups = groupGamesByMonth(games);
+    expect(groups.map((group) => group.label)).toEqual(["December 2026", "November 2026"]);
+    expect(groups[0]?.games).toHaveLength(2);
+    expect(groups[1]?.games[0]?.id).toBe("g-3");
+  });
+
+  it("labels months in full", () => {
+    expect(monthLabelOf("2026-12")).toBe("December 2026");
+    expect(monthLabelOf("2025-01")).toBe("January 2025");
+  });
+
+  it("only separates months when the list is in date order", () => {
+    expect(usesMonthHeadings("newest")).toBe(true);
+    expect(usesMonthHeadings("oldest")).toBe(true);
+    expect(usesMonthHeadings("longest")).toBe(false);
+    expect(usesMonthHeadings("closest")).toBe(false);
+  });
+});
+
+describe("a row that opens because of the search", () => {
+  const flavored = historyGame(1, "2026-12-14", {
+    flavor: ["Turn 1 Sol Ring"],
+    howWon: "Poison counters",
+    notes: "The last game of the night.",
+    bracket: 4,
+  });
+
+  it("does not open for words the closed row already shows", () => {
+    expect(queryOpensDetail(flavored, HISTORY_PLAYERS, "sam")).toBe(false);
+    expect(queryOpensDetail(flavored, HISTORY_PLAYERS, "alex")).toBe(false);
+    expect(queryOpensDetail(flavored, HISTORY_PLAYERS, "turn 6")).toBe(false);
+  });
+
+  it("opens for words that live only in the detail", () => {
+    expect(queryOpensDetail(flavored, HISTORY_PLAYERS, "sol ring")).toBe(true);
+    expect(queryOpensDetail(flavored, HISTORY_PLAYERS, "poison")).toBe(true);
+    expect(queryOpensDetail(flavored, HISTORY_PLAYERS, "last game")).toBe(true);
+    expect(queryOpensDetail(flavored, HISTORY_PLAYERS, "night")).toBe(true);
+  });
+
+  it("opens when one of several matched words is only in the detail", () => {
+    expect(queryOpensDetail(flavored, HISTORY_PLAYERS, "sam poison")).toBe(true);
+  });
+
+  it("does not open a game the search does not match, or an empty search", () => {
+    expect(queryOpensDetail(flavored, HISTORY_PLAYERS, "maya")).toBe(false);
+    expect(queryOpensDetail(flavored, HISTORY_PLAYERS, "   ")).toBe(false);
   });
 });

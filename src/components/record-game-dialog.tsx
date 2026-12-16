@@ -5,6 +5,7 @@ import { CommanderSearch } from "@/components/commander-search";
 import { ManaPips } from "@/components/mana-pips";
 import { Button } from "@/components/ui/button";
 import { isApiRequestError, messageForError } from "@/lib/api";
+import { BRACKETS, bracketName } from "@/lib/brackets";
 import {
   addSeat,
   blankGameForm,
@@ -424,6 +425,55 @@ export function RecordGameDialog({ open, players, game = null, onClose, onSave, 
           </select>
           <FieldError id="game-one-sidedness-error" message={errors.oneSidedness} />
         </div>
+
+        <fieldset className="space-y-2" aria-describedby={errors.bracket ? "game-bracket-error" : "game-bracket-hint"}>
+          <legend className={LABEL}>
+            What bracket was the table?{" "}
+            <span className="font-normal normal-case tracking-normal text-ink-faint">(optional)</span>
+          </legend>
+          <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+            {BRACKETS.map((bracket) => (
+              <label
+                key={bracket}
+                className="flex min-h-11 cursor-pointer flex-col items-center justify-center gap-0.5 border-2 border-border px-1 py-1.5 text-center has-[:checked]:border-gold has-[:checked]:bg-gold/10 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring"
+              >
+                <input
+                  type="radio"
+                  name="bracket"
+                  value={String(bracket)}
+                  checked={values.bracket === String(bracket)}
+                  onChange={() => {
+                    patch({ bracket: String(bracket) });
+                    setErrors((current) => ({ ...current, bracket: undefined, form: undefined }));
+                  }}
+                  className="sr-only"
+                />
+                <span aria-hidden="true" className="font-display text-2xl leading-none">
+                  {bracket}
+                </span>
+                <span className="text-[13px] leading-snug text-ink-soft">{bracketName(bracket)}</span>
+                <span className="sr-only">Bracket {bracket}</span>
+              </label>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                patch({ bracket: "" });
+                setErrors((current) => ({ ...current, bracket: undefined, form: undefined }));
+              }}
+              disabled={values.bracket === ""}
+              className="min-h-10 border-2 border-border px-2 text-[13px] font-bold uppercase tracking-[0.06em] text-ink-soft hover:border-foreground hover:text-foreground disabled:opacity-50"
+            >
+              No bracket
+            </button>
+            <p id="game-bracket-hint" className="text-[13px] leading-snug text-ink-faint">
+              Optional. Leave it empty if the table did not track it.
+            </p>
+          </div>
+          <FieldError id="game-bracket-error" message={errors.bracket} />
+        </fieldset>
 
         <div className="space-y-2">
           <label htmlFor="game-notes" className={LABEL}>

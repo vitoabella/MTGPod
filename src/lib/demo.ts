@@ -390,3 +390,9 @@ export const DEMO_GAMES: GameRecord[] = DEMO_GAME_SEEDS.map((game) => ({
 export const DEMO_UNSEEN_GAME_ID = "s12-18";
 
 export const DEMO_UNSEEN_WINNER_ID = "priya";
+
+/**
+ * Sample data: the demo pod is not on the real leaderboard, so its place and
+ * the number of pods ranked are made up to show the cell.
+ */
+export const DEMO_LEADERBOARD_PLACE = { rank: 2, pods: 14 };

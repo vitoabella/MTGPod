@@ -104,42 +104,51 @@ Still to add in this phase:
 
 ## Phase 7: The main pod screen, turned up
 
+Status: built. The design brief with the details is in `docs/pod-screen-brief.md`.
+
 More of the arcade on the pod's main page, while the page stays easy to read
-and to use. The design brief with the details is in `docs/pod-screen-brief.md`.
+and to use.
 
 - **The pod record:** a band at the top of the page with numbers from every
   season: games played, trophies, the average bracket, seasons, the most wins
-  and the pod's place on the leaderboard.
+  and the pod's place on the leaderboard, worked out by `computePodOverview` in
+  `shared/stats.ts` and served by `GET /api/pods/:slug/overview`.
 - **Fun statistics:** who won the most and what share of all wins that is, the
   best win rate, the longest run of wins and the rarest trophy, worked out
   over every season.
 - **Rare trophies:** every trophy can show how many pods hold it, and the
-  rarest ones are those that the fewest pods hold.
-- **The bracket:** the average bracket the pod plays at. A bracket is not
-  recorded yet, so this needs a new question on the form for recording a game:
-  "What bracket was the table?" The question is optional and the answer is from
-  1 to 5. To be decided.
-- **The trophy room:** the trophy case becomes a shelf. With fewer than 10
+  rarest ones are those that the fewest pods hold. Nothing shows a count until
+  five pods are ranked.
+- **The bracket:** the average bracket the pod plays at. The record form asks
+  "What bracket was the table?" with five square choices, and the answer may be
+  left empty. The app stores the number only and prints its current name.
+- **The trophy room:** the trophy case became shelves. With fewer than 10
   trophies, each one stands on the shelf with its name, its step and its
   points. With 10 or more, only the icons stand on the shelf, and the details
-  appear when one is hovered or tapped. Trophies that are still locked sit
-  together in one quiet row.
+  appear when one is hovered, focused or tapped. A switch overrides the rule and
+  this browser remembers it. Trophies that are still locked sit together in one
+  quiet row.
 - **The game history:** each game is one short line that opens to show who was
-  at the table, the story of the game, the notes and its trophies. On a laptop
-  the list uses the full width of the page. The search, the sort and a
-  "Filters" button fit on one line, and the extra filters open only when they
-  are wanted.
+  at the table, the story of the game, the notes, its bracket and its trophies.
+  On a laptop the list uses the full width of the page. The search, the sort and
+  a "Filters" button fit on one line, the extra filters open only when wanted,
+  twenty games show at a time, and a dated list is separated by month.
 - **Themed controls:** the dropdowns, the number fields and the tooltips take
   the arcade look, and keep working the way visitors expect.
-- **A statistics page:** the detailed tables for heavy users, such as each
-  season, every commander, head-to-head records and how long games run.
+- **A statistics page:** `/p/:slug/stats` (and `/demo/stats`) holds the detailed
+  tables: each season, every commander, head-to-head records, "Played most
+  with", how long games run, the brackets, the flavor tags, runs of wins, the
+  busiest nights and the favorite weekday.
 
-Still to decide in this phase:
+The owner's decisions on the brief's open questions:
 
-- Whether a bracket is recorded for each game or for each deck.
-- Whether "Played most with" moves from the pod page to the statistics page.
-- Which of the suggested extras to include, such as progress toward the next
-  step of a trophy and a row of bulbs along the pod record.
+- The bracket is recorded for each game, optional, from 1 to 5.
+- The detailed statistics have their own page, as above.
+- "Played most with" moved from the pod page to the statistics page.
+- The trophy room uses the flat pixel shelf.
+- The suggested extras in section 15 of the brief are not confirmed and are
+  left out.
+- The changes to `DESIGN.md` listed in section 13 of the brief are approved.
 
 ## Phase 8: Waiting-room mini-games
 

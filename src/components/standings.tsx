@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { CommanderLabel } from "@/components/commander-label";
 import { PlayerName } from "@/components/player-preview";
 import { RateBar } from "@/components/rate-bar";
+import { SectionHeading } from "@/components/section-heading";
 import { ACCENT_BORDER, ACCENT_TEXT } from "@/lib/pod-skin";
 import { initialsFor } from "@/lib/pod-view";
 import { cn } from "@/lib/utils";
@@ -66,15 +67,17 @@ export function Standings({
 
   return (
     <section aria-labelledby="standings-heading">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 id="standings-heading" className={cn("font-display text-3xl leading-none md:text-4xl", ACCENT_TEXT)}>
-          High scores
-        </h2>
-        <p className="text-[15px] text-ink-soft">
-          Sorted by {sort.key === "wins" ? "wins" : "win rate"},{" "}
-          {sort.direction === "desc" ? "high to low" : "low to high"}
-        </p>
-      </div>
+      <SectionHeading
+        id="standings-heading"
+        actions={
+          <p className="text-[15px] text-ink-soft">
+            Sorted by {sort.key === "wins" ? "wins" : "win rate"},{" "}
+            {sort.direction === "desc" ? "high to low" : "low to high"}
+          </p>
+        }
+      >
+        High scores
+      </SectionHeading>
 
       {rows.length === 0 ? (
         <p className="mt-4 border-t-2 border-foreground pt-4 text-[15px] text-ink-soft">

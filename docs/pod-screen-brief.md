@@ -1,7 +1,6 @@
 # Design brief: the main pod screen, turned up
 
-Status: proposed, waiting for the owner's confirmation. Nothing here is built.
-The short version is the phase "The main pod screen, turned up" in `docs/plan.md`.
+Status: built. The plan is the phase "The main pod screen, turned up" in `docs/plan.md`, which records the owner's decisions on the open questions and what was left out.
 
 ## 1. Job and audience
 

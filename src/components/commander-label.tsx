@@ -17,6 +17,8 @@ type CommanderLabelProps = {
   emptyLabel?: string;
   className?: string;
   nameClassName?: string;
+  /** False keeps the sprite still, for a long list whose rows never move until opened. */
+  animate?: boolean;
 };
 
 /**
@@ -32,13 +34,14 @@ export function CommanderLabel({
   emptyLabel = "No commander yet",
   className,
   nameClassName,
+  animate = true,
 }: CommanderLabelProps) {
   const reducedMotion = useReducedMotion();
 
   return (
     <span className={cn("inline-flex min-w-0 items-center gap-2", className)}>
       {card ? (
-        <CommanderSprite card={card} size={size} animate={!reducedMotion} className="shrink-0" />
+        <CommanderSprite card={card} size={size} animate={animate && !reducedMotion} className="shrink-0" />
       ) : null}
       <span className="min-w-0">
         <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">

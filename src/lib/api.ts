@@ -29,9 +29,11 @@ import {
   type PlayerResponse,
   type PlayerStatsResponse,
   type PodAccess,
+  type PodOverviewResponse,
   type PodResponse,
   type PodRole,
   type PodSkin,
+  type PodStatisticsResponse,
   type PodTrophiesResponse,
   type SaveGameRequest,
   type SaveGameResponse,
@@ -232,6 +234,16 @@ export const api = {
 
   getStats(slug: string, seasonId: string, ownerKey?: string | null, signal?: AbortSignal): Promise<StatsResponse> {
     return request<StatsResponse>(API.stats(slug, seasonId), { ownerKey, signal });
+  },
+
+  /** The pod's own record over every season. Public, like its statistics. */
+  getPodOverview(slug: string, signal?: AbortSignal): Promise<PodOverviewResponse> {
+    return request<PodOverviewResponse>(API.overview(slug), { signal });
+  },
+
+  /** The detailed statistics over every season. Public, apart from the dates for an outsider on a private pod. */
+  getStatistics(slug: string, ownerKey?: string | null, signal?: AbortSignal): Promise<PodStatisticsResponse> {
+    return request<PodStatisticsResponse>(API.statistics(slug), { ownerKey, signal });
   },
 
   getGames(

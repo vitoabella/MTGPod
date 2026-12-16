@@ -127,6 +127,15 @@ describe("validateGameForm", () => {
     expect(validateGameForm({ ...validForm(), turnCount: "4.5" }, today).turnCount).toMatch(/whole turn/);
     expect(validateGameForm({ ...validForm(), turnCount: "99" }, today).turnCount).toBeUndefined();
   });
+
+  it("accepts no bracket, or a whole bracket from 1 to 5", () => {
+    expect(validateGameForm({ ...validForm(), bracket: "" }, today).bracket).toBeUndefined();
+    expect(validateGameForm({ ...validForm(), bracket: "1" }, today).bracket).toBeUndefined();
+    expect(validateGameForm({ ...validForm(), bracket: "5" }, today).bracket).toBeUndefined();
+    expect(validateGameForm({ ...validForm(), bracket: "0" }, today).bracket).toMatch(/1 to 5/);
+    expect(validateGameForm({ ...validForm(), bracket: "6" }, today).bracket).toMatch(/1 to 5/);
+    expect(validateGameForm({ ...validForm(), bracket: "3.5" }, today).bracket).toMatch(/whole number/);
+  });
 });
 
 describe("formToSaveGame", () => {
@@ -151,6 +160,7 @@ describe("formToSaveGame", () => {
       oneSidedness: 4,
       notes: null,
       turnCount: 7,
+      bracket: null,
     });
   });
 
@@ -167,6 +177,12 @@ describe("formToSaveGame", () => {
     expect(body.oneSidedness).toBeNull();
     expect(body.howWon).toBeNull();
     expect(body.notes).toBeNull();
+    expect(body.bracket).toBeNull();
+  });
+
+  it("sends the bracket as a number, and null when it is left empty", () => {
+    expect(formToSaveGame({ ...validForm(), bracket: "4" }).bracket).toBe(4);
+    expect(formToSaveGame({ ...validForm(), bracket: "" }).bracket).toBeNull();
   });
 });
 
@@ -202,6 +218,7 @@ describe("gameToForm", () => {
       oneSidedness: "3",
       notes: "A long one.",
       turnCount: "3",
+      bracket: "3",
     });
   });
 
@@ -225,6 +242,29 @@ describe("gameToForm", () => {
     };
 
     expect(gameToForm(record).turnCount).toBe("");
+    expect(gameToForm(record).bracket).toBe("");
+  });
+
+  it("carries the bracket back so an edit does not wipe it", () => {
+    const form = gameToForm({
+      id: "g-bracket",
+      playedOn: "2026-12-09",
+      createdAt: "2026-12-09T22:00:00.000Z",
+      winnerId: "sam",
+      table: [
+        { playerId: "priya", commander: atraxa },
+        { playerId: "sam", commander: krenko },
+      ],
+      flavor: [],
+      howWon: null,
+      oneSidedness: null,
+      notes: null,
+      turnCount: 6,
+      bracket: 5,
+      awards: [],
+    });
+    expect(form.bracket).toBe("5");
+    expect(formToSaveGame(form).bracket).toBe(5);
   });
 });
 
@@ -249,6 +289,9 @@ describe("mapApiFieldErrors", () => {
     expect(mapApiFieldErrors({ "table.0.playerId": "Not on the roster." }).table).toBe("Not on the roster.");
     expect(mapApiFieldErrors({ "flavor[0]": "Already used." }).flavor).toBe("Already used.");
     expect(mapApiFieldErrors({ turnCount: "Pick a turn." }).turnCount).toBe("Pick a turn.");
+    expect(mapApiFieldErrors({ bracket: "Use a whole number from 1 to 5, or null." }).bracket).toBe(
+      "Use a whole number from 1 to 5, or null.",
+    );
   });
 
   it("keeps the first message per input and ignores unknown paths", () => {

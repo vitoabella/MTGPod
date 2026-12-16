@@ -3,18 +3,17 @@ import { ACCENT_TEXT } from "@/lib/pod-skin";
 import { playerNames } from "@/lib/pod-view";
 import { cn } from "@/lib/utils";
 import type { PlayerSummary } from "@shared/api";
-import type { CommanderLeader, PairTally, TopPartner } from "@shared/stats";
+import type { CommanderLeader, PairTally } from "@shared/stats";
 
 type PodStatsProps = {
   leader: CommanderLeader | null;
   pair: PairTally | null;
-  partners: readonly TopPartner[];
   players: readonly PlayerSummary[];
 };
 
 const LABEL = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft";
 
-export function PodStats({ leader, pair, partners, players }: PodStatsProps) {
+export function PodStats({ leader, pair, players }: PodStatsProps) {
   const leaderPlayers = leader ? playerNames(players, leader.playerIds) : [];
 
   return (
@@ -61,27 +60,6 @@ export function PodStats({ leader, pair, partners, players }: PodStatsProps) {
           </>
         ) : (
           <p className="mt-3 text-[15px] text-ink-soft">No shared games this season yet.</p>
-        )}
-      </section>
-
-      <section className="border-2 border-border p-4 sm:col-span-2 lg:col-span-1">
-        <h2 className={cn(LABEL, ACCENT_TEXT)}>Played most with</h2>
-        {partners.length === 0 ? (
-          <p className="mt-3 text-[15px] text-ink-soft">No shared games this season yet.</p>
-        ) : (
-          <ul className="mt-2">
-            {partners.map((entry) => (
-              <li
-                key={entry.player.id}
-                className="flex flex-wrap items-baseline justify-between gap-x-3 border-b border-border py-1.5 text-[15px] last:border-b-0"
-              >
-                <span>{entry.player.name}</span>
-                <span className="text-ink-soft">
-                  {entry.partner.name} · {entry.games} {entry.games === 1 ? "game" : "games"}
-                </span>
-              </li>
-            ))}
-          </ul>
         )}
       </section>
     </div>

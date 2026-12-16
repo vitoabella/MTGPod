@@ -6,6 +6,8 @@ import { AwardScreen } from "@/components/awards/award-screen";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { GameHistoryControls } from "@/components/game-history-controls";
 import { GameLog } from "@/components/game-log";
+import { PixelSelect } from "@/components/pixel-select";
+import { PodRecord } from "@/components/pod-record";
 import { PlayerPreviewProvider } from "@/components/player-preview";
 import { PodStats } from "@/components/pod-stats";
 import { RecordGameDialog } from "@/components/record-game-dialog";
@@ -19,7 +21,6 @@ import { api, isApiRequestError, messageForError } from "@/lib/api";
 import { playerPagePath } from "@/lib/claim-token";
 import {
   DEFAULT_HISTORY_CHOICES,
-  GAME_SORT_LABELS,
   hasHistoryChoices,
   readHistoryChoices,
   readSeasonParam,
@@ -52,16 +53,18 @@ import type { GameSaveDraft } from "@/lib/idempotency";
 import { currentSeason } from "@shared/season";
 import type {
   GameRecord,
+  LeaderboardResponse,
   PlayerInput,
   PlayerSummary,
   PodAccess,
+  PodOverviewResponse,
   PodSummary,
   PodTrophiesResponse,
   SaveGameRequest,
   SaveGameResponse,
   TrophyAwardEvent,
 } from "@shared/api";
-import { topPartners, type PlayerOverview, type StatsResponse } from "@shared/stats";
+import type { PlayerOverview, StatsResponse } from "@shared/stats";
 
 type PodData = {
   pod: PodSummary;
@@ -126,6 +129,14 @@ export function PodPage() {
   const [trophyError, setTrophyError] = useState("");
   const [trophyReload, setTrophyReload] = useState(0);
   const [awardsToPlay, setAwardsToPlay] = useState<TrophyAwardEvent[]>([]);
+
+  const [overview, setOverview] = useState<PodOverviewResponse["overview"] | null>(null);
+  const [overviewStatus, setOverviewStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [overviewError, setOverviewError] = useState("");
+  const [overviewReload, setOverviewReload] = useState(0);
+  const [place, setPlace] = useState<{ rank: number; pods: number } | null>(null);
+  const [placeStatus, setPlaceStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [justSavedGameId, setJustSavedGameId] = useState<string | null>(null);
 
   const [seenThrough, setSeenThrough] = useState<string | null>(() => (slug ? readSeenThrough(slug) : null));
   const [seenInitialized, setSeenInitialized] = useState(false);
@@ -207,6 +218,7 @@ export function PodPage() {
     setSelectedPlayerId(null);
     setFlashPlayerId(null);
     setExtraSeasonId(null);
+    setJustSavedGameId(null);
   }, [slug]);
 
   // An owner link pasted while the page is already open changes only the fragment,
@@ -285,6 +297,51 @@ export function PodPage() {
 
     return () => controller.abort();
   }, [slug, trophyReload]);
+
+  useEffect(() => {
+    if (!slug) return;
+    const controller = new AbortController();
+    setOverviewStatus("loading");
+    setOverviewError("");
+
+    (async () => {
+      try {
+        const response = await api.getPodOverview(slug, controller.signal);
+        if (controller.signal.aborted) return;
+        setOverview(response.overview);
+        setOverviewStatus("ready");
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        setOverviewError(messageForError(error));
+        setOverviewStatus("error");
+      }
+    })();
+
+    return () => controller.abort();
+  }, [slug, overviewReload]);
+
+  useEffect(() => {
+    if (!slug) return;
+    const controller = new AbortController();
+    setPlaceStatus("loading");
+
+    (async () => {
+      try {
+        const response: LeaderboardResponse = await api.getLeaderboard("all", controller.signal);
+        if (controller.signal.aborted) return;
+        const entry = response.pods.find((candidate) => candidate.pod.slug === slug);
+        setPlace(entry ? { rank: entry.rank, pods: response.pods.length } : null);
+        setPlaceStatus("ready");
+      } catch {
+        // The record still shows its own figures; the leaderboard cell says so.
+        if (controller.signal.aborted) return;
+        setPlace(null);
+        setPlaceStatus("error");
+      }
+    })();
+
+    return () => controller.abort();
+  }, [slug, overviewReload]);
 
   useEffect(() => {
     if (!slug || !seasonId) return;
@@ -459,9 +516,11 @@ export function PodPage() {
     if (savedSeason) setSeason(savedSeason, true);
     setSeasonReload((current) => current + 1);
     setTrophyReload((current) => current + 1);
+    setOverviewReload((current) => current + 1);
     playSaveChime();
     setAwardsToPlay(response.awards);
     setFlashPlayerId(response.game.winnerId);
+    setJustSavedGameId(response.game.id);
     setRecording(false);
     setEditingGame(null);
     return response;
@@ -488,6 +547,8 @@ export function PodPage() {
       setDeletingGame(null);
       setSeasonReload((current) => current + 1);
       setTrophyReload((current) => current + 1);
+      setOverviewReload((current) => current + 1);
+      setJustSavedGameId(null);
 
       const isCurrent = seasonId === currentSeason().id;
       if (!filteredHistory && remaining.length === 0 && seasonId && !isCurrent) {
@@ -611,18 +672,14 @@ export function PodPage() {
               <label htmlFor="season" className="text-[15px] text-ink-soft">
                 Season
               </label>
-              <select
+              <PixelSelect
                 id="season"
                 value={seasonId ?? ""}
-                onChange={(event) => setSeason(event.target.value)}
-                className="h-11 border-2 border-border bg-card px-2 text-base text-foreground focus-visible:border-foreground md:h-10"
-              >
-                {switcherOptions.map((option) => (
-                  <option key={option.id} value={option.id}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
+                onChange={(value) => setSeason(value)}
+                ariaLabel="Season"
+                className="w-52"
+                options={switcherOptions.map((option) => ({ value: option.id, label: option.label }))}
+              />
               <p className="text-[15px] text-ink-soft">
                 {seasonStatus === "ready" ? `${gameCountLabel(gameCount)} played` : null}
               </p>
@@ -706,6 +763,26 @@ export function PodPage() {
             ) : null}
           </section>
         ) : null}
+
+        {overviewStatus === "loading" && !overview ? (
+          <LoadingPanel label="Loading the pod record" note="Counting every season, trophy and game night." />
+        ) : overviewStatus === "error" ? (
+          <ErrorPanel
+            title="The pod record did not load"
+            message={overviewError}
+            onRetry={() => setOverviewReload((current) => current + 1)}
+          />
+        ) : overview ? (
+          <PodRecord
+            overview={overview}
+            players={players}
+            place={place}
+            placeStatus={placeStatus}
+            rankedPods={trophies?.rarity.rankedPods ?? 0}
+            statsHref={`${podPath(slug)}/stats`}
+            trophyRoomHref="#trophies"
+          />
+        ) : null}
       </div>
 
       <PlayerPreviewProvider
@@ -717,89 +794,77 @@ export function PodPage() {
         loadOverview={loadOverview}
         onShowOnlyGames={showOnlyGames}
       >
-        <main
-          id="content"
-          className="mx-auto grid w-full max-w-6xl flex-1 gap-x-8 gap-y-10 px-4 py-7 md:px-6 lg:grid-cols-[minmax(0,1fr)_21rem]"
-        >
-        {seasonStatus === "loading" && !stats ? (
-          <div className="min-w-0 lg:col-span-2">
+        <main id="content" className="mx-auto w-full max-w-6xl flex-1 px-4 py-7 md:px-6">
+          {seasonStatus === "loading" && !stats ? (
             <LoadingPanel label="Loading the season" note="Pulling the games and standings for this season." />
-          </div>
-        ) : seasonStatus === "error" ? (
-          <div className="min-w-0 lg:col-span-2">
+          ) : seasonStatus === "error" ? (
             <ErrorPanel title="This season did not load" message={seasonError} onRetry={retrySeason} />
-          </div>
-        ) : (
-          <>
-            <section id="standings" className="min-w-0 lg:col-start-1 lg:row-start-1">
-              <Standings
-                standings={stats?.standings ?? []}
-                selectedPlayerId={selectedPlayerId}
-                unseenPlayerIds={unseenPlayerIds}
-                flashPlayerId={flashPlayerId}
-                onSelectPlayer={(playerId) =>
-                  setSelectedPlayerId((current) => (current === playerId ? null : playerId))
-                }
-              />
-            </section>
+          ) : (
+            <div className="grid gap-x-8 gap-y-10 lg:grid-cols-[minmax(0,1fr)_21rem]">
+              <section id="standings" className="min-w-0">
+                <Standings
+                  standings={stats?.standings ?? []}
+                  selectedPlayerId={selectedPlayerId}
+                  unseenPlayerIds={unseenPlayerIds}
+                  flashPlayerId={flashPlayerId}
+                  onSelectPlayer={(playerId) =>
+                    setSelectedPlayerId((current) => (current === playerId ? null : playerId))
+                  }
+                />
+              </section>
 
-            <aside id="stats" className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
-              <PodStats
-                leader={leader}
-                pair={topPair}
-                partners={stats ? topPartners(stats.pairs) : []}
-                players={players}
-              />
-            </aside>
+              <aside id="stats" className="min-w-0">
+                <PodStats leader={leader} pair={topPair} players={players} />
+              </aside>
+            </div>
+          )}
 
-            <section id="games" className="min-w-0 lg:col-start-1 lg:row-start-2">
-              <GameLog
-                games={games}
-                players={players}
-                selectedPlayerId={selectedPlayerId}
-                unseenGameIds={unseenGameIds}
-                onMarkAllSeen={markAllSeen}
-                onClearSelection={() => setSelectedPlayerId(null)}
-                seasonLabel={historyChoices.allSeasons ? "Every season" : season?.label ?? ""}
-                canViewGames={access.canViewGames}
-                isPrivate={pod.isPrivate}
-                canRecord={access.canRecord}
-                hasGamesElsewhere={hasGamesElsewhere}
-                isFiltered={filteredHistory}
-                onClearFilters={clearHistory}
-                controls={
-                  <GameHistoryControls
-                    choices={historyChoices}
-                    onChange={changeHistory}
-                    onClear={clearHistory}
-                    seasonLabel={season?.label ?? ""}
-                    resultCount={historyStatus === "ready" ? games.length : null}
-                    canRecord={access.canRecord}
-                    exporting={exporting}
-                    exportError={exportError}
-                    exportNotice={exportNotice}
-                    onExport={() => void exportCsv()}
-                    players={players}
-                  />
-                }
-                sortLabel={GAME_SORT_LABELS[historyChoices.sort]}
-                historyStatus={historyStatus}
-                historyError={historyError}
-                onRetryHistory={() => setSeasonReload((current) => current + 1)}
-                onRecordGame={() => {
-                  setEditingGame(null);
-                  setRecording(true);
-                }}
-                onEditGame={(game) => setEditingGame(game)}
-                onDeleteGame={(game) => {
-                  setDeleteError(null);
-                  setDeletingGame(game);
-                }}
-              />
-            </section>
-          </>
-        )}
-      </main>
+          <section id="games" className="mt-10 min-w-0">
+            <GameLog
+              games={games}
+              players={players}
+              selectedPlayerId={selectedPlayerId}
+              unseenGameIds={unseenGameIds}
+              onMarkAllSeen={markAllSeen}
+              onClearSelection={() => setSelectedPlayerId(null)}
+              seasonLabel={historyChoices.allSeasons ? "Every season" : season?.label ?? ""}
+              canViewGames={access.canViewGames}
+              isPrivate={pod.isPrivate}
+              canRecord={access.canRecord}
+              hasGamesElsewhere={hasGamesElsewhere}
+              isFiltered={filteredHistory}
+              onClearFilters={clearHistory}
+              controls={
+                <GameHistoryControls
+                  choices={historyChoices}
+                  onChange={changeHistory}
+                  onClear={clearHistory}
+                  seasonLabel={season?.label ?? ""}
+                  players={players}
+                />
+              }
+              sort={historyChoices.sort}
+              searchQuery={historyChoices.query}
+              justSavedGameId={justSavedGameId}
+              historyStatus={historyStatus}
+              historyError={historyError}
+              onRetryHistory={() => setSeasonReload((current) => current + 1)}
+              onRecordGame={() => {
+                setEditingGame(null);
+                setRecording(true);
+              }}
+              onEditGame={(game) => setEditingGame(game)}
+              onDeleteGame={(game) => {
+                setDeleteError(null);
+                setDeletingGame(game);
+              }}
+              exporting={exporting}
+              exportNotice={exportNotice}
+              exportError={exportError}
+              onExport={() => void exportCsv()}
+            />
+          </section>
+        </main>
       </PlayerPreviewProvider>
 
       <section id="trophies" className="mx-auto w-full max-w-6xl px-4 pb-10 md:px-6">

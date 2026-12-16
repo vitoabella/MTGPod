@@ -485,7 +485,7 @@ function PlayerPreviewPanel({ active }: { active: ActivePreview }) {
                     title={`${trophy.definition.name} · ${trophy.tierLabel}`}
                     className="flex items-center gap-1.5 border-2 border-border px-1.5 py-0.5 text-[13px] text-ink-soft"
                   >
-                    <TrophyBadge trophyId={trophy.trophyId} tier={trophy.tier} size={20} />
+                    <TrophyBadge trophyId={trophy.trophyId} tier={trophy.tier} size={16} />
                     <span className="max-w-[11rem] truncate">{trophy.definition.name}</span>
                   </li>
                 ))}

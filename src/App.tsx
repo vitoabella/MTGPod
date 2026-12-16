@@ -6,12 +6,14 @@ import { ClaimPage } from "@/pages/claim-page";
 import { CreatePodPage } from "@/pages/create-pod";
 import { DemoPage } from "@/pages/demo-page";
 import { DemoPlayerPage } from "@/pages/demo-player-page";
+import { DemoStatsPage } from "@/pages/demo-stats-page";
 import { HomePage } from "@/pages/home";
 import { LeaderboardPage } from "@/pages/leaderboard-page";
 import { NotFoundPage } from "@/pages/not-found";
 import { PlayerPage } from "@/pages/player-page";
 import { PodPage } from "@/pages/pod-page";
 import { PodSettingsPage } from "@/pages/pod-settings";
+import { PodStatsPage } from "@/pages/pod-stats-page";
 import { ProfilePage } from "@/pages/profile-page";
 import { SignInPage } from "@/pages/sign-in";
 import { SignUpPage } from "@/pages/sign-up";
@@ -67,10 +69,12 @@ function App() {
         <Route path="/signup" element={<SignUpPage />} />
         <Route path="/me" element={<ProfilePage />} />
         <Route path="/p/:slug/settings" element={<PodSettingsPage />} />
+        <Route path="/p/:slug/stats" element={<PodStatsPage />} />
         <Route path="/p/:slug/players/:playerId/claim" element={<ClaimPage />} />
         <Route path="/p/:slug/players/:playerId" element={<PlayerPage />} />
         <Route path="/p/:slug" element={<PodPage />} />
         <Route path="/demo" element={<DemoPage />} />
+        <Route path="/demo/stats" element={<DemoStatsPage />} />
         <Route path="/demo/players/:playerId" element={<DemoPlayerPage />} />
         {DevTrophyGalleryPage && (
           <Route

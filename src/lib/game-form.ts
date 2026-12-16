@@ -37,11 +37,22 @@ export type GameFormValues = {
   notes: string;
   /** The turn the game ended on, as a text input holds it. Empty for old games. */
   turnCount: string;
+  /** The bracket the table played at: "" or "1" through "5". The question is optional. */
+  bracket: string;
 };
 
 export type GameFormErrors = Partial<
   Record<
-    "playedOn" | "table" | "winnerId" | "flavor" | "howWon" | "oneSidedness" | "notes" | "turnCount" | "form",
+    | "playedOn"
+    | "table"
+    | "winnerId"
+    | "flavor"
+    | "howWon"
+    | "oneSidedness"
+    | "notes"
+    | "turnCount"
+    | "bracket"
+    | "form",
     string
   >
 >;
@@ -56,6 +67,7 @@ export function blankGameForm(today: string = todayIso()): GameFormValues {
     oneSidedness: "",
     notes: "",
     turnCount: "",
+    bracket: "",
   };
 }
 
@@ -70,6 +82,8 @@ export function gameToForm(game: GameRecord): GameFormValues {
     notes: game.notes ?? "",
     // Games recorded before turns were asked keep an empty field and must fill it in to be saved.
     turnCount: game.turnCount === null ? "" : String(game.turnCount),
+    // A PATCH replaces the whole game, so an edit must carry the bracket back.
+    bracket: game.bracket === null ? "" : String(game.bracket),
   };
 }
 
@@ -138,6 +152,13 @@ export function validateGameForm(values: GameFormValues, today: string = todayIs
     }
   }
 
+  if (values.bracket !== "") {
+    const bracket = Number(values.bracket);
+    if (!Number.isInteger(bracket) || bracket < LIMITS.bracketMin || bracket > LIMITS.bracketMax) {
+      errors.bracket = `Use a whole number from ${LIMITS.bracketMin} to ${LIMITS.bracketMax}, or leave it empty.`;
+    }
+  }
+
   return errors;
 }
 
@@ -162,6 +183,7 @@ export function formToSaveGame(values: GameFormValues): SaveGameRequest {
     oneSidedness: score !== null && Number.isFinite(score) ? score : null,
     notes: notes ? notes : null,
     turnCount: Number(values.turnCount),
+    bracket: values.bracket === "" ? null : Number(values.bracket),
   };
 }
 
@@ -176,6 +198,7 @@ const FIELD_TARGETS: Record<string, keyof GameFormErrors> = {
   oneSidedness: "oneSidedness",
   notes: "notes",
   turnCount: "turnCount",
+  bracket: "bracket",
 };
 
 /** Map paths like `table[0].commanderCardId` or `table.0.playerId` onto the form's own fields. */

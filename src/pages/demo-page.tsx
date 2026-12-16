@@ -4,17 +4,18 @@ import { Link, useSearchParams } from "react-router";
 import { AwardScreen } from "@/components/awards/award-screen";
 import { GameHistoryControls } from "@/components/game-history-controls";
 import { GameLog } from "@/components/game-log";
+import { PixelSelect } from "@/components/pixel-select";
 import { PlayerPreviewProvider } from "@/components/player-preview";
+import { PodRecord } from "@/components/pod-record";
 import { PodStats } from "@/components/pod-stats";
 import { SeasonCountdown } from "@/components/season-countdown";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { Standings } from "@/components/standings";
 import { TrophyCase } from "@/components/trophy-case";
 import { Button } from "@/components/ui/button";
-import { DEMO_GAMES, DEMO_PLAYERS, DEMO_POD, DEMO_TROPHY_DATA, DEMO_UNSEEN_GAME_ID } from "@/lib/demo";
+import { DEMO_GAMES, DEMO_LEADERBOARD_PLACE, DEMO_PLAYERS, DEMO_POD, DEMO_TROPHY_DATA, DEMO_UNSEEN_GAME_ID } from "@/lib/demo";
 import {
   DEFAULT_HISTORY_CHOICES,
-  GAME_SORT_LABELS,
   hasHistoryChoices,
   readHistoryChoices,
   readSeasonParam,
@@ -35,8 +36,8 @@ import {
   computeCommanderLeaders,
   computePairTally,
   computePlayerOverview,
+  computePodOverview,
   computeStandings,
-  topPartners,
 } from "@shared/stats";
 
 const NAV_LINK = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft hover:text-foreground";
@@ -78,7 +79,15 @@ export function DemoPage() {
   const standings = useMemo(() => computeStandings(DEMO_PLAYERS, seasonGames), [seasonGames]);
   const commanders = useMemo(() => computeCommanderLeaders(seasonGames), [seasonGames]);
   const pairs = useMemo(() => computePairTally(DEMO_PLAYERS, seasonGames), [seasonGames]);
-  const partners = useMemo(() => topPartners(pairs), [pairs]);
+  const overview = useMemo(
+    () =>
+      computePodOverview({
+        players: DEMO_PLAYERS,
+        games: DEMO_GAMES,
+        trophies: DEMO_TROPHY_DATA.response,
+      }),
+    [],
+  );
 
   const unseenPlayerIds = useMemo(() => {
     const winners = seasonGames.filter((game) => unseenGameIds.has(game.id)).map((game) => game.winnerId);
@@ -192,23 +201,29 @@ export function DemoPage() {
               <label htmlFor="season" className="text-[15px] text-ink-soft">
                 Season
               </label>
-              <select
+              <PixelSelect
                 id="season"
                 value={seasonId}
-                onChange={(event) => selectSeason(event.target.value)}
-                className="h-11 border-2 border-border bg-card px-2 text-base text-foreground focus-visible:border-foreground md:h-10"
-              >
-                {switcherOptions.map((option) => (
-                  <option key={option.id} value={option.id}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
+                onChange={selectSeason}
+                ariaLabel="Season"
+                className="w-52"
+                options={switcherOptions.map((option) => ({ value: option.id, label: option.label }))}
+              />
               <p className="text-[15px] text-ink-soft">{gameCountLabel(seasonGames.length)} played</p>
             </div>
             {season ? <SeasonCountdown season={season} onOpenNextSeason={openNextSeason} /> : null}
           </div>
         </div>
+
+        <PodRecord
+          overview={overview}
+          players={DEMO_PLAYERS}
+          place={DEMO_LEADERBOARD_PLACE}
+          placeStatus="ready"
+          rankedPods={DEMO_TROPHY_DATA.response.rarity.rankedPods}
+          statsHref="/demo/stats"
+          trophyRoomHref="#trophies"
+        />
       </div>
 
       <PlayerPreviewProvider
@@ -220,61 +235,55 @@ export function DemoPage() {
         loadOverview={loadOverview}
         onShowOnlyGames={showOnlyGames}
       >
-        <main
-          id="content"
-          className="mx-auto grid w-full max-w-6xl flex-1 gap-x-8 gap-y-10 px-4 py-7 md:px-6 lg:grid-cols-[minmax(0,1fr)_21rem]"
-        >
-        <section id="standings" className="min-w-0 lg:col-start-1 lg:row-start-1">
-          <Standings
-            standings={standings}
-            selectedPlayerId={selectedPlayerId}
-            unseenPlayerIds={unseenPlayerIds}
-            flashPlayerId={null}
-            onSelectPlayer={(playerId) =>
-              setSelectedPlayerId((current) => (current === playerId ? null : playerId))
-            }
-          />
-        </section>
-
-        <aside id="stats" className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
-          <PodStats
-            leader={commanders[0] ?? null}
-            pair={pairs[0] ?? null}
-            partners={partners}
-            players={DEMO_PLAYERS}
-          />
-        </aside>
-
-        <section id="games" className="min-w-0 lg:col-start-1 lg:row-start-2">
-          <GameLog
-            games={historyGames}
-            players={DEMO_PLAYERS}
-            selectedPlayerId={selectedPlayerId}
-            unseenGameIds={unseenGameIds}
-            onMarkAllSeen={() => setUnseenGameIds(new Set())}
-            onClearSelection={() => setSelectedPlayerId(null)}
-            seasonLabel={historyChoices.allSeasons ? "Every season" : season?.label ?? ""}
-            canViewGames
-            isPrivate={false}
-            canRecord={false}
-            hasGamesElsewhere={DEMO_POD.seasonIds.some((id) => id !== seasonId)}
-            isFiltered={filteredHistory}
-            onClearFilters={clearHistory}
-            controls={
-              <GameHistoryControls
-                choices={historyChoices}
-                onChange={changeHistory}
-                onClear={clearHistory}
-                seasonLabel={season?.label ?? ""}
-                resultCount={historyGames.length}
-                canRecord={false}
-                players={DEMO_PLAYERS}
+        <main id="content" className="mx-auto w-full max-w-6xl flex-1 px-4 py-7 md:px-6">
+          <div className="grid gap-x-8 gap-y-10 lg:grid-cols-[minmax(0,1fr)_21rem]">
+            <section id="standings" className="min-w-0">
+              <Standings
+                standings={standings}
+                selectedPlayerId={selectedPlayerId}
+                unseenPlayerIds={unseenPlayerIds}
+                flashPlayerId={null}
+                onSelectPlayer={(playerId) =>
+                  setSelectedPlayerId((current) => (current === playerId ? null : playerId))
+                }
               />
-            }
-            sortLabel={GAME_SORT_LABELS[historyChoices.sort]}
-          />
-        </section>
-      </main>
+            </section>
+
+            <aside id="stats" className="min-w-0">
+              <PodStats leader={commanders[0] ?? null} pair={pairs[0] ?? null} players={DEMO_PLAYERS} />
+            </aside>
+          </div>
+
+          <section id="games" className="mt-10 min-w-0">
+            <GameLog
+              games={historyGames}
+              players={DEMO_PLAYERS}
+              selectedPlayerId={selectedPlayerId}
+              unseenGameIds={unseenGameIds}
+              onMarkAllSeen={() => setUnseenGameIds(new Set())}
+              onClearSelection={() => setSelectedPlayerId(null)}
+              seasonLabel={historyChoices.allSeasons ? "Every season" : season?.label ?? ""}
+              canViewGames
+              isPrivate={false}
+              canRecord={false}
+              hasGamesElsewhere={DEMO_POD.seasonIds.some((id) => id !== seasonId)}
+              isFiltered={filteredHistory}
+              onClearFilters={clearHistory}
+              controls={
+                <GameHistoryControls
+                  choices={historyChoices}
+                  onChange={changeHistory}
+                  onClear={clearHistory}
+                  seasonLabel={season?.label ?? ""}
+                  players={DEMO_PLAYERS}
+                />
+              }
+              sort={historyChoices.sort}
+              searchQuery={historyChoices.query}
+              justSavedGameId={null}
+            />
+          </section>
+        </main>
       </PlayerPreviewProvider>
 
       <section id="trophies" className="mx-auto w-full max-w-6xl px-4 pb-10 md:px-6">

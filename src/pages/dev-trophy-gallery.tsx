@@ -107,7 +107,7 @@ function GalleryCard({ trophy, step, onStep, onPlay }: GalleryCardProps) {
                     : "border-border bg-background hover:border-ink-soft",
                 )}
               >
-                <TrophyBadge trophyId={trophy.id} tier={index} size={28} />
+                <TrophyBadge trophyId={trophy.id} tier={index} size={32} />
                 <span className="block">
                   <span className="block text-[13px] font-bold uppercase tracking-[0.08em] text-foreground">
                     {tier.label}

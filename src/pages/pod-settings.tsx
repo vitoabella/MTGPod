@@ -1320,7 +1320,7 @@ export function PodSettingsPage() {
                                 disabled={trophyBusyId !== null}
                                 onChange={(event) => void toggleTrophy(trophy.id, event.target.checked)}
                               />
-                              <TrophyBadge trophyId={trophy.id} tier={0} size={24} />
+                              <TrophyBadge trophyId={trophy.id} tier={0} size={32} />
                               <span className="min-w-0 flex-1">
                                 <span className="block break-words text-base font-bold uppercase tracking-wide">
                                   {trophy.name}

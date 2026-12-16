@@ -5,6 +5,7 @@
  */
 import {
   GAME_SORTS,
+  gameMatchesQuery,
   type GameFilter,
   type GameSort,
 } from "@shared/game-history";
@@ -13,7 +14,12 @@ import {
   isFlavorTag,
   type FlavorTag,
   type GameHistoryQuery,
+  type GameRecord,
+  type PlayerSummary,
 } from "@shared/api";
+
+import { formatGameDate, initialsFor } from "@/lib/pod-view";
+import { awardBadgeLabel } from "@/lib/trophy-view";
 
 export type HistoryChoices = {
   allSeasons: boolean;
@@ -150,3 +156,105 @@ export function hasHistoryChoices(choices: HistoryChoices): boolean {
     choices.sort !== "newest"
   );
 }
+
+/* -------------------------------------------------------------------------- */
+/* Paging, month headings and the rows that open by themselves                 */
+/* -------------------------------------------------------------------------- */
+
+/** How many games the history shows before "Show 20 more". */
+export const HISTORY_PAGE_SIZE = 20;
+
+/** The games the history draws at once. */
+export function pageGames(games: readonly GameRecord[], shown: number): GameRecord[] {
+  return games.slice(0, Math.max(0, shown));
+}
+
+export function moreGamesLabel(remaining: number): string {
+  const step = Math.min(HISTORY_PAGE_SIZE, Math.max(0, remaining));
+  return `Show ${step} more`;
+}
+
+export type MonthGroup = {
+  /** YYYY-MM. */
+  key: string;
+  label: string;
+  games: GameRecord[];
+};
+
+const FULL_MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+] as const;
+
+/** "December 2026" from "2026-12". */
+export function monthLabelOf(key: string): string {
+  const [year, month] = key.split("-");
+  const name = FULL_MONTHS[Number(month) - 1];
+  return name ? `${name} ${year}` : key;
+}
+
+/** Games grouped by their month, in the order they arrive, with a readable label. */
+export function groupGamesByMonth(games: readonly GameRecord[]): MonthGroup[] {
+  const order: string[] = [];
+  const groups = new Map<string, GameRecord[]>();
+  for (const game of games) {
+    const key = game.playedOn.slice(0, 7);
+    const group = groups.get(key);
+    if (group) {
+      group.push(game);
+    } else {
+      groups.set(key, [game]);
+      order.push(key);
+    }
+  }
+  return order.map((key) => ({ key, label: monthLabelOf(key), games: groups.get(key) ?? [] }));
+}
+
+/** Only a list in date order has month headings that mean something. */
+export function usesMonthHeadings(sort: GameSort): boolean {
+  return sort === "newest" || sort === "oldest";
+}
+
+/**
+ * The text a closed row prints. A search that only matches words outside this
+ * text must open the row, so the match is never hidden.
+ */
+export function closedRowText(game: GameRecord, players: readonly PlayerSummary[]): string {
+  const winner = players.find((player) => player.id === game.winnerId);
+  const winnerCommander = game.table.find((seat) => seat.playerId === game.winnerId)?.commander ?? null;
+  const opponents = game.table
+    .filter((seat) => seat.playerId !== game.winnerId)
+    .flatMap((seat) => {
+      const player = players.find((candidate) => candidate.id === seat.playerId);
+      return [player?.name, seat.commander?.name, player ? initialsFor(player.name) : null];
+    });
+  const turn = game.turnCount === null ? "Turn not recorded" : `turn ${game.turnCount}`;
+  const awards = game.awards.slice(0, 3).map(awardBadgeLabel);
+
+  return [formatGameDate(game.playedOn), winner?.name, winnerCommander?.name, ...opponents, turn, ...awards]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+}
+
+/**
+ * True when the search matches this game only in its detail. Such a row opens
+ * by itself so the visitor can see what matched.
+ */
+export function queryOpensDetail(game: GameRecord, players: readonly PlayerSummary[], query: string): boolean {
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0 || !gameMatchesQuery(game, players, query)) return false;
+  const closed = closedRowText(game, players);
+  return words.some((word) => !closed.includes(word));
+}
+
