@@ -3,6 +3,8 @@
  * without a server, a database or a network.
  */
 import {
+  BANNER_CHARACTERS,
+  BANNER_SCENES,
   FLAVOR_TAGS,
   LIMITS,
   ONE_SIDEDNESS_MAX,
@@ -10,6 +12,8 @@ import {
   POD_ACCENTS,
   POD_PATTERNS,
   isFlavorTag,
+  type BannerCharacter,
+  type BannerScene,
   type FlavorTag,
   type PodAccent,
   type PodPattern,
@@ -43,6 +47,8 @@ export type GameDraft = {
   oneSidedness: number | null;
   notes: string | null;
   turnCount: number;
+  /** The bracket the table played at, or null when it was left out. */
+  bracket: number | null;
 };
 
 export type CreatePlayerDraft = {
@@ -55,7 +61,9 @@ export type UpdatePlayerDraft = {
   commanderCardId?: string | null;
   tagline?: string | null;
   accent?: PodAccent | null;
-  pinnedCommanderCardId?: string | null;
+  bannerScene?: BannerScene | null;
+  bannerCharacter?: BannerCharacter | null;
+  showcaseCommanderCardIds?: string[];
 };
 
 export type PodUpdateDraft = {
@@ -108,6 +116,33 @@ function commanderId(value: unknown, field: string, fields: FieldErrors): string
     return null;
   }
   return id;
+}
+
+/** Reads the showcase commanders: at most `LIMITS.showcaseCommanders` ids, each used once. */
+function showcaseCardIds(value: unknown, fields: FieldErrors): string[] {
+  if (!Array.isArray(value)) {
+    fields.showcaseCommanderCardIds = "Send a list of card ids, or an empty list.";
+    return [];
+  }
+  if (value.length > LIMITS.showcaseCommanders) {
+    fields.showcaseCommanderCardIds = `Show at most ${LIMITS.showcaseCommanders} commanders.`;
+  }
+
+  const ids: string[] = [];
+  value.forEach((entry, index) => {
+    const field = `showcaseCommanderCardIds[${index}]`;
+    const id = text(entry);
+    if (id === null || id.length === 0) {
+      fields[field] = "Use a Scryfall card id.";
+      return;
+    }
+    if (ids.includes(id)) {
+      fields[field] = "Each commander can appear only once.";
+      return;
+    }
+    ids.push(id);
+  });
+  return ids;
 }
 
 function validatePlayerList(value: unknown): { players: PlayerDraft[]; fields: FieldErrors } {
@@ -291,6 +326,22 @@ export function validateGameInput(
     fields.turnCount = `Use a whole number from ${LIMITS.turnCountMin} to ${LIMITS.turnCountMax}.`;
   }
 
+  // The bracket is optional: leaving it out or sending null keeps it empty.
+  let bracket: number | null = null;
+  if (body.bracket !== undefined && body.bracket !== null) {
+    const value = body.bracket;
+    if (
+      typeof value === "number" &&
+      Number.isInteger(value) &&
+      value >= LIMITS.bracketMin &&
+      value <= LIMITS.bracketMax
+    ) {
+      bracket = value;
+    } else {
+      fields.bracket = `Use a whole number from ${LIMITS.bracketMin} to ${LIMITS.bracketMax}, or null.`;
+    }
+  }
+
   if (Object.keys(fields).length > 0 || playedOn === null || turnCount === null) {
     return { ok: false, fields };
   }
@@ -306,6 +357,7 @@ export function validateGameInput(
       oneSidedness,
       notes,
       turnCount,
+      bracket,
     },
   };
 }
@@ -395,12 +447,34 @@ export function validateUpdatePlayerInput(body: unknown): Validation<UpdatePlaye
     }
   }
 
-  if (body.pinnedCommanderCardId !== undefined) {
-    value.pinnedCommanderCardId = commanderId(
-      body.pinnedCommanderCardId,
-      "pinnedCommanderCardId",
-      fields,
-    );
+  if (body.bannerScene !== undefined) {
+    if (body.bannerScene === null) {
+      value.bannerScene = null;
+    } else if (
+      typeof body.bannerScene !== "string" ||
+      !(BANNER_SCENES as readonly string[]).includes(body.bannerScene)
+    ) {
+      fields.bannerScene = `Use one of: ${BANNER_SCENES.join(", ")}.`;
+    } else {
+      value.bannerScene = body.bannerScene as BannerScene;
+    }
+  }
+
+  if (body.bannerCharacter !== undefined) {
+    if (body.bannerCharacter === null) {
+      value.bannerCharacter = null;
+    } else if (
+      typeof body.bannerCharacter !== "string" ||
+      !(BANNER_CHARACTERS as readonly string[]).includes(body.bannerCharacter)
+    ) {
+      fields.bannerCharacter = `Use one of: ${BANNER_CHARACTERS.join(", ")}.`;
+    } else {
+      value.bannerCharacter = body.bannerCharacter as BannerCharacter;
+    }
+  }
+
+  if (body.showcaseCommanderCardIds !== undefined) {
+    value.showcaseCommanderCardIds = showcaseCardIds(body.showcaseCommanderCardIds, fields);
   }
 
   if (
@@ -408,9 +482,12 @@ export function validateUpdatePlayerInput(body: unknown): Validation<UpdatePlaye
     body.commanderCardId === undefined &&
     body.tagline === undefined &&
     body.accent === undefined &&
-    body.pinnedCommanderCardId === undefined
+    body.bannerScene === undefined &&
+    body.bannerCharacter === undefined &&
+    body.showcaseCommanderCardIds === undefined
   ) {
-    fields.body = "Send a new name, commander, tagline, accent or pinned commander.";
+    fields.body =
+      "Send a new name, commander, tagline, accent, banner scene, banner character or showcase commanders.";
   }
 
   if (Object.keys(fields).length > 0) return { ok: false, fields };

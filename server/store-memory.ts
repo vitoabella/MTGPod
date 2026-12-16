@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
-import type { CommanderCard } from "../shared/api";
+import type { CommanderCard, TrophyRarity } from "../shared/api";
+import { BUILT_TROPHIES } from "../shared/trophies";
 import {
   PlayerNameConflictError,
   type AwardInput,
@@ -84,7 +85,9 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
           tagline: null,
           accent: null,
           commanderCardId: player.commanderCardId,
-          pinnedCommanderCardId: null,
+          bannerScene: null,
+          bannerCharacter: null,
+          showcaseCommanderCardIds: [],
           accountId: null,
           claimedAt: null,
           claimTokenHash: null,
@@ -197,7 +200,9 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
         tagline: null,
         accent: null,
         commanderCardId: input.commanderCardId,
-        pinnedCommanderCardId: null,
+        bannerScene: null,
+        bannerCharacter: null,
+        showcaseCommanderCardIds: [],
         accountId: null,
         claimedAt: null,
         claimTokenHash: null,
@@ -218,8 +223,10 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
       if (input.commanderCardId !== undefined) player.commanderCardId = input.commanderCardId;
       if (input.tagline !== undefined) player.tagline = input.tagline;
       if (input.accent !== undefined) player.accent = input.accent;
-      if (input.pinnedCommanderCardId !== undefined) {
-        player.pinnedCommanderCardId = input.pinnedCommanderCardId;
+      if (input.bannerScene !== undefined) player.bannerScene = input.bannerScene;
+      if (input.bannerCharacter !== undefined) player.bannerCharacter = input.bannerCharacter;
+      if (input.showcaseCommanderCardIds !== undefined) {
+        player.showcaseCommanderCardIds = [...input.showcaseCommanderCardIds];
       }
       return player;
     },
@@ -295,6 +302,36 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
         (award) =>
           award.podId === podId && award.gameId !== null && wanted.has(award.gameId),
       );
+    },
+
+    async countPodsHoldingTrophies(minGames): Promise<TrophyRarity> {
+      // The same grouped count the Drizzle store makes.
+      const gameCounts = new Map<string, number>();
+      for (const game of gameRows.values()) {
+        gameCounts.set(game.podId, (gameCounts.get(game.podId) ?? 0) + 1);
+      }
+      const ranked = new Set(
+        [...gameCounts.entries()]
+          .filter(([, count]) => count >= minGames)
+          .map(([podId]) => podId),
+      );
+
+      const podsByTrophy: Record<string, number> = {};
+      for (const trophy of BUILT_TROPHIES) podsByTrophy[trophy.id] = 0;
+
+      const holders = new Map<string, Set<string>>();
+      for (const award of awardRows.values()) {
+        if (!ranked.has(award.podId)) continue;
+        const pod = podRows.get(award.podId);
+        if (!pod || pod.disabledTrophies.includes(award.trophyId)) continue;
+        if (!(award.trophyId in podsByTrophy)) continue;
+        const pods = holders.get(award.trophyId) ?? new Set<string>();
+        pods.add(award.podId);
+        holders.set(award.trophyId, pods);
+      }
+      for (const [trophyId, pods] of holders) podsByTrophy[trophyId] = pods.size;
+
+      return { rankedPods: ranked.size, podsByTrophy };
     },
 
     async awardStep(input: AwardInput) {
@@ -373,6 +410,7 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
         notes: input.notes,
         oneSidedness: input.oneSidedness,
         turnCount: input.turnCount,
+        bracket: input.bracket,
         idempotencyKey,
         createdAt: at,
         updatedAt: at,
@@ -392,6 +430,7 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
       game.notes = input.notes;
       game.oneSidedness = input.oneSidedness;
       game.turnCount = input.turnCount;
+      game.bracket = input.bracket;
       game.updatedAt = stamp();
       game.table = input.table.map((seat) => ({ ...seat }));
       return { ...game, table: [...game.table] };

@@ -3,7 +3,7 @@
  * runs through the same components as a real pod and always looks the same.
  */
 import type { CommanderCard, FlavorTag, GameAward, GameRecord, ManaColor, PlayerSummary, PodSummary } from "@shared/api";
-import { DEFAULT_POD_SKIN } from "@shared/api";
+import { DEFAULT_POD_SKIN, EMPTY_BANNER } from "@shared/api";
 import { computeDemoTrophies } from "@/lib/demo-trophies";
 
 function card(
@@ -46,9 +46,17 @@ export const DEMO_PLAYERS: PlayerSummary[] = [
     claimed: true,
     tagline: "The family that drains together stays together.",
     accent: "red",
-    pinnedCommander: EDGAR,
+    banner: { scene: "swamp", character: "vampire", commanders: [EDGAR, KENRITH] },
   },
-  { id: "sam", name: "Sam", commander: KRENKO, claimed: false, tagline: null, accent: null, pinnedCommander: null },
+  {
+    id: "sam",
+    name: "Sam",
+    commander: KRENKO,
+    claimed: false,
+    tagline: null,
+    accent: null,
+    banner: { scene: "city", character: "goblin", commanders: [KRENKO] },
+  },
   {
     id: "priya",
     name: "Priya",
@@ -56,11 +64,28 @@ export const DEMO_PLAYERS: PlayerSummary[] = [
     claimed: true,
     tagline: "Counters are a love language.",
     accent: "green",
-    pinnedCommander: ATRAXA,
+    banner: { scene: "island", character: "wizard", commanders: [ATRAXA, ZUR, OMNATH] },
   },
-  { id: "jordan", name: "Jordan", commander: TALRAND, claimed: false, tagline: null, accent: null, pinnedCommander: null },
-  { id: "maya", name: "Maya", commander: MEREN, claimed: false, tagline: null, accent: null, pinnedCommander: null },
-  { id: "theo", name: "Theo", commander: RHYS, claimed: false, tagline: null, accent: null, pinnedCommander: null },
+  // Jordan has chosen nothing: the blank slate stands in, and the scene and commanders follow the games.
+  { id: "jordan", name: "Jordan", commander: TALRAND, claimed: false, tagline: null, accent: null, banner: EMPTY_BANNER },
+  {
+    id: "maya",
+    name: "Maya",
+    commander: MEREN,
+    claimed: false,
+    tagline: null,
+    accent: null,
+    banner: { scene: "forest", character: "zombie", commanders: [MEREN] },
+  },
+  {
+    id: "theo",
+    name: "Theo",
+    commander: RHYS,
+    claimed: false,
+    tagline: null,
+    accent: null,
+    banner: { scene: "plains", character: "knight", commanders: [RHYS] },
+  },
 ];
 
 const COMMANDERS: Record<string, CommanderCard> = {
@@ -86,18 +111,33 @@ type DemoGameInput = {
   notes?: string;
   /** The turn the game ended on. Omit for the generated value; null marks an older game with no turn. */
   turnCount?: number | null;
+  /** The bracket the table played at. Omit for the generated value; null marks an older game without one. */
+  bracket?: number | null;
   /** The trophies the game earned or raised. Most demo games have none. */
   awards?: GameAward[];
   /** A commander this player used instead of their usual one. */
   commanders?: Partial<Record<string, CommanderCard>>;
 };
 
-function buildGames(prefix: string, inputs: readonly DemoGameInput[]): GameRecord[] {
+/**
+ * The brackets the demo's recent games were played at, repeated in order. They
+ * mix every bracket, so the pod record's average has something to show and the
+ * statistics page has a distribution to draw.
+ */
+const DEMO_BRACKETS = [2, 3, 3, 4, 3, 2, 4, 3, 5, 3] as const;
+
+function buildGames(
+  prefix: string,
+  inputs: readonly DemoGameInput[],
+  brackets: "generated" | "none" = "generated",
+): GameRecord[] {
   return inputs.map((input, index) => {
     const table = [input.winner, ...input.others].map((playerId) => ({
       playerId,
       commander: input.commanders?.[playerId] ?? COMMANDERS[playerId] ?? null,
     }));
+
+    const generatedBracket = brackets === "none" ? null : (DEMO_BRACKETS[index % DEMO_BRACKETS.length] ?? 3);
 
     return {
       id: `${prefix}-${String(index + 1).padStart(2, "0")}`,
@@ -110,6 +150,7 @@ function buildGames(prefix: string, inputs: readonly DemoGameInput[]): GameRecor
       oneSidedness: input.oneSidedness ?? null,
       notes: input.notes ?? null,
       turnCount: input.turnCount === undefined ? 5 + ((index * 5) % 10) : input.turnCount,
+      bracket: input.bracket === undefined ? generatedBracket : input.bracket,
       awards: input.awards ?? [],
     };
   });
@@ -133,6 +174,7 @@ const DEMO_GAME_SEEDS: GameRecord[] = [
       flavor: ["Turn 1 Sol Ring"],
       howWon: "Goblins, one turn after the Sol Ring",
       oneSidedness: 5,
+      bracket: 5,
       notes: "The Sol Ring came off a turn one gamble and never stopped paying.",
     },
     { date: "2026-09-24", winner: "priya", others: ["jordan", "alex", "maya"], howWon: "Commander damage", oneSidedness: 2 },
@@ -171,6 +213,7 @@ const DEMO_GAME_SEEDS: GameRecord[] = [
       others: ["sam", "priya", "alex"],
       howWon: "Tokens, then more tokens",
       oneSidedness: 1,
+      bracket: 1,
       notes: "Thanksgiving game. Everyone brought dessert and nobody brought removal.",
     },
     {
@@ -303,7 +346,7 @@ const DEMO_GAME_SEEDS: GameRecord[] = [
       turnCount: 13,
       notes: "Three games, three winners, one long Saturday.",
     },
-  ]),
+  ], "none"),
   ...buildGames("s07", [
     {
       date: "2025-02-06",
@@ -331,7 +374,7 @@ const DEMO_GAME_SEEDS: GameRecord[] = [
       commanders: { alex: ZUR },
       notes: "Alex's first game with Zur, and the table still talks about it.",
     },
-  ]),
+  ], "none"),
 ];
 
 /** The trophies the demo's own games support, with the games that completed each step. */

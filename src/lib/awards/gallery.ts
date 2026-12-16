@@ -9,6 +9,7 @@
  */
 
 import type { PlayerSummary, TrophyAwardEvent } from "@shared/api";
+import { EMPTY_BANNER } from "@shared/api";
 import {
   TROPHIES,
   TROPHY_CATEGORY_LABELS,
@@ -35,7 +36,7 @@ export const DEV_PLAYER: PlayerSummary = {
   claimed: false,
   tagline: null,
   accent: null,
-  pinnedCommander: null,
+  banner: EMPTY_BANNER,
 };
 
 export const DEV_PLAYERS: PlayerSummary[] = [DEV_PLAYER];

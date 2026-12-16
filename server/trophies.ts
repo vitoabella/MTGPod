@@ -10,6 +10,7 @@ import type {
   TrophyAwardEvent,
   TrophyState,
 } from "../shared/api";
+import { LIMITS } from "../shared/api";
 import { currentSeason, seasonEndsAt } from "../shared/season";
 import { BUILT_TROPHIES, trophyById } from "../shared/trophies";
 import {
@@ -272,6 +273,7 @@ export async function computePodTrophies(
     awards: states,
     disabled: [...pod.disabledTrophies],
     points: { pod: podPoints, players: playerPoints },
+    rarity: await store.countPodsHoldingTrophies(LIMITS.rankedPodGames),
   };
 }
 
@@ -324,7 +326,7 @@ export async function computeLeaderboard(
   for (const podInput of await store.listPods()) {
     const pod = await ensureTrophiesStarted(store, podInput, now);
     const games = await store.listGames(pod.id);
-    if (games.length < 5) continue;
+    if (games.length < LIMITS.rankedPodGames) continue;
 
     const roster = await store.listPlayers(pod.id);
     const rulePlayers = ruleRoster(roster);

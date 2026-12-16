@@ -2,14 +2,16 @@ import { Link } from "react-router";
 import type { ReactNode } from "react";
 
 import { CommanderLabel } from "@/components/commander-label";
+import { PlayerBanner, bannerOf } from "@/components/player-banner";
 import { RateBar } from "@/components/rate-bar";
 import { ErrorPanel } from "@/components/status-panels";
 import { PlayerTrophyShelf } from "@/components/trophy-case";
-import { commandersWithPinned } from "@/lib/player-page-view";
+import { commandersWithShowcase, playerAccent } from "@/lib/player-page-view";
 import { ACCENT_BORDER, ACCENT_TEXT, playerTagline } from "@/lib/pod-skin";
 import { seasonLabel } from "@/lib/season-view";
+import { useReducedMotion } from "@/lib/use-reduced-motion";
 import { cn } from "@/lib/utils";
-import type { PlayerSummary, PodTrophiesResponse, TrophyState } from "@shared/api";
+import type { PlayerSummary, PodSkin, PodTrophiesResponse, TrophyState } from "@shared/api";
 import type { PlayerOverview } from "@shared/stats";
 
 const HEADING = "font-display text-3xl leading-none md:text-4xl";
@@ -23,6 +25,8 @@ type PlayerProfileProps = {
   /** The pod's name and address, for the heading and the return line. */
   podName: string;
   podHref: string;
+  /** The pod's dress; a player without an accent of their own wears it. */
+  skin: PodSkin;
   trophies: PodTrophiesResponse | null;
   trophyStatus: PlayerTrophyStatus;
   trophyError: string;
@@ -39,6 +43,7 @@ export function PlayerProfile({
   overview,
   podName,
   podHref,
+  skin,
   trophies,
   trophyStatus,
   trophyError,
@@ -47,13 +52,25 @@ export function PlayerProfile({
   onReplay,
   editor,
 }: PlayerProfileProps) {
+  const reducedMotion = useReducedMotion();
   const commander = player.commander;
   const tagline = playerTagline(player);
-  const commanderLines = commandersWithPinned(overview.commanders, player.pinnedCommander);
+  const banner = bannerOf(player);
+  const mostPlayed = overview.commanders.map((line) => line.commander);
+  const commanderLines = commandersWithShowcase(overview.commanders, banner.commanders);
 
   return (
     <>
-      <p className={LABEL}>Player</p>
+      <PlayerBanner
+        banner={banner}
+        accent={playerAccent(player, skin)}
+        mostPlayed={mostPlayed}
+        animate={!reducedMotion}
+        name={player.name}
+        className="border-2 border-border"
+      />
+
+      <p className={cn(LABEL, "mt-5")}>Player</p>
       <div className="mt-1 flex flex-wrap items-end gap-x-4 gap-y-2">
         <h1 className="font-display text-4xl leading-none break-words md:text-6xl">{player.name}</h1>
         {player.claimed ? (
@@ -178,9 +195,9 @@ export function PlayerProfile({
                   nameClassName="text-base"
                 />
                 <span className="flex shrink-0 flex-wrap items-baseline justify-end gap-x-2 text-[15px] text-ink-soft">
-                  {line.pinned ? (
+                  {line.showcased ? (
                     <span className={cn("border px-1.5 py-0.5 text-[13px] font-bold uppercase tracking-[0.06em]", ACCENT_BORDER, ACCENT_TEXT)}>
-                      Pinned
+                      In banner
                     </span>
                   ) : null}
                   <span>

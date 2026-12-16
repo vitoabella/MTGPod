@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { buildPlayerPreview } from "./player-preview-data";
 import type { PlayerSummary, PodTrophiesResponse, TrophyState } from "@shared/api";
+import { EMPTY_BANNER } from "@shared/api";
 import { BUILT_TROPHIES, trophyById } from "@shared/trophies";
 import type { PlayerOverview } from "@shared/stats";
 
@@ -22,7 +23,7 @@ const PRIYA: PlayerSummary = {
   claimed: true,
   tagline: null,
   accent: null,
-  pinnedCommander: null,
+  banner: EMPTY_BANNER,
 };
 
 function trophy(overrides: Partial<TrophyState>): TrophyState {
@@ -44,6 +45,7 @@ function response(awards: TrophyState[]): PodTrophiesResponse {
     awards,
     disabled: [],
     points: { pod: 900, players: { priya: 300 } },
+    rarity: { rankedPods: 0, podsByTrophy: {} },
   };
 }
 

@@ -186,6 +186,7 @@ async function seed(): Promise<Seed> {
     oneSidedness: 2,
     notes: "first night",
     turnCount: 8,
+    bracket: 3,
   });
 
   const b = await saveGame(app, created.pod.slug, created.ownerToken, {
@@ -214,6 +215,7 @@ async function seed(): Promise<Seed> {
     oneSidedness: 5,
     notes: "short",
     turnCount: 6,
+    bracket: 5,
   });
 
   return { app, store, created, players, a, b, c };
@@ -291,6 +293,7 @@ const HEADER = [
   "Date",
   "Season",
   "Turns",
+  "Bracket",
   "Winner",
   "Table",
   "Commanders",
@@ -483,29 +486,33 @@ describe("the CSV export", () => {
     expect(bRow?.[0]).toBe(b.game.id);
     expect(bRow?.[2]).toBe("May–Aug 2026");
     expect(bRow?.[3]).toBe("15");
-    expect(bRow?.[4]).toBe("Ben");
-    expect(bRow?.[5]).toBe("Ana | Ben");
-    expect(bRow?.[6]).toBe("Ben: Krenko, Mob Boss");
-    expect(bRow?.[7]).toBe("");
-    expect(bRow?.[8]).toBe("Long game");
-    expect(bRow?.[9]).toBe("1");
-    expect(bRow?.[10]).toBe("mulligan story");
-    expect(bRow?.[11]).toContain("First Win (step 0)");
-    expect(bRow?.[12]).toBe(b.game.createdAt);
+    // A game recorded without a bracket leaves the column empty.
+    expect(bRow?.[4]).toBe("");
+    expect(bRow?.[5]).toBe("Ben");
+    expect(bRow?.[6]).toBe("Ana | Ben");
+    expect(bRow?.[7]).toBe("Ben: Krenko, Mob Boss");
+    expect(bRow?.[8]).toBe("");
+    expect(bRow?.[9]).toBe("Long game");
+    expect(bRow?.[10]).toBe("1");
+    expect(bRow?.[11]).toBe("mulligan story");
+    expect(bRow?.[12]).toContain("First Win (step 0)");
+    expect(bRow?.[13]).toBe(b.game.createdAt);
 
     expect(cRow?.[0]).toBe(c.game.id);
     expect(cRow?.[2]).toBe("Sep–Dec 2026");
-    expect(cRow?.[6]).toBe("Ana: Atraxa, Praetors' Voice");
-    expect(cRow?.[7]).toBe("Turn 1 Sol Ring");
-    expect(cRow?.[8]).toBe("Combo");
-    expect(cRow?.[9]).toBe("5");
-    expect(cRow?.[11]).toContain("First Win (step 0)");
+    expect(cRow?.[4]).toBe("5");
+    expect(cRow?.[7]).toBe("Ana: Atraxa, Praetors' Voice");
+    expect(cRow?.[8]).toBe("Turn 1 Sol Ring");
+    expect(cRow?.[9]).toBe("Combo");
+    expect(cRow?.[10]).toBe("5");
+    expect(cRow?.[12]).toContain("First Win (step 0)");
 
     expect(aRow?.[0]).toBe(a.game.id);
-    expect(aRow?.[5]).toBe("Ana | Ben | Cyd");
-    expect(aRow?.[6]).toBe("Ana: Atraxa, Praetors' Voice | Ben: Krenko, Mob Boss");
-    expect(aRow?.[11]).toContain("Rule 0 (step 0)");
-    expect(aRow?.[11]).toContain("The 99 (step 2)");
+    expect(aRow?.[4]).toBe("3");
+    expect(aRow?.[6]).toBe("Ana | Ben | Cyd");
+    expect(aRow?.[7]).toBe("Ana: Atraxa, Praetors' Voice | Ben: Krenko, Mob Boss");
+    expect(aRow?.[12]).toContain("Rule 0 (step 0)");
+    expect(aRow?.[12]).toContain("The 99 (step 2)");
   });
 
   it("quotes commas, quotes and line breaks and guards formulas", async () => {
@@ -557,14 +564,14 @@ describe("the CSV export", () => {
 
     const first = rows[1];
     const second = rows[2];
-    expect(first?.[4]).toBe("'=Ana");
-    expect(first?.[5]).toBe("'=Ana | O'Brien, Jr. | Cyd");
-    expect(first?.[8]).toBe("'@mention");
-    expect(first?.[10]).toBe("'+plus");
+    expect(first?.[5]).toBe("'=Ana");
+    expect(first?.[6]).toBe("'=Ana | O'Brien, Jr. | Cyd");
+    expect(first?.[9]).toBe("'@mention");
+    expect(first?.[11]).toBe("'+plus");
 
-    expect(second?.[4]).toBe("O'Brien, Jr.");
-    expect(second?.[8]).toBe("'=formula");
-    expect(second?.[10]).toBe(`'-minus, "quoted"\nsecond line`);
+    expect(second?.[5]).toBe("O'Brien, Jr.");
+    expect(second?.[9]).toBe("'=formula");
+    expect(second?.[11]).toBe(`'-minus, "quoted"\nsecond line`);
     // The raw file doubles the inner quotes.
     expect(text).toContain('""quoted""');
   });

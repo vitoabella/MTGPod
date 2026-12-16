@@ -122,15 +122,22 @@ export function createPlayerRoutes(deps: RouteDeps) {
     const draft = validateUpdatePlayerInput(raw);
     if (!draft.ok) return invalid(c, draft.fields);
 
-    for (const [field, cardId] of [
-      ["commanderCardId", draft.value.commanderCardId],
-      ["pinnedCommanderCardId", draft.value.pinnedCommanderCardId],
-    ] as const) {
-      if (!cardId) continue;
+    if (draft.value.commanderCardId) {
       try {
-        await commanders.resolve([cardId]);
+        await commanders.resolve([draft.value.commanderCardId]);
       } catch (error) {
-        const answer = commanderFailure(c, error, () => field);
+        const answer = commanderFailure(c, error, () => "commanderCardId");
+        if (answer) return answer;
+        throw error;
+      }
+    }
+
+    // Every showcase commander must be a card Scryfall knows, like the pin before it.
+    if (draft.value.showcaseCommanderCardIds && draft.value.showcaseCommanderCardIds.length > 0) {
+      try {
+        await commanders.resolve(draft.value.showcaseCommanderCardIds);
+      } catch (error) {
+        const answer = commanderFailure(c, error, () => "showcaseCommanderCardIds");
         if (answer) return answer;
         throw error;
       }
@@ -147,12 +154,7 @@ export function createPlayerRoutes(deps: RouteDeps) {
     }
     if (!player) return notFound(c);
 
-    const cards = await commanderCards(
-      deps.commanders,
-      [player.commanderCardId, player.pinnedCommanderCardId].filter(
-        (id): id is string => typeof id === "string",
-      ),
-    );
+    const cards = await commanderCards(deps.commanders, commanderIdsInPlayers([player]));
     const body: PlayerResponse = { player: buildPlayerSummary(player, cards) };
     return c.json(body);
   });

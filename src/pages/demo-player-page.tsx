@@ -81,6 +81,7 @@ export function DemoPlayerPage() {
           overview={overview}
           podName={DEMO_POD.name}
           podHref="/demo"
+          skin={podSkinOf(DEMO_POD)}
           trophies={DEMO_TROPHY_DATA.response}
           trophyStatus="ready"
           trophyError=""

@@ -73,6 +73,7 @@ function toGameInput(draft: GameDraft): GameInput {
     notes: draft.notes,
     oneSidedness: draft.oneSidedness,
     turnCount: draft.turnCount,
+    bracket: draft.bracket,
     // Seat order is the order the table was sent in.
     table: draft.table.map((seat, position) => ({ ...seat, position })),
   };

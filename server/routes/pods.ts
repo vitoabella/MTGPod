@@ -1,7 +1,21 @@
 import { Hono } from "hono";
 
-import type { AccessResponse, CreatePodResponse, PodResponse, StatsResponse } from "../../shared/api";
-import { computeCommanderLeaders, computePairTally, computeStandings } from "../../shared/stats";
+import type {
+  AccessResponse,
+  CreatePodResponse,
+  PodOverviewResponse,
+  PodResponse,
+  PodStatisticsResponse,
+  StatsResponse,
+} from "../../shared/api";
+import {
+  computeCommanderLeaders,
+  computePairTally,
+  computePodOverview,
+  computePodStatistics,
+  computeStandings,
+} from "../../shared/stats";
+import { computePodTrophies } from "../trophies";
 import { buildGameRecord, buildPodSummary, buildPlayerSummary, commanderCards, commanderIdsInGames, commanderIdsInPlayers } from "../views";
 import { generateOwnerKey, hashOwnerKey } from "../owner-key";
 import { generateSlug } from "../slug";
@@ -139,6 +153,62 @@ export function createPodRoutes(deps: RouteDeps) {
       standings: computeStandings(players, records),
       commanders: computeCommanderLeaders(records),
       pairs: computePairTally(players, records),
+    };
+    return c.json(body);
+  });
+
+  /**
+   * The pod record: counts and fun statistics over every season. Public, like
+   * the statistics, and it names no date of play.
+   */
+  app.get("/pods/:slug/overview", async (c) => {
+    const pod = await podForSlug(store, c.req.param("slug"));
+    if (!pod) return notFound(c);
+
+    const at = now();
+    const roster = await store.listPlayers(pod.id);
+    const games = await store.listGames(pod.id);
+    const cards = await commanderCards(deps.commanders, [
+      ...commanderIdsInPlayers(roster),
+      ...commanderIdsInGames(games),
+    ]);
+
+    const players = roster.map((player) => buildPlayerSummary(player, cards));
+    const records = games.map((game) => buildGameRecord(game, cards));
+    // The pod's trophies, and how many pods hold each of them, for the rarest plaque.
+    const trophies = await computePodTrophies(store, pod, at);
+
+    const body: PodOverviewResponse = {
+      overview: computePodOverview({ players, games: records, trophies }),
+    };
+    return c.json(body);
+  });
+
+  /**
+   * The detailed statistics page over every season. Public, except that a
+   * private pod's days of play stay with whoever may see its games.
+   */
+  app.get("/pods/:slug/statistics", async (c) => {
+    const pod = await podForSlug(store, c.req.param("slug"));
+    if (!pod) return notFound(c);
+
+    const caller = await callerFor(c, pod, deps);
+    const roster = await store.listPlayers(pod.id);
+    const games = await store.listGames(pod.id);
+    const cards = await commanderCards(deps.commanders, [
+      ...commanderIdsInPlayers(roster),
+      ...commanderIdsInGames(games),
+    ]);
+
+    const players = roster.map((player) => buildPlayerSummary(player, cards));
+    const records = games.map((game) => buildGameRecord(game, cards));
+
+    const body: PodStatisticsResponse = {
+      statistics: computePodStatistics({
+        players,
+        games: records,
+        includeNights: accessFor(pod, caller).canViewGames,
+      }),
     };
     return c.json(body);
   });

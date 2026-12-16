@@ -21,7 +21,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-import type { PodAccent, PodPattern } from "../shared/api";
+import type { BannerCharacter, BannerScene, PodAccent, PodPattern } from "../shared/api";
 
 export const pods = pgTable("pods", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -68,8 +68,19 @@ export const players = pgTable(
     accent: text("accent").$type<PodAccent>(),
     /** The commander the player usually plays, as a Scryfall card id. */
     commanderCardId: text("commander_card_id"),
-    /** The commander pinned to the top of the player's page. */
-    pinnedCommanderCardId: text("pinned_commander_card_id"),
+    /** The scene of the player's banner, or null to follow the lead commander's colors. */
+    bannerScene: text("banner_scene").$type<BannerScene>(),
+    /** The player's character in the banner, or null for the blank slate. */
+    bannerCharacter: text("banner_character").$type<BannerCharacter>(),
+    /**
+     * The commanders shown in the player's banner and at the top of their page,
+     * as Scryfall card ids in the player's order. At most
+     * LIMITS.showcaseCommanders of them.
+     */
+    showcaseCommanderCardIds: text("showcase_commander_card_ids")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
     /** The account that claimed this name, if any. */
     accountId: text("account_id"),
     claimedAt: timestamp("claimed_at", { withTimezone: true }),
@@ -89,6 +100,19 @@ export const players = pgTable(
     check(
       "players_accent_valid",
       sql`${table.accent} is null or ${table.accent} in ('gold', 'white', 'blue', 'black', 'red', 'green')`,
+    ),
+    check(
+      "players_banner_scene_valid",
+      sql`${table.bannerScene} is null or ${table.bannerScene} in ('void', 'plains', 'island', 'swamp', 'mountain', 'forest', 'city')`,
+    ),
+    check(
+      "players_banner_character_valid",
+      sql`${table.bannerCharacter} is null or ${table.bannerCharacter} in ('planeswalker', 'wizard', 'knight', 'goblin', 'elf', 'vampire', 'zombie', 'rogue')`,
+    ),
+    // LIMITS.showcaseCommanders, which is 3.
+    check(
+      "players_showcase_commanders_max",
+      sql`cardinality(${table.showcaseCommanderCardIds}) <= 3`,
     ),
   ],
 );
@@ -149,6 +173,11 @@ export const games = pgTable(
     oneSidedness: integer("one_sidedness"),
     /** The turn the game ended on. Null for games recorded before it was asked. */
     turnCount: integer("turn_count"),
+    /**
+     * The bracket the table played at, 1 to 5. Null for games recorded without
+     * one: the question is optional, and only the number is stored.
+     */
+    bracket: integer("bracket"),
     /** Set when the save request carried an idempotency key. Never shown in responses. */
     idempotencyKey: text("idempotency_key"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -166,6 +195,11 @@ export const games = pgTable(
     check(
       "games_turn_count_range",
       sql`${table.turnCount} is null or (${table.turnCount} between 1 and 99)`,
+    ),
+    // LIMITS.bracketMin (1) and LIMITS.bracketMax (5).
+    check(
+      "games_bracket_range",
+      sql`${table.bracket} is null or (${table.bracket} between 1 and 5)`,
     ),
   ],
 );

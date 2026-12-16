@@ -3,7 +3,14 @@
  * API uses. Nothing is fetched or awarded from server code; the result is fixed
  * sample data shaped like `PodTrophiesResponse`.
  */
-import type { GameAward, GameRecord, PlayerSummary, PodTrophiesResponse, TrophyState } from "@shared/api";
+import type {
+  GameAward,
+  GameRecord,
+  PlayerSummary,
+  PodTrophiesResponse,
+  TrophyRarity,
+  TrophyState,
+} from "@shared/api";
 import { BUILT_TROPHIES, trophyById } from "@shared/trophies";
 import { evaluateTrophies, gameThatCompletedTier } from "@shared/trophy-rules";
 
@@ -14,6 +21,50 @@ export type DemoTrophyData = {
 };
 
 const TROPHY_ORDER = new Map(BUILT_TROPHIES.map((trophy, index) => [trophy.id, index]));
+
+/**
+ * Sample rarity for the demonstration: how many of the 14 ranked pods hold each
+ * trophy. Elder Dragon is held by a single pod, so the demo's rarest plaque has
+ * something rare to show. Every trophy missing from this table is held by none.
+ */
+const DEMO_RARITY_COUNTS: Record<string, number> = {
+  "rule-0": 14,
+  "the-99": 9,
+  "elder-dragon": 1,
+  "command-zone": 7,
+  wubrg: 2,
+  "anyone-can-win": 3,
+  "arch-nemesis": 8,
+  "hat-trick": 6,
+  "turn-1-sol-ring": 5,
+  blowout: 9,
+  "down-to-the-wire": 4,
+  saga: 10,
+  "combo-off": 6,
+  battlecruiser: 3,
+  "first-win": 12,
+  grinder: 9,
+  winner: 4,
+  "on-a-roll": 3,
+  boogeyman: 2,
+  archenemy: 2,
+  "the-general": 1,
+  brewer: 5,
+};
+
+/** The demo's ranked pods, for the sample rarity counts. */
+const DEMO_RANKED_PODS = 14;
+
+/** The demo's fixed rarity, in the shape the API answers with. */
+export const DEMO_RARITY: TrophyRarity = {
+  rankedPods: DEMO_RANKED_PODS,
+  podsByTrophy: Object.fromEntries(
+    BUILT_TROPHIES.map((trophy) => [
+      trophy.id,
+      Math.min(DEMO_RARITY_COUNTS[trophy.id] ?? 0, DEMO_RANKED_PODS),
+    ]),
+  ),
+};
 
 export function computeDemoTrophies(
   players: readonly PlayerSummary[],
@@ -81,6 +132,8 @@ export function computeDemoTrophies(
         pod: podPoints,
         players: playerPoints,
       },
+      // Sample data: the demo pod is not ranked against real pods.
+      rarity: DEMO_RARITY,
     },
     awardsByGame,
   };

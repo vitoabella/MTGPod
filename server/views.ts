@@ -41,9 +41,14 @@ export function buildPlayerSummary(
     claimed: player.accountId !== null,
     tagline: player.tagline,
     accent: player.accent,
-    pinnedCommander: player.pinnedCommanderCardId
-      ? (cards.get(player.pinnedCommanderCardId) ?? null)
-      : null,
+    banner: {
+      scene: player.bannerScene,
+      character: player.bannerCharacter,
+      // A card Scryfall can no longer show is left out, as the pinned commander was.
+      commanders: player.showcaseCommanderCardIds
+        .map((id) => cards.get(id))
+        .filter((card): card is CommanderCard => card !== undefined),
+    },
   };
 }
 
@@ -68,13 +73,14 @@ export function buildGameRecord(
     oneSidedness: game.oneSidedness,
     notes: game.notes,
     turnCount: game.turnCount,
+    bracket: game.bracket,
     awards,
   };
 }
 
 export function commanderIdsInPlayers(players: readonly StoredPlayer[]): string[] {
   return players.flatMap((player) =>
-    [player.commanderCardId, player.pinnedCommanderCardId].filter(
+    [player.commanderCardId, ...player.showcaseCommanderCardIds].filter(
       (id): id is string => typeof id === "string",
     ),
   );

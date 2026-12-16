@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import type { GameRecord, PlayerSummary } from "./api";
+import { EMPTY_BANNER } from "./api";
 import { NO_GAME_FILTER, filterGames, gameMatchesQuery, sortGames } from "./game-history";
 
-const alex: PlayerSummary = { id: "alex", name: "Alex", commander: null, claimed: false, tagline: null, accent: null, pinnedCommander: null };
-const sam: PlayerSummary = { id: "sam", name: "Sam", commander: null, claimed: false, tagline: null, accent: null, pinnedCommander: null };
+const alex: PlayerSummary = { id: "alex", name: "Alex", commander: null, claimed: false, tagline: null, accent: null, banner: EMPTY_BANNER };
+const sam: PlayerSummary = { id: "sam", name: "Sam", commander: null, claimed: false, tagline: null, accent: null, banner: EMPTY_BANNER };
 const players = [alex, sam];
 
 function game(
@@ -26,6 +27,7 @@ function game(
     oneSidedness: options.oneSidedness ?? null,
     notes: null,
     turnCount: options.turnCount === undefined ? 10 : options.turnCount,
+    bracket: null,
     awards: [],
   };
 }

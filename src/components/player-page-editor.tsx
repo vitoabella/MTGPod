@@ -1,7 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 
-import { CommanderLabel } from "@/components/commander-label";
-import { CommanderSearch } from "@/components/commander-search";
+import { BannerEditor } from "@/components/banner-editor";
 import { AccentPicker } from "@/components/pod-skin-picker";
 import { Button } from "@/components/ui/button";
 import { api, isApiRequestError, messageForError } from "@/lib/api";
@@ -16,7 +15,7 @@ import {
   type PlayerPageValues,
 } from "@/lib/player-page-view";
 import { cn } from "@/lib/utils";
-import { LIMITS, type PlayerSummary, type PodAccent } from "@shared/api";
+import { LIMITS, type CommanderCard, type PlayerSummary, type PodAccent } from "@shared/api";
 
 const LABEL = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft";
 const FIELD =
@@ -27,12 +26,14 @@ type PlayerPageEditorProps = {
   slug: string;
   player: PlayerSummary;
   podAccent: PodAccent;
+  /** The player's most-played commanders, who stand in the banner until the player chooses some. */
+  mostPlayed: readonly CommanderCard[];
   ownerKey: string | null;
   onSaved: (player: PlayerSummary) => void;
 };
 
-/** The "Edit this page" form: a line, an accent and a pinned commander. */
-export function PlayerPageEditor({ slug, player, podAccent, ownerKey, onSaved }: PlayerPageEditorProps) {
+/** The "Edit this page" form: a line, an accent, and the banner. */
+export function PlayerPageEditor({ slug, player, podAccent, mostPlayed, ownerKey, onSaved }: PlayerPageEditorProps) {
   const [open, setOpen] = useState(false);
   const [values, setValues] = useState<PlayerPageValues>(() => playerPageFromPlayer(player));
   const [errors, setErrors] = useState<PlayerPageErrors>({});
@@ -48,7 +49,15 @@ export function PlayerPageEditor({ slug, player, podAccent, ownerKey, onSaved }:
   function patch(next: Partial<PlayerPageValues>) {
     setValues((current) => ({ ...current, ...next }));
     setSaved(false);
-    setErrors((current) => ({ ...current, tagline: undefined, accent: undefined, pinnedCommanderCardId: undefined, form: undefined }));
+    setErrors((current) => ({
+      ...current,
+      tagline: undefined,
+      accent: undefined,
+      bannerScene: undefined,
+      bannerCharacter: undefined,
+      showcaseCommanderCardIds: undefined,
+      form: undefined,
+    }));
   }
 
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -86,9 +95,7 @@ export function PlayerPageEditor({ slug, player, podAccent, ownerKey, onSaved }:
           <h2 id="player-page-editor-heading" className={LABEL}>
             This player&rsquo;s page
           </h2>
-          <p className="mt-1 text-[15px] leading-snug text-ink-soft">
-            A line, an accent and the commander shown first.
-          </p>
+          <p className="mt-1 text-[15px] leading-snug text-ink-soft">A line, an accent and the banner.</p>
         </div>
         <Button
           type="button"
@@ -137,39 +144,19 @@ export function PlayerPageEditor({ slug, player, podAccent, ownerKey, onSaved }:
             onChange={(accent) => patch({ accent })}
           />
 
-          <div className="space-y-2 border-t-2 border-border pt-4">
-            <p className={LABEL}>Pinned commander</p>
-            {values.pinnedCommander ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 border-2 border-border p-2">
-                <CommanderLabel
-                  card={values.pinnedCommander}
-                  size={30}
-                  showPips
-                  showManaCost
-                  className="min-w-0"
-                  nameClassName="text-ink-soft"
-                />
-                <button
-                  type="button"
-                  onClick={() => patch({ pinnedCommander: null })}
-                  className="min-h-10 border-2 border-border px-2 text-[13px] font-bold uppercase tracking-[0.06em] text-ink-soft hover:border-foreground hover:text-foreground"
-                >
-                  Clear pin
-                </button>
-              </div>
-            ) : (
-              <p className="text-[15px] text-ink-soft">No commander pinned. The usual one shows first.</p>
-            )}
-            <CommanderSearch
-              id="player-pinned-commander"
-              label="Pin a commander"
-              onSelect={(card) => patch({ pinnedCommander: card })}
-              hint="The search uses Scryfall. A pinned commander stays at the top of the commanders list."
-            />
-            {errors.pinnedCommanderCardId ? <p className={FIELD_ERROR}>{errors.pinnedCommanderCardId}</p> : null}
-          </div>
+          <BannerEditor
+            idPrefix="player-banner"
+            values={values}
+            podAccent={podAccent}
+            mostPlayed={mostPlayed}
+            onScene={(scene) => patch({ scene })}
+            onCharacter={(character) => patch({ character })}
+            onShowcase={(showcase) => patch({ showcase })}
+          />
 
           {errors.accent ? <p className={FIELD_ERROR}>{errors.accent}</p> : null}
+          {errors.bannerScene ? <p className={FIELD_ERROR}>{errors.bannerScene}</p> : null}
+          {errors.bannerCharacter ? <p className={FIELD_ERROR}>{errors.bannerCharacter}</p> : null}
           {errors.form ? (
             <p role="alert" className={FIELD_ERROR}>
               {errors.form}

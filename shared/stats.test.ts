@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
 
-import type { CommanderCard, GameRecord, PlayerSummary } from "./api";
-import { computeCommanderLeaders, computePairTally, computePlayerOverview, computeStandings, topPartners } from "./stats";
+import type { CommanderCard, GameRecord, PlayerSummary, TrophyState } from "./api";
+import { EMPTY_BANNER, LIMITS } from "./api";
+import {
+  computeCommanderLeaders,
+  computePairTally,
+  computePlayerOverview,
+  computePodOverview,
+  computePodStatistics,
+  computeStandings,
+  computeWinRuns,
+  topPartners,
+} from "./stats";
 
 const card = (id: string, name: string): CommanderCard => ({
   id,
@@ -19,24 +29,33 @@ const KRENKO = card("krenko", "Krenko, Mob Boss");
 const ATRAXA = card("atraxa", "Atraxa, Praetors' Voice");
 const EDGAR = card("edgar", "Edgar Markov");
 
-const alex: PlayerSummary = { id: "alex", name: "Alex", commander: EDGAR, claimed: false, tagline: null, accent: null, pinnedCommander: null };
-const sam: PlayerSummary = { id: "sam", name: "Sam", commander: KRENKO, claimed: true, tagline: null, accent: null, pinnedCommander: null };
-const priya: PlayerSummary = { id: "priya", name: "Priya", commander: ATRAXA, claimed: false, tagline: null, accent: null, pinnedCommander: null };
-const maya: PlayerSummary = { id: "maya", name: "Maya", commander: null, claimed: false, tagline: null, accent: null, pinnedCommander: null };
+const alex: PlayerSummary = { id: "alex", name: "Alex", commander: EDGAR, claimed: false, tagline: null, accent: null, banner: EMPTY_BANNER };
+const sam: PlayerSummary = { id: "sam", name: "Sam", commander: KRENKO, claimed: true, tagline: null, accent: null, banner: EMPTY_BANNER };
+const priya: PlayerSummary = { id: "priya", name: "Priya", commander: ATRAXA, claimed: false, tagline: null, accent: null, banner: EMPTY_BANNER };
+const maya: PlayerSummary = { id: "maya", name: "Maya", commander: null, claimed: false, tagline: null, accent: null, banner: EMPTY_BANNER };
 const players = [alex, sam, priya, maya];
 
-function game(id: string, winnerId: string, tableIds: string[], commanders: Record<string, CommanderCard> = {}): GameRecord {
+function game(
+  id: string,
+  winnerId: string,
+  tableIds: string[],
+  commanders: Record<string, CommanderCard> = {},
+  options: Partial<
+    Pick<GameRecord, "playedOn" | "createdAt" | "turnCount" | "bracket" | "flavor" | "oneSidedness">
+  > = {},
+): GameRecord {
   return {
     id,
-    playedOn: "2026-12-01",
-    createdAt: "2026-12-02T00:00:00.000Z",
+    playedOn: options.playedOn ?? "2026-12-01",
+    createdAt: options.createdAt ?? "2026-12-02T00:00:00.000Z",
     winnerId,
     table: tableIds.map((playerId) => ({ playerId, commander: commanders[playerId] ?? null })),
-    flavor: [],
+    flavor: options.flavor ?? [],
     howWon: null,
-    oneSidedness: null,
+    oneSidedness: options.oneSidedness ?? null,
     notes: null,
-    turnCount: 12,
+    turnCount: options.turnCount === undefined ? 12 : options.turnCount,
+    bracket: options.bracket ?? null,
     awards: [],
   };
 }
@@ -193,5 +212,347 @@ describe("computePlayerOverview", () => {
     const overview = computePlayerOverview(alex, players, []);
 
     expect(overview).toMatchObject({ games: 0, wins: 0, rate: 0, seasons: [], commanders: [], partners: [] });
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* The pod record                                                             */
+/* -------------------------------------------------------------------------- */
+
+const award = (trophyId: string, tier = 0, points = 100): TrophyState => ({
+  trophyId,
+  owner: "pod",
+  playerId: null,
+  tier,
+  points,
+  earnedAt: "2026-12-02T00:00:00.000Z",
+  fromArchive: false,
+});
+
+const NO_TROPHIES = {
+  awards: [],
+  points: { pod: 0, players: {} },
+  rarity: { rankedPods: 0, podsByTrophy: {} },
+};
+
+describe("computeWinRuns", () => {
+  it("counts the games a player played in a row, skipping the ones they missed", () => {
+    const games = [
+      datedGame("g1", "2026-12-01", "alex", ["alex", "sam"]),
+      datedGame("g2", "2026-12-08", "alex", ["alex", "priya"]),
+      // Alex missed this one, so the run carries on.
+      datedGame("g3", "2026-12-15", "sam", ["sam", "priya"]),
+      datedGame("g4", "2026-12-22", "alex", ["alex", "sam"]),
+      datedGame("g5", "2026-12-29", "sam", ["sam", "alex"]),
+    ];
+
+    expect(computeWinRuns(players, games)).toEqual([{ playerId: "alex", wins: 3 }]);
+  });
+
+  it("orders the longest first and leaves out single wins", () => {
+    const games = [
+      datedGame("g1", "2026-12-01", "sam", ["sam", "alex"]),
+      datedGame("g2", "2026-12-02", "sam", ["sam", "alex"]),
+      datedGame("g3", "2026-12-03", "sam", ["sam", "alex"]),
+      datedGame("g4", "2026-12-04", "alex", ["alex", "sam"]),
+      datedGame("g5", "2026-12-05", "alex", ["alex", "sam"]),
+    ];
+
+    expect(computeWinRuns(players, games)).toEqual([
+      { playerId: "sam", wins: 3 },
+      { playerId: "alex", wins: 2 },
+    ]);
+  });
+});
+
+describe("computePodOverview", () => {
+  it("reports zeros and nulls for a pod without games", () => {
+    const overview = computePodOverview({ players, games: [], trophies: NO_TROPHIES });
+
+    expect(overview).toEqual({
+      games: 0,
+      gameNights: 0,
+      trophies: 0,
+      podPoints: 0,
+      averageBracket: null,
+      bracketGames: 0,
+      seasons: 0,
+      firstSeason: null,
+      mostWins: null,
+      topWinRate: null,
+      longestRun: null,
+      rarestTrophy: null,
+    });
+  });
+
+  it("counts games, nights, seasons and the average bracket over every season", () => {
+    const games = [
+      game("g1", "alex", ["alex", "sam"], {}, { playedOn: "2025-02-06", bracket: 2 }),
+      game("g2", "sam", ["sam", "alex"], {}, { playedOn: "2026-05-10", bracket: 4 }),
+      game("g3", "alex", ["alex", "sam"], {}, { playedOn: "2026-05-10", bracket: null }),
+      game("g4", "alex", ["alex", "sam"], {}, { playedOn: "2026-12-01", bracket: 5 }),
+    ];
+
+    const overview = computePodOverview({ players, games, trophies: NO_TROPHIES });
+
+    expect(overview).toEqual({
+      games: 4,
+      gameNights: 3,
+      trophies: 0,
+      podPoints: 0,
+      averageBracket: 11 / 3,
+      bracketGames: 3,
+      seasons: 3,
+      firstSeason: "2025-01",
+      mostWins: { playerId: "alex", wins: 3, share: 3 / 4 },
+      topWinRate: null,
+      longestRun: null,
+      rarestTrophy: null,
+    });
+  });
+
+  it("needs ten games for a win rate and three wins in a row for a run", () => {
+    const games: GameRecord[] = [];
+    for (let index = 0; index < 9; index += 1) {
+      games.push(
+        game(`a${index}`, "alex", ["alex", "sam"], {}, {
+          playedOn: `2026-12-0${index + 1}`,
+          createdAt: `2026-12-0${index + 1}T20:00:00.000Z`,
+        }),
+      );
+    }
+
+    expect(computePodOverview({ players, games, trophies: NO_TROPHIES }).topWinRate).toBeNull();
+
+    games.push(
+      game("a9", "sam", ["alex", "sam"], {}, {
+        playedOn: "2026-12-10",
+        createdAt: "2026-12-10T20:00:00.000Z",
+      }),
+    );
+    const overview = computePodOverview({ players, games, trophies: NO_TROPHIES });
+
+    expect(overview.topWinRate).toEqual({ playerId: "alex", games: 10, wins: 9, rate: 0.9 });
+    expect(overview.longestRun).toEqual({ playerId: "alex", wins: 9 });
+  });
+
+  it("keeps a run of two wins out of the pod record", () => {
+    const games = [
+      game("g1", "alex", ["alex", "sam"]),
+      game("g2", "alex", ["alex", "sam"], {}, { createdAt: "2026-12-03T00:00:00.000Z" }),
+    ];
+
+    expect(computePodOverview({ players, games, trophies: NO_TROPHIES }).longestRun).toBeNull();
+  });
+
+  it("picks the trophy the fewest ranked pods hold", () => {
+    const trophies = {
+      awards: [award("rule-0", 0, 100), award("the-99", 2, 800), award("elder-dragon", 0, 800)],
+      points: { pod: 1700, players: {} },
+      rarity: {
+        rankedPods: LIMITS.rarityMinPods,
+        podsByTrophy: { "rule-0": 14, "the-99": 9, "elder-dragon": 2 },
+      },
+    };
+
+    const overview = computePodOverview({ players, games: [], trophies });
+
+    expect(overview).toMatchObject({ trophies: 3, podPoints: 1700 });
+    expect(overview.rarestTrophy).toEqual({
+      trophyId: "elder-dragon",
+      tier: 0,
+      points: 800,
+      podCount: 2,
+    });
+  });
+
+  it("picks the highest step instead while too few pods are ranked", () => {
+    const trophies = {
+      awards: [award("rule-0", 0, 100), award("the-99", 2, 800)],
+      points: { pod: 900, players: {} },
+      rarity: {
+        rankedPods: LIMITS.rarityMinPods - 1,
+        podsByTrophy: { "rule-0": 2, "the-99": 1 },
+      },
+    };
+
+    expect(computePodOverview({ players, games: [], trophies }).rarestTrophy).toEqual({
+      trophyId: "the-99",
+      tier: 2,
+      points: 800,
+      podCount: null,
+    });
+  });
+
+  it("leaves a switched-off trophy out of the rarest plaque", () => {
+    const trophies = {
+      awards: [award("rule-0", 0, 100), award("the-99", 2, 0)],
+      points: { pod: 100, players: {} },
+      rarity: { rankedPods: 14, podsByTrophy: { "rule-0": 14, "the-99": 9 } },
+    };
+
+    expect(computePodOverview({ players, games: [], trophies }).rarestTrophy).toMatchObject({
+      trophyId: "rule-0",
+    });
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* The statistics page                                                        */
+/* -------------------------------------------------------------------------- */
+
+describe("computePodStatistics", () => {
+  const games = [
+    game(
+      "g1",
+      "alex",
+      ["alex", "sam", "priya"],
+      { alex: EDGAR, sam: KRENKO },
+      {
+        playedOn: "2026-05-10",
+        createdAt: "2026-05-10T20:00:00.000Z",
+        turnCount: 10,
+        bracket: 2,
+        flavor: ["Turn 1 Sol Ring"],
+      },
+    ),
+    game(
+      "g2",
+      "sam",
+      ["sam", "alex"],
+      { sam: KRENKO, alex: EDGAR },
+      {
+        playedOn: "2026-12-01",
+        createdAt: "2026-12-01T20:00:00.000Z",
+        turnCount: 8,
+        bracket: 4,
+        flavor: ["One-sided win"],
+      },
+    ),
+    game(
+      "g3",
+      "alex",
+      ["alex", "sam", "priya"],
+      { priya: ATRAXA, alex: EDGAR },
+      {
+        playedOn: "2026-12-08",
+        createdAt: "2026-12-08T20:00:00.000Z",
+        turnCount: 12,
+        bracket: null,
+      },
+    ),
+  ];
+
+  it("gives one line per season, newest first, with nights only when allowed", () => {
+    const allowed = computePodStatistics({ players, games, includeNights: true });
+
+    expect(allowed.seasons).toEqual([
+      {
+        seasonId: "2026-09",
+        games: 2,
+        gameNights: 2,
+        winners: 2,
+        averageTurn: 10,
+        averageBracket: 4,
+      },
+      {
+        seasonId: "2026-05",
+        games: 1,
+        gameNights: 1,
+        winners: 1,
+        averageTurn: 10,
+        averageBracket: 2,
+      },
+    ]);
+
+    const hidden = computePodStatistics({ players, games, includeNights: false });
+    expect(hidden.seasons.map((line) => line.gameNights)).toEqual([null, null]);
+    expect(hidden.nights).toBeNull();
+  });
+
+  it("counts commanders, pairs, turns, brackets and flavor tags", () => {
+    const stats = computePodStatistics({ players, games, includeNights: true });
+
+    expect(
+      stats.commanders.map((line) => [line.commander.name, line.games, line.wins, line.rate]),
+    ).toEqual([
+      ["Edgar Markov", 3, 2, 2 / 3],
+      ["Krenko, Mob Boss", 2, 1, 0.5],
+      ["Atraxa, Praetors' Voice", 1, 0, 0],
+    ]);
+    expect(stats.commanders[0]?.playerIds).toEqual(["alex"]);
+
+    expect(stats.headToHead[0]).toMatchObject({
+      first: { id: "alex" },
+      second: { id: "sam" },
+      games: 3,
+      firstWins: 2,
+      secondWins: 1,
+    });
+    expect(stats.headToHead.map((line) => line.games)).toEqual([3, 2, 2]);
+
+    expect(stats.turns).toEqual([
+      { turns: 8, games: 1 },
+      { turns: 10, games: 1 },
+      { turns: 12, games: 1 },
+    ]);
+    expect(stats.brackets).toEqual([
+      { bracket: 1, games: 0 },
+      { bracket: 2, games: 1 },
+      { bracket: 3, games: 0 },
+      { bracket: 4, games: 1 },
+      { bracket: 5, games: 0 },
+    ]);
+    expect(stats.flavor).toEqual([
+      { flavor: "Turn 1 Sol Ring", games: 1 },
+      { flavor: "One-sided win", games: 1 },
+    ]);
+    // Each of these wins is broken up by a loss, so there is no run to show.
+    expect(stats.runs).toEqual([]);
+
+    expect(stats.nights).toEqual({
+      busiest: [
+        { playedOn: "2026-12-08", games: 1 },
+        { playedOn: "2026-12-01", games: 1 },
+        { playedOn: "2026-05-10", games: 1 },
+      ],
+      favoriteWeekday: { weekday: 2, nights: 2 },
+    });
+  });
+
+  it("lists the runs of wins, longest first", () => {
+    const streak = [
+      game("g1", "sam", ["sam", "alex"], {}, { playedOn: "2026-12-01" }),
+      game("g2", "sam", ["sam", "alex"], {}, { playedOn: "2026-12-02" }),
+      game("g3", "sam", ["sam", "alex"], {}, { playedOn: "2026-12-03" }),
+      game("g4", "alex", ["alex", "priya"], {}, { playedOn: "2026-12-04" }),
+    ];
+
+    expect(computePodStatistics({ players, games: streak, includeNights: true }).runs).toEqual([
+      { playerId: "sam", wins: 3 },
+    ]);
+  });
+
+  it("gives empty tables to a pod without games", () => {    const stats = computePodStatistics({ players, games: [], includeNights: true });
+
+    expect(stats).toEqual({
+      seasons: [],
+      commanders: [],
+      headToHead: [],
+      turns: [],
+      brackets: [
+        { bracket: 1, games: 0 },
+        { bracket: 2, games: 0 },
+        { bracket: 3, games: 0 },
+        { bracket: 4, games: 0 },
+        { bracket: 5, games: 0 },
+      ],
+      flavor: [
+        { flavor: "Turn 1 Sol Ring", games: 0 },
+        { flavor: "One-sided win", games: 0 },
+      ],
+      runs: [],
+      nights: { busiest: [], favoriteWeekday: null },
+    });
   });
 });

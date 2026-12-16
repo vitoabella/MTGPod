@@ -2,8 +2,19 @@
  * The pod's statistics. The API computes them (so a private pod can publish
  * its stats without publishing its games), and the web app shows them.
  */
-import type { CommanderCard, GameRecord, PlayerSummary } from "./api";
-import { seasonForDate } from "./season";
+import {
+  FLAVOR_TAGS,
+  LIMITS,
+  type CommanderCard,
+  type FlavorTag,
+  type GameRecord,
+  type PlayerSummary,
+  type PodTrophiesResponse,
+  type TrophyRarity,
+  type TrophyState,
+} from "./api";
+import { isIsoDate, seasonForDate } from "./season";
+import { BUILT_TROPHIES, trophyById } from "./trophies";
 
 export type Standing = {
   rank: number;
@@ -214,5 +225,567 @@ export function computePlayerOverview(
       (a, b) => b.wins - a.wins || b.games - a.games || byName(a.commander, b.commander),
     ),
     partners: partners.sort((a, b) => b.games - a.games || byName(a.partner, b.partner)),
+  };
+}
+
+/** Games in play order: day of play, then the moment they were recorded. */
+function gamesInPlayOrder(games: readonly GameRecord[]): GameRecord[] {
+  return [...games].sort(
+    (first, second) =>
+      first.playedOn.localeCompare(second.playedOn) ||
+      first.createdAt.localeCompare(second.createdAt) ||
+      first.id.localeCompare(second.id),
+  );
+}
+
+/** The season a game belongs to, or null for a date that is not a calendar day. */
+function seasonIdOf(game: GameRecord): string | null {
+  try {
+    return seasonForDate(game.playedOn).id;
+  } catch {
+    return null;
+  }
+}
+
+/** The weekday of a calendar day: 0 is Sunday, as `Date.getDay()` counts. */
+function weekdayOf(isoDate: string): number | null {
+  if (!isIsoDate(isoDate)) return null;
+  const date = new Date(`${isoDate}T00:00:00Z`);
+  return Number.isNaN(date.getTime()) ? null : date.getUTCDay();
+}
+
+/* -------------------------------------------------------------------------- */
+/* Runs of wins                                                               */
+/* -------------------------------------------------------------------------- */
+
+/** A run of wins in a row. */
+export type WinRun = {
+  playerId: string;
+  /** How many games in a row this player won. */
+  wins: number;
+};
+
+/**
+ * Each player's longest run of wins, longest first. A run counts the games the
+ * player sat down for: a game they missed does not break it, exactly as the
+ * "On a Roll" trophy counts it. Runs shorter than two games are left out.
+ */
+export function computeWinRuns(
+  players: readonly PlayerSummary[],
+  games: readonly GameRecord[],
+): WinRun[] {
+  const running = new Map<string, number>();
+  const longest = new Map<string, number>();
+
+  for (const game of gamesInPlayOrder(games)) {
+    for (const playerId of new Set(game.table.map((seat) => seat.playerId))) {
+      if (game.winnerId === playerId) {
+        const streak = (running.get(playerId) ?? 0) + 1;
+        running.set(playerId, streak);
+        if (streak > (longest.get(playerId) ?? 0)) longest.set(playerId, streak);
+      } else {
+        running.set(playerId, 0);
+      }
+    }
+  }
+
+  const names = new Map(players.map((player) => [player.id, player.name]));
+  const nameOf = (playerId: string) => names.get(playerId) ?? playerId;
+
+  return [...longest.entries()]
+    .filter(([, wins]) => wins >= 2)
+    .map(([playerId, wins]) => ({ playerId, wins }))
+    .sort(
+      (first, second) =>
+        second.wins - first.wins ||
+        nameOf(first.playerId).localeCompare(nameOf(second.playerId)) ||
+        first.playerId.localeCompare(second.playerId),
+    );
+}
+
+/* -------------------------------------------------------------------------- */
+/* The pod record                                                             */
+/* -------------------------------------------------------------------------- */
+
+/** The player who won the most, with their share of every game. */
+export type MostWins = {
+  playerId: string;
+  wins: number;
+  /** Wins divided by every game the pod recorded, because each game has one winner. */
+  share: number;
+};
+
+/** A player's win rate, where enough games make the rate mean something. */
+export type BestWinRate = {
+  playerId: string;
+  games: number;
+  wins: number;
+  /** Wins divided by the player's games. */
+  rate: number;
+};
+
+/** The rarest trophy a pod holds. */
+export type RarestTrophy = {
+  trophyId: string;
+  /** The highest step the pod has earned for it, counting the lowest step as 0. */
+  tier: number;
+  /** The points it counts for now. */
+  points: number;
+  /**
+   * How many ranked pods hold it, or null while fewer than
+   * `LIMITS.rarityMinPods` pods are ranked.
+   */
+  podCount: number | null;
+};
+
+/**
+ * The pod record: counts and fun statistics over every season. It publishes
+ * counts, names and numbers only, never a date of play, so a private pod gives
+ * away nothing its standings do not already give.
+ */
+export type PodOverview = {
+  games: number;
+  /** The days of play, counted once each. */
+  gameNights: number;
+  /** Every trophy the pod and its players hold. */
+  trophies: number;
+  /** The points of the pod's own trophies. */
+  podPoints: number;
+  /** The mean bracket of the games that have one, or null when none does. */
+  averageBracket: number | null;
+  /** How many games have a bracket. */
+  bracketGames: number;
+  /** The seasons that have recorded games. */
+  seasons: number;
+  /** The pod's oldest season with a game, such as "2025-01"; null for a pod without games. */
+  firstSeason: string | null;
+  /** Null until a game has been won. */
+  mostWins: MostWins | null;
+  /** Null while no player has `LIMITS.topWinRateGames` games. */
+  topWinRate: BestWinRate | null;
+  /** Null while no run reaches `LIMITS.winRunGames` wins. */
+  longestRun: WinRun | null;
+  /** Null while the pod holds no trophy that counts points. */
+  rarestTrophy: RarestTrophy | null;
+};
+
+/** The parts of `PodTrophiesResponse` the pod record is worked out from. */
+export type PodOverviewTrophies = Pick<PodTrophiesResponse, "awards" | "points" | "rarity">;
+
+const trophyOrder = new Map(BUILT_TROPHIES.map((trophy, index) => [trophy.id, index]));
+
+function trophyOrderOf(trophyId: string): number {
+  return trophyOrder.get(trophyId) ?? Number.MAX_SAFE_INTEGER;
+}
+
+/**
+ * The rarest trophy among the ones that count points: the one the fewest ranked
+ * pods hold. While too few pods are ranked, its step decides instead, highest
+ * first. Ties go to the higher step, then to display order.
+ */
+function rarestOf(awards: readonly TrophyState[], rarity: TrophyRarity): RarestTrophy | null {
+  const ranked = rarity.rankedPods >= LIMITS.rarityMinPods;
+  let best: RarestTrophy | null = null;
+
+  for (const award of awards) {
+    if (award.points <= 0 || trophyById(award.trophyId) === undefined) continue;
+    const candidate: RarestTrophy = {
+      trophyId: award.trophyId,
+      tier: award.tier,
+      points: award.points,
+      podCount: ranked ? (rarity.podsByTrophy[award.trophyId] ?? 0) : null,
+    };
+
+    if (best === null || rarestFirst(candidate, best)) best = candidate;
+  }
+
+  return best;
+}
+
+function rarestFirst(candidate: RarestTrophy, best: RarestTrophy): boolean {
+  if (candidate.podCount !== null && best.podCount !== null && candidate.podCount !== best.podCount) {
+    return candidate.podCount < best.podCount;
+  }
+  if (candidate.tier !== best.tier) return candidate.tier > best.tier;
+  if (candidate.points !== best.points) return candidate.points > best.points;
+  return trophyOrderOf(candidate.trophyId) < trophyOrderOf(best.trophyId);
+}
+
+/**
+ * The pod record over a pod's whole history: its games, its trophies and the
+ * fun statistics the owner asked for. Works from the roster, every game and
+ * the pod's trophies, so it can be tested without a server or a database.
+ */
+export function computePodOverview(input: {
+  players: readonly PlayerSummary[];
+  /** Every game in every season, in any order. */
+  games: readonly GameRecord[];
+  /** The pod's trophies, from `PodTrophiesResponse`. */
+  trophies: PodOverviewTrophies;
+}): PodOverview {
+  const { players, games, trophies } = input;
+  const standings = computeStandings(players, games);
+
+  const bracketed = games.filter((game) => game.bracket !== null);
+  const bracketTotal = bracketed.reduce((sum, game) => sum + (game.bracket ?? 0), 0);
+
+  const seasonIds = new Set<string>();
+  for (const game of games) {
+    const seasonId = seasonIdOf(game);
+    if (seasonId !== null) seasonIds.add(seasonId);
+  }
+  const orderedSeasons = [...seasonIds].sort();
+
+  const leader = standings[0];
+  const mostWins: MostWins | null =
+    leader && leader.wins > 0
+      ? {
+          playerId: leader.player.id,
+          wins: leader.wins,
+          share: games.length === 0 ? 0 : leader.wins / games.length,
+        }
+      : null;
+
+  const rated = standings
+    .filter((row) => row.games >= LIMITS.topWinRateGames)
+    .sort(
+      (first, second) =>
+        second.rate - first.rate ||
+        second.games - first.games ||
+        byName(first.player, second.player),
+    );
+  const bestRate = rated[0];
+  const topWinRate: BestWinRate | null = bestRate
+    ? { playerId: bestRate.player.id, games: bestRate.games, wins: bestRate.wins, rate: bestRate.rate }
+    : null;
+
+  const runs = computeWinRuns(players, games);
+  const longest = runs[0];
+
+  return {
+    games: games.length,
+    gameNights: new Set(games.map((game) => game.playedOn)).size,
+    trophies: trophies.awards.length,
+    podPoints: trophies.points.pod,
+    averageBracket: bracketed.length === 0 ? null : bracketTotal / bracketed.length,
+    bracketGames: bracketed.length,
+    seasons: orderedSeasons.length,
+    firstSeason: orderedSeasons[0] ?? null,
+    mostWins,
+    topWinRate,
+    longestRun: longest && longest.wins >= LIMITS.winRunGames ? longest : null,
+    rarestTrophy: rarestOf(trophies.awards, trophies.rarity),
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* The statistics page                                                        */
+/* -------------------------------------------------------------------------- */
+
+/** One season's line on the statistics page. */
+export type SeasonStatistics = {
+  seasonId: string;
+  games: number;
+  /**
+   * The days of play in the season, or null when the caller may not see the
+   * pod's game log: a count of nights would tell an outsider when a private pod
+   * plays.
+   */
+  gameNights: number | null;
+  /** How many different players won a game. */
+  winners: number;
+  /** The mean turn of the games that recorded one, or null when none did. */
+  averageTurn: number | null;
+  /** The mean bracket of the games that have one, or null when none does. */
+  averageBracket: number | null;
+};
+
+/** One commander on the statistics page. */
+export type CommanderStatistics = {
+  commander: CommanderCard;
+  games: number;
+  wins: number;
+  /** Wins divided by games. */
+  rate: number;
+  /** The players who sat down with it, in roster order. */
+  playerIds: string[];
+};
+
+/** Two players who shared a table, and how each of them did in those games. */
+export type HeadToHead = {
+  first: PlayerSummary;
+  second: PlayerSummary;
+  /** The games the two of them shared a table. */
+  games: number;
+  firstWins: number;
+  secondWins: number;
+};
+
+/** How many games ended on one turn. */
+export type TurnTally = { turns: number; games: number };
+
+/** How many games were played at one bracket. */
+export type BracketTally = { bracket: number; games: number };
+
+/** How many games carried one flavor tag. */
+export type FlavorTally = { flavor: FlavorTag; games: number };
+
+/** One day of play and how many games it had. */
+export type NightTally = { playedOn: string; games: number };
+
+/** A weekday and how many of the pod's nights fell on it. 0 is Sunday. */
+export type WeekdayTally = { weekday: number; nights: number };
+
+/**
+ * The figures that name or count the pod's days of play. They travel only to
+ * whoever may see the pod's games.
+ */
+export type NightStatistics = {
+  /** The nights with the most games, most first, at most `LIMITS.busiestNights` of them. */
+  busiest: NightTally[];
+  /** The weekday most of the pod's nights fell on, or null for a pod without games. */
+  favoriteWeekday: WeekdayTally | null;
+};
+
+/** The detailed statistics page: every season, commander, pair, turn and night. */
+export type PodStatistics = {
+  /** Every season with games, newest first. */
+  seasons: SeasonStatistics[];
+  /** Every commander at a table, most games first. */
+  commanders: CommanderStatistics[];
+  /** Every pair of players who shared a table, most games together first. */
+  headToHead: HeadToHead[];
+  /** How long games run: how many ended on each turn, shortest first. */
+  turns: TurnTally[];
+  /** Which brackets the games were played at, lowest first. Every bracket is listed, even one never played. */
+  brackets: BracketTally[];
+  /** How often each flavor tag comes up, in the order of `FLAVOR_TAGS`. Every tag is listed. */
+  flavor: FlavorTally[];
+  /** Each player's longest run of wins, longest first. Runs shorter than two games are left out. */
+  runs: WinRun[];
+  /** Null when the caller may not see the pod's game log. */
+  nights: NightStatistics | null;
+};
+
+/** The weekday most of these nights fell on. */
+function favoriteWeekdayOf(nights: ReadonlyMap<string, number>): WeekdayTally | null {
+  const counts = new Map<number, number>();
+  for (const day of nights.keys()) {
+    const weekday = weekdayOf(day);
+    if (weekday === null) continue;
+    counts.set(weekday, (counts.get(weekday) ?? 0) + 1);
+  }
+
+  const [best] = [...counts.entries()].sort(
+    (first, second) => second[1] - first[1] || first[0] - second[0],
+  );
+  return best ? { weekday: best[0], nights: best[1] } : null;
+}
+
+/**
+ * The detailed statistics over a pod's whole history. Everything is public for
+ * a private pod except the figures that name or count its days of play, which
+ * `includeNights` leaves out.
+ */
+export function computePodStatistics(input: {
+  players: readonly PlayerSummary[];
+  /** Every game in every season, in any order. */
+  games: readonly GameRecord[];
+  /** False for an outsider on a private pod. */
+  includeNights: boolean;
+}): PodStatistics {
+  const { players, games, includeNights } = input;
+  const rosterOrder = new Map(players.map((player, index) => [player.id, index]));
+
+  type SeasonRow = {
+    seasonId: string;
+    days: Set<string>;
+    games: number;
+    winners: Set<string>;
+    turnTotal: number;
+    turnGames: number;
+    bracketTotal: number;
+    bracketGames: number;
+  };
+  type CommanderRow = {
+    commander: CommanderCard;
+    games: number;
+    wins: number;
+    playerIds: Set<string>;
+  };
+  type PairRow = {
+    firstId: string;
+    secondId: string;
+    games: number;
+    firstWins: number;
+    secondWins: number;
+  };
+
+  const seasonRows = new Map<string, SeasonRow>();
+  const commanderRows = new Map<string, CommanderRow>();
+  const pairRows = new Map<string, PairRow>();
+  const turnCounts = new Map<number, number>();
+  const bracketCounts = new Map<number, number>();
+  const flavorCounts = new Map<string, number>();
+  const nightCounts = new Map<string, number>();
+
+  for (const game of games) {
+    const seasonId = seasonIdOf(game);
+    if (seasonId !== null) {
+      const row = seasonRows.get(seasonId) ?? {
+        seasonId,
+        days: new Set<string>(),
+        games: 0,
+        winners: new Set<string>(),
+        turnTotal: 0,
+        turnGames: 0,
+        bracketTotal: 0,
+        bracketGames: 0,
+      };
+      row.games += 1;
+      row.days.add(game.playedOn);
+      row.winners.add(game.winnerId);
+      if (game.turnCount !== null) {
+        row.turnTotal += game.turnCount;
+        row.turnGames += 1;
+      }
+      if (game.bracket !== null) {
+        row.bracketTotal += game.bracket;
+        row.bracketGames += 1;
+      }
+      seasonRows.set(seasonId, row);
+    }
+
+    nightCounts.set(game.playedOn, (nightCounts.get(game.playedOn) ?? 0) + 1);
+    if (game.turnCount !== null) {
+      turnCounts.set(game.turnCount, (turnCounts.get(game.turnCount) ?? 0) + 1);
+    }
+    if (game.bracket !== null) {
+      bracketCounts.set(game.bracket, (bracketCounts.get(game.bracket) ?? 0) + 1);
+    }
+    for (const tag of game.flavor) {
+      flavorCounts.set(tag, (flavorCounts.get(tag) ?? 0) + 1);
+    }
+
+    for (const seat of game.table) {
+      if (!seat.commander) continue;
+      const row = commanderRows.get(seat.commander.id) ?? {
+        commander: seat.commander,
+        games: 0,
+        wins: 0,
+        playerIds: new Set<string>(),
+      };
+      row.games += 1;
+      if (game.winnerId === seat.playerId) row.wins += 1;
+      row.playerIds.add(seat.playerId);
+      commanderRows.set(seat.commander.id, row);
+    }
+
+    const ids = [...new Set(game.table.map((seat) => seat.playerId))].sort();
+    for (let left = 0; left < ids.length; left += 1) {
+      for (let right = left + 1; right < ids.length; right += 1) {
+        const firstId = ids[left] ?? "";
+        const secondId = ids[right] ?? "";
+        const key = `${firstId}|${secondId}`;
+        const row = pairRows.get(key) ?? { firstId, secondId, games: 0, firstWins: 0, secondWins: 0 };
+        row.games += 1;
+        if (game.winnerId === firstId) row.firstWins += 1;
+        else if (game.winnerId === secondId) row.secondWins += 1;
+        pairRows.set(key, row);
+      }
+    }
+  }
+
+  const seasons: SeasonStatistics[] = [...seasonRows.values()]
+    .sort((first, second) => second.seasonId.localeCompare(first.seasonId))
+    .map((row) => ({
+      seasonId: row.seasonId,
+      games: row.games,
+      gameNights: includeNights ? row.days.size : null,
+      winners: row.winners.size,
+      averageTurn: row.turnGames === 0 ? null : row.turnTotal / row.turnGames,
+      averageBracket: row.bracketGames === 0 ? null : row.bracketTotal / row.bracketGames,
+    }));
+
+  const playersById = new Map(players.map((player) => [player.id, player]));
+
+  const commanders: CommanderStatistics[] = [...commanderRows.values()]
+    .map((row) => ({
+      commander: row.commander,
+      games: row.games,
+      wins: row.wins,
+      rate: row.games === 0 ? 0 : row.wins / row.games,
+      playerIds: [...row.playerIds].sort(
+        (first, second) =>
+          (rosterOrder.get(first) ?? Number.MAX_SAFE_INTEGER) -
+            (rosterOrder.get(second) ?? Number.MAX_SAFE_INTEGER) ||
+          first.localeCompare(second),
+      ),
+    }))
+    .sort(
+      (first, second) =>
+        second.games - first.games ||
+        second.wins - first.wins ||
+        byName(first.commander, second.commander) ||
+        first.commander.id.localeCompare(second.commander.id),
+    );
+
+  const headToHead: HeadToHead[] = [];
+  for (const row of pairRows.values()) {
+    const left = playersById.get(row.firstId);
+    const right = playersById.get(row.secondId);
+    if (!left || !right) continue;
+    // Within a pair, the player whose name comes first is listed first, whatever their ids.
+    const first = byName(left, right) <= 0 ? left : right;
+    const second = first === left ? right : left;
+    headToHead.push({
+      first,
+      second,
+      games: row.games,
+      firstWins: first === left ? row.firstWins : row.secondWins,
+      secondWins: first === left ? row.secondWins : row.firstWins,
+    });
+  }
+  headToHead.sort(
+    (first, second) =>
+      second.games - first.games ||
+      byName(first.first, second.first) ||
+      byName(first.second, second.second) ||
+      first.first.id.localeCompare(second.first.id),
+  );
+
+  const turns: TurnTally[] = [...turnCounts.entries()]
+    .sort((first, second) => first[0] - second[0])
+    .map(([turns, counted]) => ({ turns, games: counted }));
+
+  const brackets: BracketTally[] = [];
+  for (let bracket = LIMITS.bracketMin; bracket <= LIMITS.bracketMax; bracket += 1) {
+    brackets.push({ bracket, games: bracketCounts.get(bracket) ?? 0 });
+  }
+
+  const flavor: FlavorTally[] = FLAVOR_TAGS.map((tag) => ({
+    flavor: tag,
+    games: flavorCounts.get(tag) ?? 0,
+  }));
+
+  const nights: NightStatistics | null = includeNights
+    ? {
+        busiest: [...nightCounts.entries()]
+          .sort((first, second) => second[1] - first[1] || second[0].localeCompare(first[0]))
+          .slice(0, LIMITS.busiestNights)
+          .map(([playedOn, counted]) => ({ playedOn, games: counted })),
+        favoriteWeekday: favoriteWeekdayOf(nightCounts),
+      }
+    : null;
+
+  return {
+    seasons,
+    commanders,
+    headToHead,
+    turns,
+    brackets,
+    flavor,
+    runs: computeWinRuns(players, games),
+    nights,
   };
 }

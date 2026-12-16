@@ -47,6 +47,65 @@ export type PodSkin = {
 
 export const DEFAULT_POD_SKIN: PodSkin = { accent: "gold", pattern: "grid" };
 
+/**
+ * The scenes a player's banner can be set in: five lands, a city at night and
+ * the quiet dark the blank slate stands in.
+ */
+export type BannerScene = "void" | "plains" | "island" | "swamp" | "mountain" | "forest" | "city";
+
+export const BANNER_SCENES: readonly BannerScene[] = [
+  "void",
+  "plains",
+  "island",
+  "swamp",
+  "mountain",
+  "forest",
+  "city",
+];
+
+/** The scene a banner falls back to when the player chose none and no lead commander picks one. */
+export const DEFAULT_BANNER_SCENE: BannerScene = "void";
+
+/** The characters a player may choose for their banner, each a creature type of the game. */
+export type BannerCharacter =
+  | "planeswalker"
+  | "wizard"
+  | "knight"
+  | "goblin"
+  | "elf"
+  | "vampire"
+  | "zombie"
+  | "rogue";
+
+export const BANNER_CHARACTERS: readonly BannerCharacter[] = [
+  "planeswalker",
+  "wizard",
+  "knight",
+  "goblin",
+  "elf",
+  "vampire",
+  "zombie",
+  "rogue",
+];
+
+/** The scene at the top of a player's page: where they stand, who they are and the commanders beside them. */
+export type PlayerBanner = {
+  /** The chosen scene. Null follows the colors of the lead commander, or the default scene when there is none. */
+  scene: BannerScene | null;
+  /** The chosen character. Null is the blank slate: a shadow with a question mark. */
+  character: BannerCharacter | null;
+  /**
+   * The showcase commanders, in the player's order, at most
+   * `LIMITS.showcaseCommanders`. They stand in the banner and lead the
+   * commanders list on the page. Empty until the player chooses; until then
+   * the most-played commanders stand in the banner.
+   */
+  commanders: readonly CommanderCard[];
+};
+
+/** A banner nobody has dressed yet. */
+export const EMPTY_BANNER: PlayerBanner = { scene: null, character: null, commanders: [] };
+
 /** The flavor details a game can be tagged with. The full list is still to be decided. */
 export const FLAVOR_TAGS = ["Turn 1 Sol Ring", "One-sided win"] as const;
 
@@ -67,6 +126,8 @@ export const LIMITS = {
   playerName: 40,
   /** Longest line a player may show on their page. */
   playerTagline: 120,
+  /** Most commanders a player may show in their banner. */
+  showcaseCommanders: 3,
   playersPerPod: 16,
   /** Fewest and most players at one table. */
   tableMin: 2,
@@ -79,6 +140,19 @@ export const LIMITS = {
   /** The turn a game ended on. */
   turnCountMin: 1,
   turnCountMax: 99,
+  /** The bracket a table played at, from the most casual to the strongest. */
+  bracketMin: 1,
+  bracketMax: 5,
+  /** Fewest games a pod needs before the leaderboard ranks it, and before its trophies count toward rarity. */
+  rankedPodGames: 5,
+  /** Fewest ranked pods before any trophy shows how many pods hold it. */
+  rarityMinPods: 5,
+  /** Fewest games a player needs before their win rate can be the pod's best. */
+  topWinRateGames: 10,
+  /** Fewest wins in a row before a run can be the pod's longest. */
+  winRunGames: 3,
+  /** Most nights the statistics page lists as the busiest. */
+  busiestNights: 10,
   email: 254,
   passwordMin: 8,
   passwordMax: 200,
@@ -109,8 +183,8 @@ export type PlayerSummary = {
   tagline: string | null;
   /** The accent the player chose for their page, or null for the pod's accent. */
   accent: PodAccent | null;
-  /** The commander the player pinned to the top of their page. */
-  pinnedCommander: CommanderCard | null;
+  /** The scene at the top of the player's page. */
+  banner: PlayerBanner;
 };
 
 export type GamePlayer = {
@@ -138,6 +212,12 @@ export type GameRecord = {
    * asked; every new or edited game must have it.
    */
   turnCount: number | null;
+  /**
+   * The bracket the table played at, from `LIMITS.bracketMin` to
+   * `LIMITS.bracketMax`. Null for games recorded without one; the question is
+   * optional. Only the number is stored: the names of the brackets change.
+   */
+  bracket: number | null;
   /** The trophies this game earned or raised. Empty for most games. */
   awards: GameAward[];
 };
@@ -195,6 +275,26 @@ export type PodTrophiesResponse = {
     /** Points by player id. Only players with points are listed. */
     players: Record<string, number>;
   };
+  /** How many pods hold each trophy. */
+  rarity: TrophyRarity;
+};
+
+/**
+ * How common a trophy is over the pods the leaderboard ranks (those with at
+ * least `LIMITS.rankedPodGames` recorded games).
+ */
+export type TrophyRarity = {
+  /** How many pods the leaderboard ranks. */
+  rankedPods: number;
+  /**
+   * For each trophy id, how many of those pods hold it. Every awarded trophy is
+   * present, with 0 when none of them holds it.
+   *
+   * While `rankedPods` is below `LIMITS.rarityMinPods`, these counts say
+   * nothing useful: no trophy shows how many pods hold it, and the rarest
+   * trophy is the one with the highest step instead.
+   */
+  podsByTrophy: Record<string, number>;
 };
 
 export type TrophySettingsRequest = {
@@ -288,6 +388,12 @@ export type SaveGameRequest = {
   notes: string | null;
   /** The turn the game ended on, from `LIMITS.turnCountMin` to `LIMITS.turnCountMax`. */
   turnCount: number;
+  /**
+   * The bracket the table played at, from `LIMITS.bracketMin` to
+   * `LIMITS.bracketMax`. Optional: leaving it out or sending null keeps the
+   * game without a bracket.
+   */
+  bracket?: number | null;
 };
 
 export type SaveGameResponse = {
@@ -306,6 +412,22 @@ export type { StatsResponse } from "./stats";
 /** One player's statistics over every season. See `computePlayerOverview` in shared/stats.ts. */
 export type { PlayerOverview } from "./stats";
 
+/** A pod's record over every season. See `computePodOverview` in shared/stats.ts. */
+export type { PodOverview } from "./stats";
+
+/** The pod record: counts and fun statistics over every season. Public, like the statistics. */
+export type PodOverviewResponse = { overview: import("./stats").PodOverview };
+
+/** The detailed statistics page over every season. See `computePodStatistics` in shared/stats.ts. */
+export type { PodStatistics } from "./stats";
+
+/**
+ * The detailed statistics page. Public, apart from the figures that name or
+ * count the pod's days of play: those are left out for an outsider on a
+ * private pod.
+ */
+export type PodStatisticsResponse = { statistics: import("./stats").PodStatistics };
+
 export type UpdatePlayerRequest = {
   name?: string;
   commanderCardId?: string | null;
@@ -313,8 +435,16 @@ export type UpdatePlayerRequest = {
   tagline?: string | null;
   /** The accent of the player's page. Null returns to the pod's accent. */
   accent?: PodAccent | null;
-  /** The commander pinned to the top of the player's page. Null removes it. */
-  pinnedCommanderCardId?: string | null;
+  /** The scene of the player's banner. Null follows the lead commander's colors. */
+  bannerScene?: BannerScene | null;
+  /** The player's character in the banner. Null returns to the blank slate. */
+  bannerCharacter?: BannerCharacter | null;
+  /**
+   * The showcase commanders, in order, at most `LIMITS.showcaseCommanders` and
+   * without a repeat. They stand in the banner and lead the commanders list.
+   * An empty list clears them.
+   */
+  showcaseCommanderCardIds?: string[];
 };
 
 /**
@@ -468,6 +598,13 @@ export const API = {
   access: (slug: string) => `${API.pod(slug)}/access`,
   stats: (slug: string, seasonId?: string) =>
     `${API.pod(slug)}/stats${seasonId ? `?season=${encodeURIComponent(seasonId)}` : ""}`,
+  /** The pod record over every season (`PodOverviewResponse`). Public, like the statistics. */
+  overview: (slug: string) => `${API.pod(slug)}/overview`,
+  /**
+   * The detailed statistics over every season (`PodStatisticsResponse`). Public,
+   * apart from the figures that name or count the pod's days of play.
+   */
+  statistics: (slug: string) => `${API.pod(slug)}/statistics`,
   /** The game history; see `GameHistoryQuery` for what a request may ask for. */
   games: (slug: string, query: GameHistoryQuery = {}) => {
     const params = new URLSearchParams();

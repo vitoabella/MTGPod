@@ -209,6 +209,7 @@ function storedGameInput(playerIds: string[], winnerId: string): GameInput {
     notes: null,
     oneSidedness: null,
     turnCount: 8,
+    bracket: null,
     table: playerIds.map((playerId, position) => ({ playerId, commanderCardId: null, position })),
   };
 }

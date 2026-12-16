@@ -1,14 +1,17 @@
-import { and, asc, desc, eq, gte, inArray, isNull, lt, lte } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, sql } from "drizzle-orm";
 
 import type {
+  BannerCharacter,
+  BannerScene,
   CommanderCard,
   FlavorTag,
   ManaColor,
   PodAccent,
   PodPattern,
   PodRole,
+  TrophyRarity,
 } from "../shared/api";
-import type { TrophyOwner } from "../shared/trophies";
+import { BUILT_TROPHIES, type TrophyOwner } from "../shared/trophies";
 import type { Database } from "./db";
 import {
   commanders,
@@ -76,7 +79,12 @@ export type StoredPlayer = {
   /** The player's own accent, or null for the pod's accent. */
   accent: PodAccent | null;
   commanderCardId: string | null;
-  pinnedCommanderCardId: string | null;
+  /** The scene of the player's banner, or null for the lead commander's colors. */
+  bannerScene: BannerScene | null;
+  /** The player's character in the banner, or null for the blank slate. */
+  bannerCharacter: BannerCharacter | null;
+  /** Scryfall card ids of the showcase commanders, in the player's order. */
+  showcaseCommanderCardIds: string[];
   /** The account that claimed this roster name, if any. */
   accountId: string | null;
   claimedAt: Date | null;
@@ -109,6 +117,8 @@ export type StoredGame = {
   notes: string | null;
   oneSidedness: number | null;
   turnCount: number | null;
+  /** The bracket the table played at, 1 to 5, or null. */
+  bracket: number | null;
   /** The key of the save request that created this game, if it carried one. */
   idempotencyKey: string | null;
   createdAt: Date;
@@ -125,6 +135,8 @@ export type GameInput = {
   notes: string | null;
   oneSidedness: number | null;
   turnCount: number;
+  /** The bracket the table played at, 1 to 5, or null. */
+  bracket: number | null;
   table: StoredSeat[];
 };
 
@@ -187,6 +199,13 @@ export interface Store {
 
   listAwards(podId: string): Promise<StoredAward[]>;
   awardsForGames(podId: string, gameIds: string[]): Promise<StoredAward[]>;
+  /**
+   * How many pods hold each trophy: one grouped count over the pods with at
+   * least `minGames` recorded games, leaving out the trophies a pod switched
+   * off. Every awarded trophy is present, with 0 when none of those pods holds
+   * it.
+   */
+  countPodsHoldingTrophies(minGames: number): Promise<TrophyRarity>;
   /** Raises a trophy's step, or inserts it. Never lowers an earned step. */
   awardStep(input: AwardInput): Promise<{ award: StoredAward; changed: boolean }>;
 
@@ -203,7 +222,9 @@ export interface Store {
       commanderCardId?: string | null;
       tagline?: string | null;
       accent?: PodAccent | null;
-      pinnedCommanderCardId?: string | null;
+      bannerScene?: BannerScene | null;
+      bannerCharacter?: BannerCharacter | null;
+      showcaseCommanderCardIds?: string[];
     },
   ): Promise<StoredPlayer | null>;
   /** True when the player is seated in at least one game of this pod. */
@@ -301,6 +322,7 @@ function toStoredGame(
     notes: string | null;
     oneSidedness: number | null;
     turnCount: number | null;
+    bracket: number | null;
     idempotencyKey: string | null;
     createdAt: Date;
     updatedAt: Date;
@@ -583,14 +605,18 @@ export function createStore(db: Database): Store {
         commanderCardId?: string | null;
         tagline?: string | null;
         accent?: PodAccent | null;
-        pinnedCommanderCardId?: string | null;
+        bannerScene?: BannerScene | null;
+        bannerCharacter?: BannerCharacter | null;
+        showcaseCommanderCardIds?: string[];
       } = {};
       if (input.name !== undefined) changes.name = input.name;
       if (input.commanderCardId !== undefined) changes.commanderCardId = input.commanderCardId;
       if (input.tagline !== undefined) changes.tagline = input.tagline;
       if (input.accent !== undefined) changes.accent = input.accent;
-      if (input.pinnedCommanderCardId !== undefined) {
-        changes.pinnedCommanderCardId = input.pinnedCommanderCardId;
+      if (input.bannerScene !== undefined) changes.bannerScene = input.bannerScene;
+      if (input.bannerCharacter !== undefined) changes.bannerCharacter = input.bannerCharacter;
+      if (input.showcaseCommanderCardIds !== undefined) {
+        changes.showcaseCommanderCardIds = input.showcaseCommanderCardIds;
       }
       if (Object.keys(changes).length === 0) {
         const [existing] = await db
@@ -699,6 +725,45 @@ export function createStore(db: Database): Store {
     async listAwards(podId) {
       const rows = await db.select().from(trophyAwards).where(eq(trophyAwards.podId, podId));
       return rows.map(toStoredAward);
+    },
+
+    async countPodsHoldingTrophies(minGames) {
+      // The pods the leaderboard ranks: those with enough recorded games.
+      const ranked = await db
+        .select({ podId: games.podId })
+        .from(games)
+        .groupBy(games.podId)
+        .having(sql`count(*) >= ${minGames}`);
+
+      const podsByTrophy: Record<string, number> = {};
+      for (const trophy of BUILT_TROPHIES) podsByTrophy[trophy.id] = 0;
+      if (ranked.length === 0) return { rankedPods: 0, podsByTrophy };
+
+      const rows = await db
+        .select({
+          trophyId: trophyAwards.trophyId,
+          pods: sql<string>`count(distinct ${trophyAwards.podId})`,
+        })
+        .from(trophyAwards)
+        .innerJoin(pods, eq(pods.id, trophyAwards.podId))
+        .where(
+          and(
+            inArray(
+              trophyAwards.podId,
+              ranked.map((row) => row.podId),
+            ),
+            // A switched-off trophy is not held toward rarity.
+            sql`not (${trophyAwards.trophyId} = any(${pods.disabledTrophies}))`,
+          ),
+        )
+        .groupBy(trophyAwards.trophyId);
+
+      for (const row of rows) {
+        if (!(row.trophyId in podsByTrophy)) continue;
+        podsByTrophy[row.trophyId] = Number(row.pods);
+      }
+
+      return { rankedPods: ranked.length, podsByTrophy };
     },
 
     async awardsForGames(podId, gameIds) {
@@ -819,6 +884,7 @@ export function createStore(db: Database): Store {
               notes: input.notes,
               oneSidedness: input.oneSidedness,
               turnCount: input.turnCount,
+              bracket: input.bracket,
               idempotencyKey,
             })
             .returning();
@@ -862,6 +928,7 @@ export function createStore(db: Database): Store {
             notes: input.notes,
             oneSidedness: input.oneSidedness,
             turnCount: input.turnCount,
+            bracket: input.bracket,
             updatedAt: new Date(),
           })
           .where(and(eq(games.podId, podId), eq(games.id, gameId)))

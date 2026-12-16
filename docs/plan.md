@@ -59,8 +59,14 @@ are in `PRODUCT.md`, the look is in `DESIGN.md`, and the trophies are in
   commander's set symbol beside its name.
 - Customizing the pod page: the owner chooses an accent color and a background
   pattern.
-- Customizing the player's page: the player adds a line, chooses an accent and
-  pins a commander.
+- Customizing the player's page: the player adds a line and chooses an accent.
+- A banner at the top of every player page, and one per pod on My profile: a
+  scene chosen from seven drawn places, the player's character chosen from a
+  roster of eight, and up to three showcase commanders who stand in the banner
+  and lead the commanders list. Until the player chooses, a shadow with a
+  question mark stands in as the character, the scene follows the colors of
+  the leading commander, and the most-played commanders stand in the banner.
+  The earlier pinned commander became the first of the showcase list.
 - Pixel-art commanders with a gentle idle animation, generated from each
   commander's name and colors.
 - More interface sounds, using the sound switch from Phase 3.
@@ -68,11 +74,78 @@ are in `PRODUCT.md`, the look is in `DESIGN.md`, and the trophies are in
 Ability symbols, such as flying or trample, wait until the flavor tags grow,
 which is where they would be used.
 
-## Phase 6: Waiting-room mini-games
+Still to add in this phase:
+
+- A floating outline pill: a small, always-reachable outline of the sections of
+  a long page, such as the pod page, a player's page or the settings, so the
+  visitor can jump to a section without scrolling back to the top.
+
+## Phase 6: Player identity and progression
+
+- **Signing up:** the visitor chooses a display name and an IGN, short for
+  in-game name, along with email and password. "Display name" replaces "name"
+  everywhere an account is described.
+- **The IGN:** it is unique to one person. It is the handle that tells players
+  apart, and it is used to correlate a player with their seats at the table:
+  a roster name can be linked to an account by its IGN, as an alternative to a
+  personal link.
+- **Experience:** a player's trophy points are their experience.
+- **Levels:** experience raises a numeric level, shown beside the player's name
+  on the standings, the player's page and the previews.
+- **Titles:** every ten levels bring a new title, and the title uses the
+  vocabulary of the game. Proposed ladder, to be confirmed:
+  - Levels 1 to 9: Precon Pilot
+  - Levels 10 to 19: Netdecker
+  - Levels 20 to 29: EDHRec Strategist
+  - Levels 30 to 39: Theory Crafter
+  - Level 40 and up: to be decided
+- **Existing accounts:** an account made before the IGN existed is asked to
+  choose a display name and an IGN the next time it signs in.
+
+## Phase 7: The main pod screen, turned up
+
+More of the arcade on the pod's main page, while the page stays easy to read
+and to use. The design brief with the details is in `docs/pod-screen-brief.md`.
+
+- **The pod record:** a band at the top of the page with numbers from every
+  season: games played, trophies, the average bracket, seasons, the most wins
+  and the pod's place on the leaderboard.
+- **Fun statistics:** who won the most and what share of all wins that is, the
+  best win rate, the longest run of wins and the rarest trophy, worked out
+  over every season.
+- **Rare trophies:** every trophy can show how many pods hold it, and the
+  rarest ones are those that the fewest pods hold.
+- **The bracket:** the average bracket the pod plays at. A bracket is not
+  recorded yet, so this needs a new question on the form for recording a game:
+  "What bracket was the table?" The question is optional and the answer is from
+  1 to 5. To be decided.
+- **The trophy room:** the trophy case becomes a shelf. With fewer than 10
+  trophies, each one stands on the shelf with its name, its step and its
+  points. With 10 or more, only the icons stand on the shelf, and the details
+  appear when one is hovered or tapped. Trophies that are still locked sit
+  together in one quiet row.
+- **The game history:** each game is one short line that opens to show who was
+  at the table, the story of the game, the notes and its trophies. On a laptop
+  the list uses the full width of the page. The search, the sort and a
+  "Filters" button fit on one line, and the extra filters open only when they
+  are wanted.
+- **Themed controls:** the dropdowns, the number fields and the tooltips take
+  the arcade look, and keep working the way visitors expect.
+- **A statistics page:** the detailed tables for heavy users, such as each
+  season, every commander, head-to-head records and how long games run.
+
+Still to decide in this phase:
+
+- Whether a bracket is recorded for each game or for each deck.
+- Whether "Played most with" moves from the pod page to the statistics page.
+- Which of the suggested extras to include, such as progress toward the next
+  step of a trophy and a row of bulbs along the pod record.
+
+## Phase 8: Waiting-room mini-games
 
 - A Magic version of One in a Krillion, with its own trophies.
 
-## Phase 7: Site administration
+## Phase 9: Site administration
 
 - **Site configuration:** settings for the whole site, instead of one pod.
 - **Statistics:** how many pods, players, games and accounts the site has, and

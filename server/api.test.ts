@@ -14,7 +14,10 @@ import type {
   PlayerListResponse,
   PlayerResponse,
   PlayerStatsResponse,
+  PodOverviewResponse,
   PodResponse,
+  PodStatisticsResponse,
+  PodTrophiesResponse,
   SaveGameResponse,
   SessionUser,
   StatsResponse,
@@ -53,10 +56,22 @@ const krenko: CommanderCard = {
   setName: "Magic 2013",
 };
 
+const talrand: CommanderCard = {
+  id: "cmd-talrand",
+  name: "Talrand, Sky Summoner",
+  colorIdentity: ["U"],
+  manaCost: "{2}{U}{U}",
+  typeLine: "Legendary Creature — Merfolk Wizard",
+  imageUrl: "https://cards.scryfall.io/small/front/t/a.jpg",
+  artist: "Svetlin Velinov",
+  setCode: "m13",
+  setName: "Magic 2013",
+};
+
 type FakeScryfall = ScryfallClient & { lookups: string[]; searches: string[] };
 
 function fakeScryfall(
-  cards: CommanderCard[] = [atraxa, krenko],
+  cards: CommanderCard[] = [atraxa, krenko, talrand],
   options: { unavailable?: boolean } = {},
 ): FakeScryfall {
   const lookups: string[] = [];
@@ -1614,7 +1629,7 @@ describe("the look of a pod", () => {
 });
 
 describe("the player's page details", () => {
-  it("sets and clears the line, accent and pinned commander", async () => {
+  it("sets and clears the line, accent and banner", async () => {
     const { app } = setup();
     const created = await createPod(app);
     const players = (await roster(app, created.pod.slug)).players;
@@ -1626,7 +1641,13 @@ describe("the player's page details", () => {
     const set = await patch(
       app,
       url,
-      { tagline: "  The goblin king  ", accent: "blue", pinnedCommanderCardId: krenko.id },
+      {
+        tagline: "  The goblin king  ",
+        accent: "blue",
+        bannerScene: "mountain",
+        bannerCharacter: "goblin",
+        showcaseCommanderCardIds: [krenko.id, atraxa.id, talrand.id],
+      },
       key,
     );
     expect(set.status).toBe(200);
@@ -1634,29 +1655,50 @@ describe("the player's page details", () => {
     expect(player).toMatchObject({
       tagline: "The goblin king",
       accent: "blue",
-      pinnedCommander: { id: krenko.id, setCode: "m13", setName: "Magic 2013" },
+      banner: { scene: "mountain", character: "goblin" },
     });
+    // The showcase commanders come back as full cards.
+    expect(player.banner.commanders).toEqual([krenko, atraxa, talrand]);
 
+    // The player's page carries the banner.
     const stats = await asJson<PlayerStatsResponse>(
       await request(app, `/api/pods/${created.pod.slug}/players/${ben.id}/stats`),
     );
     expect(stats.stats.player).toMatchObject({
       tagline: "The goblin king",
       accent: "blue",
-      pinnedCommander: { id: krenko.id },
+      banner: { scene: "mountain", character: "goblin" },
+    });
+    expect(stats.stats.player.banner.commanders).toEqual([krenko, atraxa, talrand]);
+
+    // So does the pod's players list.
+    const listed = (await roster(app, created.pod.slug)).players.find(
+      (entry) => entry.id === ben.id,
+    );
+    expect(listed?.banner).toEqual({
+      scene: "mountain",
+      character: "goblin",
+      commanders: [krenko, atraxa, talrand],
     });
 
     const cleared = await patch(
       app,
       url,
-      { tagline: "", accent: null, pinnedCommanderCardId: null },
+      {
+        tagline: "",
+        accent: null,
+        bannerScene: null,
+        bannerCharacter: null,
+        showcaseCommanderCardIds: [],
+      },
       key,
     );
     expect(cleared.status).toBe(200);
-    expect((await asJson<PlayerResponse>(cleared)).player).toMatchObject({
+    expect((await asJson<PlayerResponse>(cleared)).player).toEqual({
+      ...ben,
       tagline: null,
       accent: null,
-      pinnedCommander: null,
+      banner: { scene: null, character: null, commanders: [] },
     });
 
     const nulled = await patch(app, url, { tagline: null }, key);
@@ -1664,7 +1706,36 @@ describe("the player's page details", () => {
     expect((await asJson<PlayerResponse>(nulled)).player.tagline).toBeNull();
   });
 
-  it("validates the line, accent and pinned commander", async () => {
+  it("keeps the showcase commanders in the player's order", async () => {
+    const { app } = setup();
+    const created = await createPod(app);
+    const players = (await roster(app, created.pod.slug)).players;
+    const ben = players[1];
+    if (!ben) throw new Error("missing Ben");
+    const url = `/api/pods/${created.pod.slug}/players/${ben.id}`;
+    const key = owner(created.ownerToken);
+    const order = [talrand.id, krenko.id, atraxa.id];
+
+    const set = await patch(app, url, { showcaseCommanderCardIds: order }, key);
+    expect(set.status).toBe(200);
+    expect(
+      (await asJson<PlayerResponse>(set)).player.banner.commanders.map((card) => card.id),
+    ).toEqual(order);
+
+    const listed = (await roster(app, created.pod.slug)).players.find(
+      (entry) => entry.id === ben.id,
+    );
+    expect(listed?.banner.commanders.map((card) => card.id)).toEqual(order);
+
+    // A later change to another field leaves the list alone.
+    const tagged = await patch(app, url, { tagline: "Still here" }, key);
+    expect(tagged.status).toBe(200);
+    expect(
+      (await asJson<PlayerResponse>(tagged)).player.banner.commanders.map((card) => card.id),
+    ).toEqual(order);
+  });
+
+  it("refuses a banner field that is not allowed", async () => {
     const { app } = setup();
     const created = await createPod(app);
     const players = (await roster(app, created.pod.slug)).players;
@@ -1675,14 +1746,38 @@ describe("the player's page details", () => {
     for (const [body, field] of [
       [{ tagline: "x".repeat(121) }, "tagline"],
       [{ accent: "purple" }, "accent"],
-      [{ pinnedCommanderCardId: "not-a-card" }, "pinnedCommanderCardId"],
+      [{ bannerScene: "desert" }, "bannerScene"],
+      [{ bannerScene: 7 }, "bannerScene"],
+      [{ bannerCharacter: "dragon" }, "bannerCharacter"],
+      [{ bannerCharacter: false }, "bannerCharacter"],
+      [{ showcaseCommanderCardIds: [krenko.id, atraxa.id, talrand.id, "cmd-fourth"] }, "showcaseCommanderCardIds"],
+      [{ showcaseCommanderCardIds: [krenko.id, krenko.id] }, "showcaseCommanderCardIds[1]"],
+      [{ showcaseCommanderCardIds: krenko.id }, "showcaseCommanderCardIds"],
+      [{ showcaseCommanderCardIds: [krenko.id, "   "] }, "showcaseCommanderCardIds[1]"],
+      [{ showcaseCommanderCardIds: ["not-a-card"] }, "showcaseCommanderCardIds"],
       [{ commanderCardId: "not-a-card" }, "commanderCardId"],
-      [{}, "body"],
     ] as const) {
       const response = await patch(app, url, body, key);
       expect(response.status).toBe(400);
-      expect((await asJson<ApiError>(response)).fields).toHaveProperty(field);
+      const error = await asJson<ApiError>(response);
+      expect(error.code).toBe("invalid");
+      expect(error.fields).toHaveProperty(field);
     }
+
+    // A body with no known field names the whole set of things it could change.
+    const empty = await patch(app, url, {}, key);
+    expect(empty.status).toBe(400);
+    const emptyError = await asJson<ApiError>(empty);
+    expect(emptyError.fields).toHaveProperty("body");
+    expect(emptyError.fields?.body).toContain("banner scene");
+    expect(emptyError.fields?.body).toContain("banner character");
+    expect(emptyError.fields?.body).toContain("showcase commanders");
+
+    // A refused request left the banner as it was.
+    const after = (await roster(app, created.pod.slug)).players.find(
+      (entry) => entry.id === ben?.id,
+    );
+    expect(after?.banner).toEqual({ scene: null, character: null, commanders: [] });
   });
 
   it("lets the claimed account dress its name but not rename it without a role", async () => {
@@ -1708,15 +1803,23 @@ describe("the player's page details", () => {
     const styled = await patch(
       app,
       url,
-      { tagline: "Bob's line", accent: "green", pinnedCommanderCardId: krenko.id },
+      {
+        tagline: "Bob's line",
+        accent: "green",
+        bannerScene: "city",
+        bannerCharacter: "rogue",
+        showcaseCommanderCardIds: [talrand.id, krenko.id],
+      },
       asUser("bob"),
     );
     expect(styled.status).toBe(200);
-    expect((await asJson<PlayerResponse>(styled)).player).toMatchObject({
+    const styledPlayer = (await asJson<PlayerResponse>(styled)).player;
+    expect(styledPlayer).toMatchObject({
       tagline: "Bob's line",
       accent: "green",
-      pinnedCommander: { id: krenko.id },
+      banner: { scene: "city", character: "rogue" },
     });
+    expect(styledPlayer.banner.commanders.map((card) => card.id)).toEqual([talrand.id, krenko.id]);
 
     const rename = await patch(app, url, { name: "Bobby" }, asUser("bob"));
     expect(rename.status).toBe(403);
@@ -1750,5 +1853,318 @@ describe("the player's page details", () => {
     const renamed = await patch(app, url, { name: "Bob Two" }, asUser("bob"));
     expect(renamed.status).toBe(200);
     expect((await asJson<PlayerResponse>(renamed)).player.name).toBe("Bob Two");
+  });
+});
+
+describe("the pod record", () => {
+  const overviewOf = async (app: ReturnType<typeof createApp>, slug: string) => {
+    const response = await request(app, `/api/pods/${slug}/overview`);
+    expect(response.status).toBe(200);
+    return (await asJson<PodOverviewResponse>(response)).overview;
+  };
+
+  it("gives zeros and nulls for a pod without games", async () => {
+    const { app } = setup();
+    const created = await createPod(app);
+
+    expect(await overviewOf(app, created.pod.slug)).toEqual({
+      games: 0,
+      gameNights: 0,
+      trophies: 0,
+      podPoints: 0,
+      averageBracket: null,
+      bracketGames: 0,
+      seasons: 0,
+      firstSeason: null,
+      mostWins: null,
+      topWinRate: null,
+      longestRun: null,
+      rarestTrophy: null,
+    });
+  });
+
+  it("counts a few games, and keeps the figures that need more games empty", async () => {
+    const { app } = setup();
+    const created = await createPod(app);
+    const players = (await roster(app, created.pod.slug)).players;
+    const url = `/api/pods/${created.pod.slug}/games`;
+    const key = owner(created.ownerToken);
+
+    await post(app, url, gameBody(players, { playedOn: "2026-11-02", bracket: 3 }), key);
+    await post(app, url, gameBody(players, { playedOn: "2026-11-09", bracket: 4 }), key);
+
+    const overview = await overviewOf(app, created.pod.slug);
+    expect(overview).toMatchObject({
+      games: 2,
+      gameNights: 2,
+      seasons: 1,
+      firstSeason: "2026-09",
+      averageBracket: 3.5,
+      bracketGames: 2,
+      mostWins: { playerId: players[0]?.id, wins: 2, share: 1 },
+    });
+    expect(overview.topWinRate).toBeNull();
+    // Two wins in a row is under the three a run needs.
+    expect(overview.longestRun).toBeNull();
+    expect(overview.trophies).toBeGreaterThan(0);
+    expect(overview.podPoints).toBeGreaterThan(0);
+
+    // Too few ranked pods: the rarest plaque names the highest step instead.
+    expect(overview.rarestTrophy?.podCount).toBeNull();
+    expect(overview.rarestTrophy?.trophyId).toBeTruthy();
+  });
+
+  it("fills every figure once a pod has enough games", async () => {
+    const { app } = setup();
+    const created = await createPod(app);
+    const players = (await roster(app, created.pod.slug)).players;
+    const url = `/api/pods/${created.pod.slug}/games`;
+    const key = owner(created.ownerToken);
+
+    for (let index = 0; index < 10; index += 1) {
+      await post(
+        app,
+        url,
+        gameBody(players, {
+          playedOn: `2026-11-${String(index + 1).padStart(2, "0")}`,
+          // Eight games with a bracket, two without.
+          bracket: index < 8 ? (index % 2 === 0 ? 4 : 3) : null,
+        }),
+        key,
+      );
+    }
+
+    const overview = await overviewOf(app, created.pod.slug);
+    expect(overview).toMatchObject({
+      games: 10,
+      gameNights: 10,
+      seasons: 1,
+      firstSeason: "2026-09",
+      bracketGames: 8,
+      averageBracket: 3.5,
+      mostWins: { playerId: players[0]?.id, wins: 10, share: 1 },
+      topWinRate: { playerId: players[0]?.id, games: 10, wins: 10, rate: 1 },
+      longestRun: { playerId: players[0]?.id, wins: 10 },
+    });
+    expect(overview.rarestTrophy).not.toBeNull();
+  });
+
+  it("is public even for a private pod, and names no date of play", async () => {
+    const { app } = setup();
+    const created = await createPod(app, { isPrivate: true });
+    const players = (await roster(app, created.pod.slug)).players;
+
+    await post(
+      app,
+      `/api/pods/${created.pod.slug}/games`,
+      gameBody(players, { playedOn: "2026-11-02", bracket: 3 }),
+      owner(created.ownerToken),
+    );
+
+    const response = await request(app, `/api/pods/${created.pod.slug}/overview`);
+    expect(response.status).toBe(200);
+    const raw = await response.clone().text();
+    const overview = (await asJson<PodOverviewResponse>(response)).overview;
+    expect(overview).toMatchObject({ games: 1, gameNights: 1, averageBracket: 3 });
+
+    expect(raw).not.toContain("2026-11-02");
+  });
+});
+
+describe("trophy rarity", () => {
+  async function podWithGames(
+    app: ReturnType<typeof createApp>,
+    games: number,
+    name: string,
+  ): Promise<CreatePodResponse> {
+    const created = await createPod(app, { name });
+    const players = (await roster(app, created.pod.slug)).players;
+    for (let index = 0; index < games; index += 1) {
+      await post(
+        app,
+        `/api/pods/${created.pod.slug}/games`,
+        gameBody(players, { playedOn: `2026-11-${String(index + 1).padStart(2, "0")}` }),
+        owner(created.ownerToken),
+      );
+    }
+    return created;
+  }
+
+  const trophiesOf = async (app: ReturnType<typeof createApp>, slug: string) =>
+    asJson<PodTrophiesResponse>(await request(app, `/api/pods/${slug}/trophies`));
+
+  it("counts the pods with five games and how many of them hold each trophy", async () => {
+    const { app } = setup();
+    const first = await podWithGames(app, 5, "Ranked One");
+    await podWithGames(app, 5, "Ranked Two");
+    await podWithGames(app, 4, "Too Few");
+
+    const state = await trophiesOf(app, first.pod.slug);
+    expect(state.rarity.rankedPods).toBe(2);
+    expect(state.rarity.podsByTrophy["rule-0"]).toBe(2);
+    // Elder Dragon needs five seasons, so neither ranked pod holds it.
+    expect(state.rarity.podsByTrophy["elder-dragon"]).toBe(0);
+  });
+
+  it("counts a switched-off trophy for no pod", async () => {
+    const { app } = setup();
+    const created = await podWithGames(app, 5, "Switched Off");
+    const off = await put(
+      app,
+      `/api/pods/${created.pod.slug}/trophies/settings`,
+      { disabled: ["rule-0"] },
+      owner(created.ownerToken),
+    );
+    expect(off.status).toBe(200);
+
+    const state = await trophiesOf(app, created.pod.slug);
+    expect(state.rarity.podsByTrophy["rule-0"]).toBe(0);
+  });
+});
+
+describe("the bracket", () => {
+  it("saves a bracket, reads it back in the game list, and lets an edit clear it", async () => {
+    const { app } = setup();
+    const created = await createPod(app);
+    const players = (await roster(app, created.pod.slug)).players;
+    const url = `/api/pods/${created.pod.slug}/games`;
+    const key = owner(created.ownerToken);
+
+    const saved = await post(app, url, gameBody(players, { bracket: 4 }), key);
+    expect(saved.status).toBe(201);
+    const game = (await asJson<SaveGameResponse>(saved)).game;
+    expect(game.bracket).toBe(4);
+
+    const listed = await asJson<GameListResponse>(await request(app, url));
+    expect(listed.games[0]?.bracket).toBe(4);
+
+    const cleared = await patch(
+      app,
+      `/api/pods/${created.pod.slug}/games/${game.id}`,
+      gameBody(players),
+      key,
+    );
+    expect(cleared.status).toBe(200);
+    expect((await asJson<SaveGameResponse>(cleared)).game.bracket).toBeNull();
+
+    const nulled = await post(app, url, gameBody(players, { bracket: null }), key);
+    expect((await asJson<SaveGameResponse>(nulled)).game.bracket).toBeNull();
+  });
+
+  it("refuses a bracket outside one to five, and anything that is not a whole number", async () => {
+    const { app } = setup();
+    const created = await createPod(app);
+    const players = (await roster(app, created.pod.slug)).players;
+    const url = `/api/pods/${created.pod.slug}/games`;
+    const key = owner(created.ownerToken);
+
+    for (const value of [0, 6, 4.5, "3", true]) {
+      const response = await post(app, url, gameBody(players, { bracket: value }), key);
+      expect(response.status).toBe(400);
+      const error = await asJson<ApiError>(response);
+      expect(error.code).toBe("invalid");
+      expect(error.fields).toHaveProperty("bracket");
+    }
+
+    const listed = await asJson<GameListResponse>(await request(app, url));
+    expect(listed.games).toHaveLength(0);
+  });
+
+  it("puts the bracket in the CSV export", async () => {
+    const { app } = setup();
+    const created = await createPod(app);
+    const players = (await roster(app, created.pod.slug)).players;
+    const url = `/api/pods/${created.pod.slug}/games`;
+
+    await post(app, url, gameBody(players, { bracket: 2 }), owner(created.ownerToken));
+    await post(app, url, gameBody(players), owner(created.ownerToken));
+
+    const csv = await request(app, `/api/pods/${created.pod.slug}/export.csv`, {
+      headers: owner(created.ownerToken),
+    });
+    expect(csv.status).toBe(200);
+    const rows = (await csv.text()).replace(/^\uFEFF/, "").trim().split("\r\n");
+    expect(rows[0]).toContain("Bracket");
+    const columns = rows[0]?.split(",") ?? [];
+    const bracketColumn = columns.indexOf("Bracket");
+    expect(bracketColumn).toBeGreaterThan(0);
+    expect(rows.slice(1).map((row) => row.split(",")[bracketColumn])).toEqual(["2", ""]);
+  });
+});
+
+describe("the statistics page", () => {
+  const statisticsOf = async (
+    app: ReturnType<typeof createApp>,
+    slug: string,
+    headers: Record<string, string> = {},
+  ) => {
+    const response = await request(app, `/api/pods/${slug}/statistics`, { headers });
+    expect(response.status).toBe(200);
+    return (await asJson<PodStatisticsResponse>(response)).statistics;
+  };
+
+  it("gives every table for a public pod, dates included", async () => {
+    const { app } = setup();
+    const created = await createPod(app);
+    const players = (await roster(app, created.pod.slug)).players;
+    const url = `/api/pods/${created.pod.slug}/games`;
+    const key = owner(created.ownerToken);
+
+    await post(app, url, gameBody(players, { playedOn: "2026-11-02", bracket: 2 }), key);
+    await post(
+      app,
+      url,
+      gameBody(players, { playedOn: "2026-11-02", bracket: 4, winnerId: players[1]?.id }),
+      key,
+    );
+
+    const stats = await statisticsOf(app, created.pod.slug);
+    expect(stats.seasons[0]).toMatchObject({
+      seasonId: "2026-09",
+      games: 2,
+      gameNights: 1,
+      winners: 2,
+      averageBracket: 3,
+    });
+    expect(stats.brackets).toEqual([
+      { bracket: 1, games: 0 },
+      { bracket: 2, games: 1 },
+      { bracket: 3, games: 0 },
+      { bracket: 4, games: 1 },
+      { bracket: 5, games: 0 },
+    ]);
+    expect(stats.commanders).toHaveLength(2);
+    expect(stats.headToHead[0]).toMatchObject({ games: 2, firstWins: 1, secondWins: 1 });
+    expect(stats.nights?.busiest).toEqual([{ playedOn: "2026-11-02", games: 2 }]);
+    expect(stats.nights?.favoriteWeekday).toEqual({ weekday: 1, nights: 1 });
+  });
+
+  it("keeps a private pod's days of play for its owner and members", async () => {
+    const { app } = setup();
+    const created = await createPod(app, { isPrivate: true });
+    const players = (await roster(app, created.pod.slug)).players;
+    await post(
+      app,
+      `/api/pods/${created.pod.slug}/games`,
+      gameBody(players, { playedOn: "2026-11-02" }),
+      owner(created.ownerToken),
+    );
+
+    const stranger = await statisticsOf(app, created.pod.slug);
+    expect(stranger.seasons[0]).toMatchObject({ seasonId: "2026-09", games: 1, gameNights: null });
+    expect(stranger.nights).toBeNull();
+    // The public tables are still there.
+    expect(stranger.commanders).toHaveLength(2);
+    expect(stranger.turns).toEqual([{ turns: 8, games: 1 }]);
+
+    const ownerView = await statisticsOf(app, created.pod.slug, owner(created.ownerToken));
+    expect(ownerView.seasons[0]).toMatchObject({ gameNights: 1 });
+    expect(ownerView.nights?.busiest).toEqual([{ playedOn: "2026-11-02", games: 1 }]);
+  });
+
+  it("answers 404 for an unknown pod", async () => {
+    const { app } = setup();
+    expect((await request(app, "/api/pods/nope/statistics")).status).toBe(404);
+    expect((await request(app, "/api/pods/nope/overview")).status).toBe(404);
   });
 });

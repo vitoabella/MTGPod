@@ -185,6 +185,7 @@ export function PlayerPage() {
           overview={overview}
           podName={pod?.name ?? "the pod"}
           podHref={podPath(slug)}
+          skin={skin}
           trophies={trophies}
           trophyStatus={trophyStatus}
           trophyError={trophyError}
@@ -197,6 +198,7 @@ export function PlayerPage() {
                 slug={slug}
                 player={player}
                 podAccent={skin.accent}
+                mostPlayed={overview.commanders.map((line) => line.commander)}
                 ownerKey={ownerKey}
                 onSaved={(updated) =>
                   setOverview((current) => (current ? { ...current, player: updated } : current))

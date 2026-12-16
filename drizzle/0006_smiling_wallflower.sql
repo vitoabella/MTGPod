@@ -1,0 +1,2 @@
+ALTER TABLE "games" ADD COLUMN "bracket" integer;--> statement-breakpoint
+ALTER TABLE "games" ADD CONSTRAINT "games_bracket_range" CHECK ("games"."bracket" is null or ("games"."bracket" between 1 and 5));

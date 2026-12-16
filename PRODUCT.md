@@ -40,7 +40,8 @@ Not decided. No mechanism or claim has been chosen that sets MTGPod apart from o
 - Games belong to seasons. A season lasts four months on a fixed calendar that is the same for every pod: January to April, May to August, and September to December.
 - Commanders are looked up by name, and their data and images come from Scryfall.
 - Mana symbols and set symbols are shown with the Mana and Keyrune fonts by Andrew Gioia.
-- The owner chooses the accent color and the background pattern of the pod's page. A player may add a line for their page, choose an accent, and pin a commander.
+- The owner chooses the accent color and the background pattern of the pod's page. A player may add a line for their page and choose an accent.
+- Every player page opens with a banner: a scene, the player's character and up to three showcase commanders. The player chooses the scene from seven drawn places, the character from a roster of eight, and the commanders, who then lead the commanders list on the page. Until the player chooses, a shadow with a question mark stands in as the character, the scene follows the colors of the leading commander, and the most-played commanders stand in the banner. My profile shows the banner of the name claimed in each pod.
 - Each commander has a small pixel-art creature, generated from its name and colors.
 - Several pods use the same app, and each pod keeps its own games.
 

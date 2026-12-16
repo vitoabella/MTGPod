@@ -9,6 +9,8 @@ import {
   DEMO_UNSEEN_WINNER_ID,
 } from "./demo";
 import { seasonIdForDate } from "./season-view";
+import { LIMITS } from "@shared/api";
+import { computePodOverview } from "@shared/stats";
 import { BUILT_TROPHIES, trophyById } from "@shared/trophies";
 import { gameThatCompletedTier, supportedTier } from "@shared/trophy-rules";
 
@@ -33,10 +35,22 @@ describe("demo pod", () => {
 
   it("keeps the default look and dresses a couple of player pages", () => {
     expect(DEMO_POD.skin).toEqual({ accent: "gold", pattern: "grid" });
-    const dressed = DEMO_PLAYERS.filter(
-      (player) => player.tagline !== null && player.accent !== null && player.pinnedCommander !== null,
-    );
+    const dressed = DEMO_PLAYERS.filter((player) => player.tagline !== null && player.accent !== null);
     expect(dressed.map((player) => player.name)).toEqual(["Alex", "Priya"]);
+  });
+
+  it("gives most players a dressed banner and leaves one as the blank slate", () => {
+    const blank = DEMO_PLAYERS.filter(
+      (player) => player.banner.scene === null && player.banner.character === null && player.banner.commanders.length === 0,
+    );
+    expect(blank.map((player) => player.name)).toEqual(["Jordan"]);
+
+    for (const player of DEMO_PLAYERS.filter((entry) => entry !== blank[0])) {
+      expect(player.banner.scene, player.name).not.toBeNull();
+      expect(player.banner.character, player.name).not.toBeNull();
+      expect(player.banner.commanders.length, player.name).toBeGreaterThan(0);
+      expect(player.banner.commanders.length, player.name).toBeLessThanOrEqual(LIMITS.showcaseCommanders);
+    }
   });
 
   it("gives every commander a set symbol to show beside its name", () => {
@@ -100,6 +114,28 @@ describe("demo pod", () => {
     }
   });
 
+  it("gives the recent games a bracket and leaves the older ones without", () => {
+    const bracketed = DEMO_GAMES.filter((game) => game.bracket !== null);
+    expect(bracketed.length).toBeGreaterThan(0);
+    // Some games are older than the question, so the average says what it covers.
+    expect(bracketed.length).toBeLessThan(DEMO_GAMES.length);
+
+    for (const game of bracketed) {
+      expect(Number.isInteger(game.bracket), game.id).toBe(true);
+      expect(game.bracket, game.id).toBeGreaterThanOrEqual(LIMITS.bracketMin);
+      expect(game.bracket, game.id).toBeLessThanOrEqual(LIMITS.bracketMax);
+    }
+
+    // Every bracket appears, so the statistics page has a distribution to draw.
+    const used = new Set(bracketed.map((game) => game.bracket));
+    expect([...used].sort()).toEqual([1, 2, 3, 4, 5]);
+
+    const average =
+      bracketed.reduce((sum, game) => sum + (game.bracket ?? 0), 0) / bracketed.length;
+    expect(average).toBeGreaterThan(2.5);
+    expect(average).toBeLessThan(3.5);
+  });
+
   it("puts real trophies on a few demo games", () => {
     const awarded = DEMO_GAMES.filter((game) => game.awards.length > 0);
     expect(awarded.length).toBeGreaterThan(0);
@@ -116,8 +152,32 @@ describe("demo pod", () => {
     expect(unseen?.winnerId).toBe(DEMO_UNSEEN_WINNER_ID);
   });
 
-  it("keeps a long history across every one of its seasons", () => {
-    expect(DEMO_GAMES).toHaveLength(37);
+  it("works out its pod record from the same figures a real pod uses", () => {
+    const overview = computePodOverview({
+      players: DEMO_PLAYERS,
+      games: DEMO_GAMES,
+      trophies: DEMO_TROPHY_DATA.response,
+    });
+
+    expect(overview).toMatchObject({
+      games: 37,
+      seasons: 6,
+      firstSeason: "2025-01",
+      bracketGames: 31,
+      trophies: DEMO_TROPHY_DATA.response.awards.length,
+      podPoints: DEMO_TROPHY_DATA.response.points.pod,
+    });
+    expect(overview.gameNights).toBeGreaterThan(0);
+    expect(overview.averageBracket).toBeGreaterThan(2.5);
+    expect(overview.mostWins).not.toBeNull();
+    expect(overview.topWinRate).not.toBeNull();
+    expect(overview.longestRun?.wins).toBeGreaterThanOrEqual(LIMITS.winRunGames);
+
+    // The sample rarity gives the demo a rare trophy worth showing.
+    expect(overview.rarestTrophy).toMatchObject({ trophyId: "elder-dragon", podCount: 1 });
+  });
+
+  it("keeps a long history across every one of its seasons", () => {    expect(DEMO_GAMES).toHaveLength(37);
     const counts = new Map<string, number>();
     for (const game of DEMO_GAMES) {
       const seasonId = seasonIdForDate(game.playedOn);

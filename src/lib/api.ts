@@ -345,11 +345,11 @@ export const api = {
     });
   },
 
-  /** A player's own page dress: line, accent and pinned commander. */
+  /** A player's own page dress: line, accent and banner. */
   updatePlayerPage(
     slug: string,
     playerId: string,
-    body: Pick<UpdatePlayerRequest, "tagline" | "accent" | "pinnedCommanderCardId">,
+    body: Pick<UpdatePlayerRequest, "tagline" | "accent" | "bannerScene" | "bannerCharacter" | "showcaseCommanderCardIds">,
     ownerKey?: string | null,
     signal?: AbortSignal,
   ): Promise<PlayerResponse> {

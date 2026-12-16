@@ -12,6 +12,7 @@ import {
   todayIso,
 } from "./pod-view";
 import type { CommanderCard, GameRecord, PlayerSummary } from "@shared/api";
+import { EMPTY_BANNER } from "@shared/api";
 
 const commander: CommanderCard = {
   id: "card-1",
@@ -32,7 +33,7 @@ const player: PlayerSummary = {
   claimed: true,
   tagline: null,
   accent: null,
-  pinnedCommander: null,
+  banner: EMPTY_BANNER,
 };
 
 function game(id: string, playedOn: string, createdAt: string): GameRecord {
@@ -47,6 +48,7 @@ function game(id: string, playedOn: string, createdAt: string): GameRecord {
     oneSidedness: null,
     notes: null,
     turnCount: 7,
+    bracket: null,
     awards: [],
   };
 }
@@ -134,7 +136,7 @@ describe("game facts", () => {
 
   it("takes a player's colors from their usual commander", () => {
     expect(colorsForPlayer(player)).toEqual(["W", "U", "B", "G"]);
-    expect(colorsForPlayer({ id: "x", name: "X", commander: null, claimed: false, tagline: null, accent: null, pinnedCommander: null })).toEqual([]);
+    expect(colorsForPlayer({ id: "x", name: "X", commander: null, claimed: false, tagline: null, accent: null, banner: EMPTY_BANNER })).toEqual([]);
   });
 
   it("finds the commander a player used in a game", () => {

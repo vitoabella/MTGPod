@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 
+import { PlayerBanner, bannerOf } from "@/components/player-banner";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { ErrorPanel, LoadingPanel } from "@/components/status-panels";
 import { Button } from "@/components/ui/button";
@@ -9,14 +10,18 @@ import { authHref } from "@/lib/auth-validation";
 import { useSession } from "@/lib/auth-client";
 import { playerPagePath } from "@/lib/claim-token";
 import { roleDescription, roleLabel } from "@/lib/membership";
+import { playerAccent } from "@/lib/player-page-view";
+import { podSkinOf } from "@/lib/pod-skin";
 import { podPath } from "@/lib/pod-view";
 import { useDocumentTitle } from "@/lib/use-document-title";
-import type { PodMembership } from "@shared/api";
+import { useReducedMotion } from "@/lib/use-reduced-motion";
+import { EMPTY_BANNER, type PodMembership } from "@shared/api";
 
 type ProfileStatus = "loading" | "ready" | "signedOut" | "error";
 
 export function ProfilePage() {
   const { data: session, isPending } = useSession();
+  const reducedMotion = useReducedMotion();
   const [status, setStatus] = useState<ProfileStatus>("loading");
   const [pods, setPods] = useState<PodMembership[]>([]);
   const [pageError, setPageError] = useState("");
@@ -135,65 +140,34 @@ export function ProfilePage() {
           </div>
 
           {pods.length === 0 ? (
-            <div className="mt-4 border-2 border-border p-5">
-              <p className="text-[15px] leading-relaxed text-ink-soft">
-                This account is not part of a pod yet. Open a personal link to claim a name, or start a pod of your own.
-              </p>
-              <div className="mt-4 flex flex-wrap gap-3">
-                <Button variant="pixel" size="lg" className="h-11 px-4 md:h-10" asChild>
-                  <Link to="/create">Create a pod</Link>
-                </Button>
-                <Button variant="pixel-outline" size="lg" className="h-11 px-4 md:h-10" asChild>
-                  <Link to="/demo">See the demo pod</Link>
-                </Button>
+            <>
+              <PlayerBanner
+                banner={EMPTY_BANNER}
+                accent="gold"
+                animate={!reducedMotion}
+                shape="strip"
+                name={session?.user.name ?? "Your account"}
+                className="mt-4 border-2 border-border"
+              />
+              <div className="mt-3 border-2 border-border p-5">
+                <p className="text-[15px] leading-relaxed text-ink-soft">
+                  Your banner is a blank slate until you claim a name. This account is not part of a pod yet. Open a
+                  personal link to claim a name, or start a pod of your own.
+                </p>
+                <div className="mt-4 flex flex-wrap gap-3">
+                  <Button variant="pixel" size="lg" className="h-11 px-4 md:h-10" asChild>
+                    <Link to="/create">Create a pod</Link>
+                  </Button>
+                  <Button variant="pixel-outline" size="lg" className="h-11 px-4 md:h-10" asChild>
+                    <Link to="/demo">See the demo pod</Link>
+                  </Button>
+                </div>
               </div>
-            </div>
+            </>
           ) : (
             <ul aria-label="Pods this account belongs to" className="mt-3 border-t-2 border-foreground">
               {pods.map((membership) => (
-                <li key={membership.pod.slug} className="border-b-2 border-border py-4">
-                  <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <Link
-                          to={podPath(membership.pod.slug)}
-                          className="text-base font-bold uppercase tracking-wide hover:underline hover:underline-offset-4"
-                        >
-                          {membership.pod.name}
-                        </Link>
-                        <span className="border border-border px-1.5 py-0.5 text-[13px] font-bold uppercase tracking-[0.06em] text-ink-soft">
-                          {membership.role ? roleLabel(membership.role) : "No role"}
-                        </span>
-                        {membership.pod.isPrivate ? (
-                          <span className="text-[13px] uppercase tracking-[0.06em] text-ink-faint">Private</span>
-                        ) : null}
-                      </div>
-                      <p className="mt-1 text-[15px] text-ink-soft">
-                        {membership.role
-                          ? roleDescription(membership.role)
-                          : "This account claimed a roster name here, without a pod role."}
-                      </p>
-                      <p className="mt-1 text-[15px] text-ink-soft">
-                        {membership.player ? (
-                          <>
-                            Claimed name:{" "}
-                            <Link
-                              to={playerPagePath(membership.pod.slug, membership.player.id)}
-                              className="font-bold text-foreground underline underline-offset-4"
-                            >
-                              {membership.player.name}
-                            </Link>
-                          </>
-                        ) : (
-                          <span className="text-ink-faint">No roster name claimed yet.</span>
-                        )}
-                      </p>
-                    </div>
-                    <Button variant="pixel-outline" size="lg" className="h-11 px-3 md:h-10" asChild>
-                      <Link to={podPath(membership.pod.slug)}>Open pod</Link>
-                    </Button>
-                  </div>
-                </li>
+                <ProfilePodRow key={membership.pod.slug} membership={membership} animate={!reducedMotion} />
               ))}
             </ul>
           )}
@@ -204,5 +178,73 @@ export function ProfilePage() {
         <p>MTGPod · {session?.user.name ?? "Your account"}&rsquo;s pods and claimed names.</p>
       </SiteFooter>
     </div>
+  );
+}
+
+/** One pod on My profile: the banner of the name claimed there, then the pod and the account's place in it. */
+function ProfilePodRow({ membership, animate }: { membership: PodMembership; animate: boolean }) {
+  const player = membership.player;
+  const skin = podSkinOf(membership.pod);
+  const playerPage = player ? playerPagePath(membership.pod.slug, player.id) : podPath(membership.pod.slug);
+
+  return (
+    <li className="border-b-2 border-border py-4">
+      <Link
+        to={playerPage}
+        aria-label={player ? `Open ${player.name}'s page, where this banner is edited` : `Open ${membership.pod.name}`}
+        className="block focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2"
+      >
+        <PlayerBanner
+          banner={player ? bannerOf(player) : EMPTY_BANNER}
+          accent={player ? playerAccent(player, skin) : skin.accent}
+          animate={animate}
+          shape="strip"
+          name={player?.name ?? "This account"}
+          className="border-2 border-border"
+        />
+      </Link>
+      <div className="mt-3 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <Link
+              to={podPath(membership.pod.slug)}
+              className="text-base font-bold uppercase tracking-wide hover:underline hover:underline-offset-4"
+            >
+              {membership.pod.name}
+            </Link>
+            <span className="border border-border px-1.5 py-0.5 text-[13px] font-bold uppercase tracking-[0.06em] text-ink-soft">
+              {membership.role ? roleLabel(membership.role) : "No role"}
+            </span>
+            {membership.pod.isPrivate ? (
+              <span className="text-[13px] uppercase tracking-[0.06em] text-ink-faint">Private</span>
+            ) : null}
+          </div>
+          <p className="mt-1 text-[15px] text-ink-soft">
+            {membership.role
+              ? roleDescription(membership.role)
+              : "This account claimed a roster name here, without a pod role."}
+          </p>
+          <p className="mt-1 text-[15px] text-ink-soft">
+            {membership.player ? (
+              <>
+                Claimed name:{" "}
+                <Link
+                  to={playerPagePath(membership.pod.slug, membership.player.id)}
+                  className="font-bold text-foreground underline underline-offset-4"
+                >
+                  {membership.player.name}
+                </Link>
+                <span className="text-ink-faint"> · The banner is edited on that page.</span>
+              </>
+            ) : (
+              <span className="text-ink-faint">No roster name claimed yet, so the banner is a blank slate.</span>
+            )}
+          </p>
+        </div>
+        <Button variant="pixel-outline" size="lg" className="h-11 px-3 md:h-10" asChild>
+          <Link to={podPath(membership.pod.slug)}>Open pod</Link>
+        </Button>
+      </div>
+    </li>
   );
 }
