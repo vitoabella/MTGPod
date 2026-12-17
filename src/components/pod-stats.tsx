@@ -1,17 +1,14 @@
-import type { ReactNode } from "react";
-
 import { Hint } from "@/components/hint";
 import { PairStage } from "@/components/pair-stage";
-import { PlayerFace } from "@/components/player-face";
-import { PlayerName } from "@/components/player-preview";
+import { PlayerAvatar, PlayerName } from "@/components/player-preview";
 import { ScryfallCredit } from "@/components/scryfall-credit";
 import { SectionHeading } from "@/components/section-heading";
 import { CommanderArt, evenPixels } from "@/components/commander-art";
 import { CommanderName } from "@/components/commander-hover-card";
+import { podiumWinners } from "@/lib/podium-view";
 import { mostPairedEmpty, pairFigure, topCommanderEmpty } from "@/lib/pod-stats-view";
 import { useElementWidth } from "@/lib/pixel/use-element-width";
 import { SCENES_BY_ID } from "@/lib/banner/scenes";
-import { resolveAccent } from "@/lib/pod-skin";
 import { cn } from "@/lib/utils";
 import type { BannerScene, PlayerSummary, PodAccent } from "@shared/api";
 import type { CommanderLeader, PairTally } from "@shared/stats";
@@ -31,20 +28,19 @@ type TopCommandersProps = {
   podAccent: PodAccent;
 };
 
-/** The faces of the players who won with a commander, each named for a screen reader. */
-function Winners({ ids, players, podAccent }: { ids: readonly string[]; players: readonly PlayerSummary[]; podAccent: PodAccent }) {
-  const names: string[] = [];
-  const faces: ReactNode[] = [];
-  for (const id of ids) {
-    const player = players.find((candidate) => candidate.id === id);
-    if (!player) continue;
-    names.push(player.name);
-    faces.push(<PlayerFace key={id} player={player} accent={resolveAccent(player.accent, podAccent)} />);
-  }
-  if (names.length === 0) return null;
+/**
+ * The faces of the players who won with a commander, each opening the same
+ * preview its name would. A commander is not any one player's: the label says
+ * who won with it, and every winner stands there.
+ */
+function Winners({ winners }: { winners: readonly PlayerSummary[] }) {
+  if (winners.length === 0) return null;
   return (
-    <span role="img" aria-label={`Won by ${names.join(", ")}`} className="flex items-center gap-1">
-      {faces}
+    <span className="flex flex-wrap items-center gap-x-1 gap-y-1">
+      <span className="text-[13px] font-bold uppercase tracking-[0.08em] text-ink-faint">Won by</span>
+      {winners.map((player) => (
+        <PlayerAvatar key={player.id} playerId={player.id} />
+      ))}
     </span>
   );
 }
@@ -52,30 +48,27 @@ function Winners({ ids, players, podAccent }: { ids: readonly string[]; players:
 /** One commander on the podium: its art in a frame, and under it its wins and who won with it. */
 function PodiumPlace({
   leader,
-  rank,
+  winners,
   artWidth,
-  players,
-  podAccent,
   className,
 }: {
   leader: CommanderLeader;
-  rank: number;
+  /** The players who won while piloting this commander in the period on show. */
+  winners: readonly PlayerSummary[];
   artWidth: number;
-  players: readonly PlayerSummary[];
-  podAccent: PodAccent;
   className?: string;
 }) {
   return (
-    <li className={cn("min-w-0", className)} aria-label={`Rank ${rank}`}>
+    <li className={cn("min-w-0", className)}>
       <CommanderName card={leader.commander}>
         <CommanderArt card={leader.commander} artWidth={artWidth} />
       </CommanderName>
-      <p className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+      <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className="flex items-baseline gap-1.5">
           <span className="font-display text-3xl leading-none md:text-4xl">{leader.wins}</span>
           <span className="text-[15px] text-ink-soft">{leader.wins === 1 ? "win" : "wins"}</span>
         </span>
-        <Winners ids={leader.playerIds} players={players} podAccent={podAccent} />
+        <Winners winners={winners} />
       </p>
     </li>
   );
@@ -87,9 +80,9 @@ function PodiumPlace({
  * wins stand under it, with the faces of the players who won with it, and
  * hovering or focusing the art opens the commander's card.
  */
-export function TopCommanders({ leaders, players, allTime = false, podAccent }: TopCommandersProps) {
+export function TopCommanders({ leaders, players, allTime = false }: TopCommandersProps) {
   const [ref, width] = useElementWidth<HTMLOListElement>();
-  const shown = leaders.slice(0, 3);
+  const shown = podiumWinners(leaders.slice(0, 3), players);
 
   // The first card is as wide as the rail, and never wider than a card can
   // stay a card; the next two share a row under it, or a column beside it on
@@ -116,14 +109,12 @@ export function TopCommanders({ leaders, players, allTime = false, podAccent }: 
             className="mt-3 grid grid-cols-2 gap-3 md:max-lg:grid-cols-[auto_1fr]"
           >
             {width > 0
-              ? shown.map((leader, index) => (
+              ? shown.map(({ leader, winners }, index) => (
                   <PodiumPlace
                     key={leader.commander.id}
                     leader={leader}
-                    rank={index + 1}
+                    winners={winners}
                     artWidth={index === 0 ? firstArt : smallArt}
-                    players={players}
-                    podAccent={podAccent}
                     className={index === 0 ? "col-span-2 md:max-lg:row-span-2" : "md:max-lg:col-start-2"}
                   />
                 ))

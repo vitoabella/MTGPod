@@ -10,6 +10,7 @@ import { createMeRoutes } from "./routes/me";
 import { createMemberRoutes } from "./routes/members";
 import { createPlayerRoutes } from "./routes/players";
 import { createPodRoutes } from "./routes/pods";
+import { createPublicProfileRoutes } from "./routes/profiles";
 import { createTrophyRoutes } from "./routes/trophies";
 import { anonymousAccounts, type Accounts } from "./accounts";
 import { createCommanderResolver } from "./commanders";
@@ -64,6 +65,7 @@ export function createApp({
     app.route("/api", createClaimRoutes(deps));
     app.route("/api", createMemberRoutes(deps));
     app.route("/api", createMeRoutes(deps));
+    app.route("/api", createPublicProfileRoutes(deps));
     app.route("/api", createTrophyRoutes(deps));
     app.route("/api", createLeaderboardRoutes(deps));
   }

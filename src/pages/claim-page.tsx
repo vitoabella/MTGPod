@@ -16,6 +16,7 @@ import {
   readClaimTokenForPage,
 } from "@/lib/claim-token";
 import { podPath } from "@/lib/pod-view";
+import { publicProfilePathForPlayer } from "@/lib/player-links";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import type { ClaimStatusResponse } from "@shared/api";
 
@@ -206,6 +207,8 @@ export function ClaimPage() {
   const claimedByYou = Boolean(claimInfo?.claimedByYou);
   const claimedBySomeoneElse = Boolean(claimInfo?.claimed) && !claimedByYou;
   const displayName = playerName ?? claimInfo?.player.name ?? "this name";
+  // A claimed name leads to its account's public profile; an unclaimed one to the pod's page.
+  const claimHref = publicProfilePathForPlayer(claimInfo?.player) ?? playerPagePath(slug, playerId);
 
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground">
@@ -232,7 +235,7 @@ export function ClaimPage() {
                   <Link to="/me">My profile</Link>
                 </Button>
                 <Button variant="pixel-outline" size="lg" className="h-11 px-4 md:h-10" asChild>
-                  <Link to={playerPagePath(slug, playerId)}>Open {displayName}&rsquo;s page</Link>
+                  <Link to={claimHref}>Open {displayName}&rsquo;s page</Link>
                 </Button>
               </div>
             </div>
@@ -247,7 +250,7 @@ export function ClaimPage() {
                   <Link to="/me">My profile</Link>
                 </Button>
                 <Button variant="pixel-outline" size="lg" className="h-11 px-4 md:h-10" asChild>
-                  <Link to={playerPagePath(slug, playerId)}>Open the player page</Link>
+                  <Link to={claimHref}>Open the player page</Link>
                 </Button>
               </div>
             </div>
@@ -259,7 +262,7 @@ export function ClaimPage() {
                 unlink it and make a new personal link.
               </p>
               <Button variant="pixel-outline" size="lg" className="h-11 px-4 md:h-10" asChild>
-                <Link to={playerPagePath(slug, playerId)}>Open the player page</Link>
+                <Link to={claimHref}>Open the player page</Link>
               </Button>
             </div>
           ) : !signedIn ? (
@@ -307,7 +310,7 @@ export function ClaimPage() {
         </div>
 
         <p className="mt-6 text-[13px] leading-relaxed text-ink-faint">
-          <Link to={playerPagePath(slug, playerId)} className="underline underline-offset-4 hover:text-foreground">
+          <Link to={claimHref} className="underline underline-offset-4 hover:text-foreground">
             See {displayName} without claiming
           </Link>
           .

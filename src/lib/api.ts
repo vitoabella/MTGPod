@@ -41,6 +41,7 @@ import {
   type PodSkin,
   type PodStatisticsResponse,
   type PodTrophiesResponse,
+  type PublicProfileResponse,
   type SaveGameRequest,
   type SaveGameResponse,
   type UpdatePlayerRequest,
@@ -272,6 +273,11 @@ export const api = {
   /** One player's page over every season. Public, like the pod's statistics. */
   getPlayerStats(slug: string, playerId: string, signal?: AbortSignal): Promise<PlayerStatsResponse> {
     return request<PlayerStatsResponse>(API.playerStats(slug, playerId), { signal });
+  },
+
+  /** One account's public profile, over every pod it has a name in. Public, and not attached to a pod. */
+  getPublicProfile(displayName: string, hashtag: string, signal?: AbortSignal): Promise<PublicProfileResponse> {
+    return request<PublicProfileResponse>(API.publicProfile(displayName, hashtag), { signal });
   },
 
   createPod(body: CreatePodRequest, signal?: AbortSignal): Promise<CreatePodResponse> {

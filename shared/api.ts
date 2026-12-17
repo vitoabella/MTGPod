@@ -4,6 +4,7 @@
  */
 
 import type { GameSort } from "./game-history";
+import { publicProfilePath } from "./public-profile";
 import type { PlayerRecord } from "./stats";
 import type { TrophyOwner } from "./trophies";
 
@@ -614,6 +615,12 @@ export type CommanderSearchResponse = { cards: CommanderCard[] };
 /** One player's page: everything the pod knows about that name, over every season. */
 export type PlayerStatsResponse = { stats: import("./stats").PlayerOverview };
 
+/**
+ * One account's public profile, by the two names in its address (`PublicProfileResponse`).
+ * It is not attached to any pod: it shows the account over every pod it has a name in.
+ */
+export type { ProfilePod, PublicProfile, PublicProfileResponse } from "./public-profile";
+
 /** Whether a personal link can still be used to claim a name. */
 export type ClaimStatusResponse = {
   player: PlayerSummary;
@@ -804,6 +811,12 @@ export const API = {
   player: (slug: string, playerId: string) => `${API.players(slug)}/${encodeURIComponent(playerId)}`,
   /** One player's page over every season (`PlayerStatsResponse`). */
   playerStats: (slug: string, playerId: string) => `${API.player(slug, playerId)}/stats`,
+  /**
+   * One account's public profile (`PublicProfileResponse`), by the display name
+   * and hashtag name in its address. Public, and not attached to any pod.
+   */
+  publicProfile: (displayName: string, hashtag: string) =>
+    `/api${publicProfilePath(displayName, hashtag)}`,
   access: (slug: string) => `${API.pod(slug)}/access`,
   /** A season's standings, commanders and pairs; `ALL_SEASONS` asks for every season together. */
   stats: (slug: string, seasonId?: string) =>

@@ -242,17 +242,13 @@ export function PlayerPreviewProvider({
   );
 }
 
-/** A player's name with their portrait, opening the preview on hover, focus or click. */
-export function PlayerName({
-  playerId,
-  className,
-  face = true,
-}: {
-  playerId: string;
-  className?: string;
-  /** False leaves the portrait out, for a name whose face already stands beside it. */
-  face?: boolean;
-}) {
+/**
+ * The trigger shared by a player's name and a player's avatar: the 320ms
+ * hover-or-focus delay, the click that holds the preview open, and the
+ * preview's own closing jobs. Returns null when no player of that id is on
+ * the page, so a caller can draw nothing (or its own fallback) instead.
+ */
+function usePlayerTrigger(playerId: string) {
   const context = useContext(PlayerPreviewContext);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const openTimer = useRef<number | null>(null);
@@ -264,13 +260,13 @@ export function PlayerName({
     [],
   );
 
-  if (!context) return <span className={className}>Unknown player</span>;
+  if (!context) return null;
   const previewContext = context;
   const player = previewContext.players.find((candidate) => candidate.id === playerId);
-  if (!player) return <span className={className}>Unknown player</span>;
+  if (!player) return null;
 
-  const activeHere = previewContext.active?.playerId === playerId && previewContext.active.anchor === buttonRef.current;
-  const accent = resolveAccent(player.accent, previewContext.podAccent);
+  const activeHere =
+    previewContext.active?.playerId === playerId && previewContext.active.anchor === buttonRef.current;
 
   function clearOpenTimer() {
     if (openTimer.current !== null) {
@@ -286,10 +282,53 @@ export function PlayerName({
     }, 320);
   }
 
-  function leave() {
+  function onMouseEnter() {
+    scheduleOpen("hover");
+  }
+
+  function onMouseLeave() {
     clearOpenTimer();
     previewContext.scheduleClose();
   }
+
+  function onFocus() {
+    if (previewContext.isFocusSuppressed()) return;
+    scheduleOpen("focus");
+  }
+
+  function onBlur() {
+    clearOpenTimer();
+    previewContext.scheduleClose();
+  }
+
+  function onClick() {
+    clearOpenTimer();
+    if (activeHere && previewContext.active?.locked) {
+      previewContext.close();
+      return;
+    }
+    previewContext.open(playerId, buttonRef.current!, "click");
+  }
+
+  return { context: previewContext, player, buttonRef, activeHere, onMouseEnter, onMouseLeave, onFocus, onBlur, onClick };
+}
+
+/** A player's name with their portrait, opening the preview on hover, focus or click. */
+export function PlayerName({
+  playerId,
+  className,
+  face = true,
+}: {
+  playerId: string;
+  className?: string;
+  /** False leaves the portrait out, for a name whose face already stands beside it. */
+  face?: boolean;
+}) {
+  const trigger = usePlayerTrigger(playerId);
+  if (!trigger) return <span className={className}>Unknown player</span>;
+
+  const { context, player, buttonRef, activeHere } = trigger;
+  const accent = resolveAccent(player.accent, context.podAccent);
 
   return (
     <>
@@ -303,29 +342,54 @@ export function PlayerName({
           "inline-flex max-w-full items-center gap-2 text-left hover:underline hover:underline-offset-4 focus-visible:underline",
           className,
         )}
-        onMouseEnter={() => scheduleOpen("hover")}
-        onMouseLeave={leave}
-        onFocus={() => {
-          if (previewContext.isFocusSuppressed()) return;
-          scheduleOpen("focus");
-        }}
-        onBlur={() => {
-          clearOpenTimer();
-          previewContext.scheduleClose();
-        }}
-        onClick={() => {
-          clearOpenTimer();
-          if (activeHere && previewContext.active?.locked) {
-            previewContext.close();
-            return;
-          }
-          previewContext.open(playerId, buttonRef.current!, "click");
-        }}
+        onMouseEnter={trigger.onMouseEnter}
+        onMouseLeave={trigger.onMouseLeave}
+        onFocus={trigger.onFocus}
+        onBlur={trigger.onBlur}
+        onClick={trigger.onClick}
       >
         {face ? <PlayerFace player={player} accent={accent} /> : null}
         <span className="min-w-0 break-words">{player.name}</span>
       </button>
-      {activeHere ? <PlayerPreviewPanel active={previewContext.active!} /> : null}
+      {activeHere && context.active ? <PlayerPreviewPanel active={context.active} /> : null}
+    </>
+  );
+}
+
+/**
+ * A player's avatar alone, opening the same preview as their name: the top
+ * commanders stand their winners as faces, and a face is as pressable as a
+ * name. It is 44px on a phone, so it is a comfortable target there.
+ */
+export function PlayerAvatar({ playerId, className }: { playerId: string; className?: string }) {
+  const trigger = usePlayerTrigger(playerId);
+  if (!trigger) return null;
+
+  const { context, player, buttonRef, activeHere } = trigger;
+  const accent = resolveAccent(player.accent, context.podAccent);
+
+  return (
+    <>
+      <button
+        ref={buttonRef}
+        type="button"
+        aria-haspopup="dialog"
+        aria-expanded={activeHere}
+        aria-controls={activeHere ? "player-preview" : undefined}
+        aria-label={`${player.name}: open the player card`}
+        className={cn(
+          "inline-flex min-h-11 min-w-11 items-center justify-center p-1.5 hover:bg-(--surface) md:min-h-10 md:min-w-10 md:p-1",
+          className,
+        )}
+        onMouseEnter={trigger.onMouseEnter}
+        onMouseLeave={trigger.onMouseLeave}
+        onFocus={trigger.onFocus}
+        onBlur={trigger.onBlur}
+        onClick={trigger.onClick}
+      >
+        <PlayerFace player={player} accent={accent} />
+      </button>
+      {activeHere && context.active ? <PlayerPreviewPanel active={context.active} /> : null}
     </>
   );
 }
@@ -454,7 +518,7 @@ function PlayerPreviewPanel({ active }: { active: ActivePreview }) {
         </Button>
         <Button variant="pixel-outline" size="lg" className="h-11 px-3 md:h-10" asChild>
           <Link to={context.playerHref(player.id)} onClick={context.close}>
-            Open player page
+            Open profile
           </Link>
         </Button>
       </div>

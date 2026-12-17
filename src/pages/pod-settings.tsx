@@ -37,6 +37,7 @@ import {
   type PodDetailsValues,
 } from "@/lib/pod-settings";
 import { podPath } from "@/lib/pod-view";
+import { publicProfilePathForPlayer } from "@/lib/player-links";
 import { accentStyle, patternStyle, podSkinOf } from "@/lib/pod-skin";
 import { playTap } from "@/lib/sound";
 import { POD_SETTINGS_SECTIONS } from "@/lib/section-pill";
@@ -1170,7 +1171,10 @@ export function PodSettingsPage() {
                             <>
                               Roster name:{" "}
                               <Link
-                                to={`${podPath(slug)}/players/${encodeURIComponent(member.player.id)}`}
+                                to={
+                                  publicProfilePathForPlayer(member.player) ??
+                                  `${podPath(slug)}/players/${encodeURIComponent(member.player.id)}`
+                                }
                                 className="font-bold text-foreground underline underline-offset-4"
                               >
                                 {member.player.name}

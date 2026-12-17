@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, Navigate, useParams } from "react-router";
 
 import { AwardScreen } from "@/components/awards/award-screen";
 import { Breadcrumbs } from "@/components/breadcrumbs";
@@ -10,7 +10,7 @@ import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { ErrorPanel, LoadingPanel, MissingScreen } from "@/components/status-panels";
 import { Button } from "@/components/ui/button";
 import { api, isApiRequestError, messageForError } from "@/lib/api";
-import { playerPagePath } from "@/lib/claim-token";
+import { playerHrefInPod, publicProfilePathForPlayer } from "@/lib/player-links";
 import { podBannerFigures } from "@/lib/pod-banner-view";
 import { playerAccent } from "@/lib/player-page-view";
 import { accentStyle, podSkinOf } from "@/lib/pod-skin";
@@ -168,6 +168,10 @@ export function PlayerPage() {
   }
 
   const player = overview.player;
+  // A claimed name belongs to an account, whose one page is its public profile.
+  // This pod's page now stands only for a name nobody has claimed.
+  const profilePath = publicProfilePathForPlayer(player);
+  if (profilePath) return <Navigate to={profilePath} replace />;
   const skin = podSkinOf(pod);
 
   return (
@@ -215,7 +219,7 @@ export function PlayerPage() {
           trophyStatus={trophyStatus}
           trophyError={trophyError}
           onRetryTrophies={() => setTrophyReload((current) => current + 1)}
-          playerHref={(id) => playerPagePath(slug, id)}
+          playerHref={(id) => playerHrefInPod(players, slug, id)}
           podAccent={skin.accent}
           onReplay={(state) => setAwardsToPlay([replayAward(state, String(Date.now()))])}
         />

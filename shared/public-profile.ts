@@ -1,0 +1,88 @@
+/**
+ * An account's public profile: its own page, not attached to any pod. It is
+ * reached by the account's two names and shows the same figures the account's
+ * claimed names already show on their pods' public pages.
+ *
+ * The address is built from the display name and the hashtag name, each
+ * encoded, so `Vito#the_Powerful` lives at `/u/Vito/the_Powerful`. The API
+ * matches the two parts ignoring case, the way account IDs are unique.
+ */
+import type {
+  AccountIdentity,
+  PlayerCard,
+  PlayerProgress,
+  PlayerSummary,
+  PodSummary,
+} from "./api";
+import { splitAccountId } from "./account-name";
+import type { PlayerRecord } from "./stats";
+
+/** The first part of a public profile's address. The demo pod's profiles live under its own root. */
+export const PUBLIC_PROFILE_ROOT = "/u";
+
+/** The public profile address of an account, for example `/u/Vito/the_Powerful`. */
+export function publicProfilePath(
+  displayName: string,
+  hashtag: string,
+  root: string = PUBLIC_PROFILE_ROOT,
+): string {
+  return `${root}/${encodeURIComponent(displayName)}/${encodeURIComponent(hashtag)}`;
+}
+
+/** The two parts of an account ID, or null when it is not shaped like one (or there is none). */
+export function publicProfileParts(
+  accountId: string | null | undefined,
+): { displayName: string; hashtag: string } | null {
+  return accountId ? splitAccountId(accountId) : null;
+}
+
+/**
+ * The public profile address of an account ID, or null for an account that has
+ * no ID yet: such an account has no public profile to link to.
+ */
+export function publicProfilePathForAccountId(accountId: string | null | undefined): string | null {
+  const parts = publicProfileParts(accountId);
+  return parts ? publicProfilePath(parts.displayName, parts.hashtag) : null;
+}
+
+/** The two parts of a public profile address, decoded, or null when the address is not one. */
+export function publicProfilePartsFromPath(
+  pathname: string,
+): { displayName: string; hashtag: string } | null {
+  const match = /^\/u\/([^/]+)\/([^/]+)\/?$/.exec(pathname);
+  if (!match?.[1] || !match[2]) return null;
+  try {
+    return { displayName: decodeURIComponent(match[1]), hashtag: decodeURIComponent(match[2]) };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * One pod on an account's profile: the pod, the name the account has there,
+ * the pod's roster (which draws its banner) and the name's record in the pod.
+ */
+export type ProfilePod = {
+  pod: PodSummary;
+  /** The roster name this account claimed in the pod, or null when it only has a role there. */
+  player: PlayerSummary | null;
+  /** The pod's roster, for drawing the banner. Public, like the pod's standings. */
+  players: PlayerSummary[];
+  /** The claimed name's record over every season in the pod, or null without a name. */
+  record: PlayerRecord | null;
+};
+
+/** Everything a public profile page shows about one account. It carries no email and nothing private. */
+export type PublicProfile = {
+  identity: AccountIdentity;
+  /** The level, title and lifetime facts: the same figures a claimed name carries. */
+  progress: PlayerProgress;
+  /** The account's player card: the one it saved, or the default one until it does. */
+  card: PlayerCard;
+  /** The account's record over every pod it has a name in, counted together. */
+  totals: PlayerRecord;
+  /** Newest pod first, one entry for each pod the account has a name in. */
+  pods: ProfilePod[];
+};
+
+export type PublicProfileResponse = { profile: PublicProfile };

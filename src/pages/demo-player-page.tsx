@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, Navigate, useParams } from "react-router";
 
 import { AwardScreen } from "@/components/awards/award-screen";
 import { Breadcrumbs } from "@/components/breadcrumbs";
@@ -10,6 +10,7 @@ import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { MissingScreen } from "@/components/status-panels";
 import { Button } from "@/components/ui/button";
 import { DEMO_GAMES, DEMO_PLAYERS, DEMO_POD, DEMO_TROPHY_DATA } from "@/lib/demo";
+import { demoPlayerHref as demoPlayerHrefIn, demoPublicProfilePathForPlayer } from "@/lib/player-links";
 import { podBannerFigures } from "@/lib/pod-banner-view";
 import { playerAccent } from "@/lib/player-page-view";
 import { accentStyle, podSkinOf } from "@/lib/pod-skin";
@@ -38,14 +39,14 @@ export function DemoPlayerPage() {
 
   useDocumentTitle(player ? `${player.name} · demo · MTGPod` : "Demo player · MTGPod");
 
-  const demoPlayerHref = (id: string) => `/demo/players/${encodeURIComponent(id)}`;
+  const demoPlayerHref = (id: string) => demoPlayerHrefIn(DEMO_PLAYERS, id);
 
   if (!player || !overview) {
     return (
       <MissingScreen title="No demo player at this address" account={false}>
         <p>
-          The demo pod has six players, and none of them uses that address. The names on its standings and game log all
-          lead to their own demo pages.
+          The demo pod has six players, and none of them uses that address. The names on its standings and game log lead
+          to their own profiles or their demo pages.
         </p>
         <p>
           <Link to="/demo" className="underline underline-offset-4 hover:text-foreground">
@@ -56,6 +57,10 @@ export function DemoPlayerPage() {
       </MissingScreen>
     );
   }
+
+  // A claimed demo name leads to its demo public profile, as a real claimed name does.
+  const profilePath = demoPublicProfilePathForPlayer(player);
+  if (profilePath) return <Navigate to={profilePath} replace />;
 
   return (
     <div

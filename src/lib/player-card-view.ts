@@ -24,6 +24,7 @@ import type {
 import { DEFAULT_PLAYER_CARD } from "@shared/api";
 import { titleForAccountId } from "@shared/account-name";
 import { levelFor, titleFor } from "@shared/level";
+import type { PublicProfile } from "@shared/public-profile";
 import type { PlayerRecord } from "@shared/stats";
 
 import { hashUnit, seedHash } from "@/lib/banner/random";
@@ -147,27 +148,83 @@ export function profilePlayerCard(
   accent: PodAccent = "gold",
   identity: AccountIdentity | null = profile.identity,
 ): PlayerCardView {
-  const level = levelFor(profile.experience);
+  return accountPlayerCard(
+    {
+      identity: profile.identity,
+      displayName: profile.user.name,
+      experience: profile.experience,
+      card: profile.card,
+      trophies: profile.trophies,
+      totals: profile.totals,
+    },
+    card,
+    accent,
+    identity,
+  );
+}
+
+/** The facts an account's card is drawn from, wherever the account is shown. */
+export type AccountCardFacts = {
+  identity: AccountIdentity | null;
+  /** The name the card falls back to while the account has no ID. */
+  displayName: string;
+  experience: number;
+  card: PlayerCard;
+  trophies: number;
+  totals: PlayerRecord;
+};
+
+/**
+ * An account's card from its facts, with the card and the identity they may
+ * have changed in hand: the saved card, or the draft the tool is editing.
+ */
+export function accountPlayerCard(
+  facts: AccountCardFacts,
+  card: PlayerCard = facts.card,
+  accent: PodAccent = "gold",
+  identity: AccountIdentity | null = facts.identity,
+): PlayerCardView {
+  const level = levelFor(facts.experience);
   const colors = orderedColors(card.colors);
   return {
     claimed: true,
-    title: identity ? titleForAccountId(identity.accountId) : profile.user.name,
+    title: identity ? titleForAccountId(identity.accountId) : facts.displayName,
     accountId: identity?.accountId ?? null,
     cost: { generic: level, colors },
     subtype: titleFor(level),
     flavor: card.flavor,
-    power: profile.totals.wins,
-    toughness: profile.totals.games,
-    trophies: profile.trophies,
+    power: facts.totals.wins,
+    toughness: facts.totals.games,
+    trophies: facts.trophies,
     art: card.art,
     avatar: cardParts(card),
     symbol: {
       kind: "expansion",
-      symbol: expansionSymbolFor(profile.identity?.accountId ?? profile.user.name),
+      symbol: expansionSymbolFor(identity?.accountId ?? facts.displayName),
     },
     frame: frameFor(colors),
     accent,
   };
+}
+
+/** The card a public profile shows: its level, title and lifetime facts come from the profile. */
+export function publicProfilePlayerCard(
+  profile: PublicProfile,
+  accent: PodAccent = "gold",
+): PlayerCardView {
+  return accountPlayerCard(
+    {
+      identity: profile.identity,
+      displayName: profile.identity.displayName,
+      experience: profile.progress.points,
+      card: profile.card,
+      trophies: profile.progress.trophies,
+      totals: profile.totals,
+    },
+    profile.card,
+    accent,
+    profile.identity,
+  );
 }
 
 const COLOR_NAMES: Readonly<Record<ManaColor, string>> = {

@@ -29,7 +29,7 @@ import { ErrorPanel, LoadingPanel, MissingScreen } from "@/components/status-pan
 import { Button } from "@/components/ui/button";
 import { api, isApiRequestError, messageForError } from "@/lib/api";
 import { boardMovement, preferMovement, type BoardMovement } from "@/lib/board-movement";
-import { playerPagePath } from "@/lib/claim-token";
+import { playerHrefInPod } from "@/lib/player-links";
 import {
   DEFAULT_HISTORY_CHOICES,
   EVERY_SEASON_LABEL,
@@ -694,7 +694,7 @@ export function PodPage() {
   // The season the history reads may be another one than the standings show.
   const shownSeasonId = historySeasonId(historyChoices, seasonId ?? "");
   const hasGamesElsewhere = shownSeasonId !== null && pod.seasonIds.some((id) => id !== shownSeasonId);
-  const playerHref = (playerId: string) => playerPagePath(slug, playerId);
+  const playerHref = (playerId: string) => playerHrefInPod(players, slug, playerId);
   const skin = podSkinOf(pod);
   const figures = podBannerFigures(players, skin);
   const maySetBanner = canSetPodBanner(access);

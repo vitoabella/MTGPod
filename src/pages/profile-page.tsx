@@ -2,11 +2,10 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 
 import { AccentPicker } from "@/components/pod-skin-picker";
+import { AccountPodRow, AccountTotals } from "@/components/account-profile";
 import { PlayerCard, cardScaleFor } from "@/components/player-card";
 import { PlayerCardEditor } from "@/components/player-card-editor";
-import { PodBanner } from "@/components/pod-banner";
 import { Breadcrumbs } from "@/components/breadcrumbs";
-import { RateBar } from "@/components/rate-bar";
 import { SectionHeading } from "@/components/section-heading";
 import { ErrorPanel, LoadingPanel } from "@/components/status-panels";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
@@ -15,12 +14,12 @@ import { api, isApiRequestError, messageForError } from "@/lib/api";
 import { authHref } from "@/lib/auth-validation";
 import { useSession } from "@/lib/auth-client";
 import { playerPagePath } from "@/lib/claim-token";
+import { publicProfilePathForPlayer } from "@/lib/player-links";
 import { roleDescription, roleLabel } from "@/lib/membership";
-import { podBannerFigures } from "@/lib/pod-banner-view";
 import { profilePlayerCard } from "@/lib/player-card-view";
 import { accentStyle, podSkinOf } from "@/lib/pod-skin";
 import { podPath } from "@/lib/pod-view";
-import { rateLabel, recordLine } from "@/lib/profile-view";
+import { recordLine } from "@/lib/profile-view";
 import {
   hasPlayerNameErrors,
   mapPlayerNameErrors,
@@ -51,7 +50,6 @@ const LABEL = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft";
 const FIELD =
   "h-11 w-full border-2 border-border bg-background px-2 text-base text-foreground placeholder:text-ink-faint focus-visible:border-foreground md:h-10";
 const FIELD_ERROR = "border-2 border-destructive px-2 py-1.5 text-[13px] leading-snug text-destructive";
-const NUMERAL = "mt-1 font-display text-5xl leading-none";
 
 /** The accent the player card is previewed in: the look the design starts with. */
 const PREVIEW_ACCENT = "gold";
@@ -296,23 +294,7 @@ export function ProfilePage() {
         <section aria-labelledby="profile-record-heading" className="mt-10">
           <SectionHeading id="profile-record-heading">Your record</SectionHeading>
           <p className="mt-2 text-[15px] text-ink-soft">Every game recorded under a name you have claimed, in every pod.</p>
-          <div className="mt-4 grid gap-3 sm:grid-cols-3">
-            <div className="border-2 border-border p-3">
-              <p className={LABEL}>Games</p>
-              <p className={NUMERAL}>{profile.totals.games}</p>
-            </div>
-            <div className="border-2 border-border p-3">
-              <p className={LABEL}>Wins</p>
-              <p className={cn(NUMERAL, "text-[var(--pod-accent)]")}>{profile.totals.wins}</p>
-            </div>
-            <div className="border-2 border-border p-3">
-              <p className={LABEL}>Win rate</p>
-              <div className="mt-2 flex flex-wrap items-center gap-2">
-                <RateBar value={profile.totals.rate} />
-                <span className="text-[15px] text-ink-soft">{rateLabel(profile.totals.rate)}</span>
-              </div>
-            </div>
-          </div>
+          <AccountTotals totals={profile.totals} trophies={profile.trophies} className="mt-4" />
 
           <ul aria-label="Your record in each pod" className="mt-3 border-t-2 border-foreground">
             {profile.pods.map((membership) => (
@@ -322,7 +304,7 @@ export function ProfilePage() {
               >
                 {membership.player ? (
                   <Link
-                    to={playerPagePath(membership.pod.slug, membership.player.id)}
+                    to={publicProfilePathForPlayer(membership.player) ?? playerPagePath(membership.pod.slug, membership.player.id)}
                     className="text-base font-bold uppercase tracking-wide hover:underline hover:underline-offset-4"
                   >
                     {membership.player.name} <span className="font-normal normal-case tracking-normal">in</span>{" "}
@@ -362,67 +344,32 @@ function ProfilePodRow({
   onToggleEdit: () => void;
   onNameSaved: (slug: string, player: PlayerSummary) => void;
 }) {
-  const { pod, player, players, record, role } = membership;
-  const skin = podSkinOf(pod);
+  const { pod, player, role } = membership;
   const podLink = podPath(pod.slug);
+  const nameHref = player
+    ? (publicProfilePathForPlayer(player) ?? playerPagePath(pod.slug, player.id))
+    : null;
 
   return (
-    <li className="border-b-2 border-border py-4">
-      <Link
-        to={podLink}
-        aria-label={`Open ${pod.name}`}
-        className="block focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2"
-      >
-        <PodBanner
-          scene={pod.banner.scene}
-          figures={podBannerFigures(players, skin)}
-          animate={animate}
-          shape="strip"
-          name={pod.name}
-          className="border-2 border-border"
-        />
-      </Link>
-      <div className="mt-3 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <Link
-              to={podLink}
-              className="text-base font-bold uppercase tracking-wide hover:underline hover:underline-offset-4"
-            >
-              {pod.name}
-            </Link>
-            <span className="border border-border px-1.5 py-0.5 text-[13px] font-bold uppercase tracking-[0.06em] text-ink-soft">
-              {role ? roleLabel(role) : "No role"}
-            </span>
-            {pod.isPrivate ? (
-              <span className="text-[13px] uppercase tracking-[0.06em] text-ink-faint">Private</span>
-            ) : null}
-          </div>
-          <p className="mt-1 text-[15px] text-ink-soft">
-            {role
-              ? roleDescription(role)
-              : "This account claimed a roster name here, without a pod role."}
-          </p>
-          <p className="mt-1 text-[15px] text-ink-soft">
-            {player ? (
-              <>
-                Your name here:{" "}
-                <Link
-                  to={playerPagePath(pod.slug, player.id)}
-                  className="font-bold text-foreground underline underline-offset-4"
-                >
-                  {player.name}
-                </Link>
-                {record ? <span className="text-ink-faint"> · {recordLine(record)}</span> : null}
-              </>
-            ) : (
-              <span className="text-ink-faint">
-                No roster name claimed yet. Ask the pod&rsquo;s owner for a personal link.
-              </span>
-            )}
-          </p>
-        </div>
-        <div className="flex shrink-0 flex-wrap gap-2">
+    <AccountPodRow
+      entry={membership}
+      animate={animate}
+      playerHref={nameHref ? () => nameHref : undefined}
+      headingExtra={
+        <span className="border border-border px-1.5 py-0.5 text-[13px] font-bold uppercase tracking-[0.06em] text-ink-soft">
+          {role ? roleLabel(role) : "No role"}
+        </span>
+      }
+      note={
+        <>
+          {role
+            ? roleDescription(role)
+            : "This account claimed a roster name here, without a pod role."}
+          {player ? null : " Ask the pod's owner for a personal link."}
+        </>
+      }
+      actions={
+        <>
           {player ? (
             <Button
               variant="pixel-outline"
@@ -437,8 +384,9 @@ function ProfilePodRow({
           <Button variant="pixel-outline" size="lg" className="h-11 px-3 md:h-10" asChild>
             <Link to={podLink}>Open pod</Link>
           </Button>
-        </div>
-      </div>
+        </>
+      }
+    >
       {editing && player ? (
         <PlayerNameForm
           membership={membership}
@@ -447,7 +395,7 @@ function ProfilePodRow({
           onClose={onToggleEdit}
         />
       ) : null}
-    </li>
+    </AccountPodRow>
   );
 }
 

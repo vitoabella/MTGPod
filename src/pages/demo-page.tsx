@@ -22,6 +22,7 @@ import { Standings } from "@/components/standings";
 import { TrophyCase } from "@/components/trophy-case";
 import { Button } from "@/components/ui/button";
 import { DEMO_GAMES, DEMO_LEADERBOARD_PLACE, DEMO_PLAYERS, DEMO_POD, DEMO_TROPHY_DATA, DEMO_UNSEEN_GAME_ID } from "@/lib/demo";
+import { demoPlayerHref as demoPlayerHrefIn } from "@/lib/player-links";
 import {
   DEFAULT_HISTORY_CHOICES,
   EVERY_SEASON_LABEL,
@@ -68,7 +69,7 @@ export function DemoPage() {
 
   useDocumentTitle("Thursday Night Pod · demo · MTGPod");
 
-  const demoPlayerHref = (playerId: string) => `/demo/players/${encodeURIComponent(playerId)}`;
+  const demoPlayerHref = (playerId: string) => demoPlayerHrefIn(DEMO_PLAYERS, playerId);
   const availableSeasonIds = useMemo(() => {
     const ids = [...DEMO_POD.seasonIds];
     if (extraSeasonId && !ids.includes(extraSeasonId)) ids.push(extraSeasonId);
