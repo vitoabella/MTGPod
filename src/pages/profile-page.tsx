@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 
 import { AccentPicker } from "@/components/pod-skin-picker";
 import { AccountPodRow, AccountTotals } from "@/components/account-profile";
@@ -11,6 +11,8 @@ import { ErrorPanel, LoadingPanel } from "@/components/status-panels";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
 import { api, isApiRequestError, messageForError } from "@/lib/api";
+import { PROFILE_PODS_ANCHOR } from "@/lib/account-corner-view";
+import { rememberAccountCard } from "@/lib/account-summary";
 import { authHref } from "@/lib/auth-validation";
 import { useSession } from "@/lib/auth-client";
 import { playerPagePath } from "@/lib/claim-token";
@@ -57,6 +59,7 @@ const PREVIEW_ACCENT = "gold";
 export function ProfilePage() {
   const { data: session, isPending, refetch } = useSession();
   const reducedMotion = useReducedMotion();
+  const location = useLocation();
   const [status, setStatus] = useState<ProfileStatus>("loading");
   const [profile, setProfile] = useState<MeResponse | null>(null);
   const [pageError, setPageError] = useState("");
@@ -99,6 +102,15 @@ export function ProfilePage() {
     return () => controller.abort();
   }, [session?.user, isPending, reload]);
 
+  /** My Pods links to the pods section; once it has loaded, bring it up under the bar. */
+  useEffect(() => {
+    if (status !== "ready" || location.hash !== `#${PROFILE_PODS_ANCHOR}`) return;
+    document.getElementById(PROFILE_PODS_ANCHOR)?.scrollIntoView({
+      block: "start",
+      behavior: reducedMotion ? "auto" : "smooth",
+    });
+  }, [status, location.hash, reducedMotion]);
+
   /**
    * A saved card stands for the account in every pod it has a name in, so
    * each banner takes its new character at once.
@@ -119,6 +131,8 @@ export function ProfilePage() {
           }
       : current,
     );
+    // The top bar's avatar is the same character, and it changes with the card.
+    rememberAccountCard(card);
   }
 
   /** New names stand for the account at once, and the header's session catches up. */
@@ -204,13 +218,7 @@ export function ProfilePage() {
 
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground" style={accentStyle(PREVIEW_ACCENT)}>
-      <SiteHeader
-        action={
-          <Button variant="pixel-outline" size="lg" className="h-11 px-3 md:h-10" asChild>
-            <Link to="/create">Create a pod</Link>
-          </Button>
-        }
-      />
+      <SiteHeader />
 
       <main id="content" className="mx-auto w-full max-w-4xl flex-1 px-4 py-8 md:px-6 md:py-12">
         <Breadcrumbs items={[{ label: "Home", to: "/" }, { label: "My profile" }]} className="mb-4" />
@@ -248,7 +256,7 @@ export function ProfilePage() {
           )}
         </section>
 
-        <section aria-labelledby="profile-pods-heading" className="mt-10">
+        <section id={PROFILE_PODS_ANCHOR} aria-labelledby="profile-pods-heading" className="mt-10 scroll-mt-4">
           <SectionHeading
             id="profile-pods-heading"
             actions={

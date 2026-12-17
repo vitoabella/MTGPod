@@ -1,11 +1,10 @@
-import { useState, type ReactNode } from "react";
-import { Link, useLocation, useNavigate } from "react-router";
+import type { ReactNode } from "react";
+import { Link } from "react-router";
 
+import { AccountCorner } from "@/components/account-corner";
 import { SoundToggle } from "@/components/awards/sound-toggle";
 import { Button } from "@/components/ui/button";
 import { VisitorOnly } from "@/components/visitor-only";
-import { signOut, useSession } from "@/lib/auth-client";
-import { authHref } from "@/lib/auth-validation";
 import { PODS_BOARD_NAME } from "@/lib/leaderboard-view";
 import { cn } from "@/lib/utils";
 
@@ -40,54 +39,6 @@ type SiteHeaderProps = {
   account?: boolean;
 };
 
-/** The account corner: a quiet sign-in link, or the visitor's name and its two actions. */
-function HeaderAccount() {
-  const { data: session, isPending } = useSession();
-  const location = useLocation();
-  const navigate = useNavigate();
-  const [signingOut, setSigningOut] = useState(false);
-
-  if (isPending) return null;
-
-  if (!session?.user) {
-    const here = `${location.pathname}${location.search}`;
-    return (
-      <Link to={authHref("signin", here)} className={NAV_LINK}>
-        Sign in
-      </Link>
-    );
-  }
-
-  async function handleSignOut() {
-    if (signingOut) return;
-    setSigningOut(true);
-    try {
-      await signOut();
-    } finally {
-      // A fresh load drops everything the signed-in account was allowed to see.
-      navigate(0);
-    }
-  }
-
-  return (
-    <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-1">
-      <span
-        className="max-w-[12rem] truncate text-[13px] font-bold uppercase tracking-[0.08em] text-foreground"
-        title={session.user.name}
-      >
-        <span className="sr-only">Display name: </span>
-        {session.user.name}
-      </span>
-      <Link to="/me" className={NAV_LINK}>
-        My profile
-      </Link>
-      <button type="button" onClick={() => void handleSignOut()} className={NAV_LINK} disabled={signingOut}>
-        {signingOut ? "Signing out…" : "Sign out"}
-      </button>
-    </div>
-  );
-}
-
 /** Draws what it is given. Stands in for the visitor's part of the bar on the demo, which asks no session. */
 function Always({ children }: { children: ReactNode }) {
   return <>{children}</>;
@@ -110,7 +61,7 @@ function DemoPodAction() {
  * signed in, gets the link to the Pods board beside the wordmark and, where the
  * page asks for it, the demo pod; the wordmark leads to the front door. An
  * account gets neither, because its wordmark already leads to the Pods board:
- * its corner is its name, My profile and Sign out.
+ * its corner is My Pods and its avatar.
  */
 export function SiteHeader({
   nav,
@@ -145,12 +96,18 @@ export function SiteHeader({
           MTGPod
         </Link>
         <Visitor>
-          <Link to="/leaderboard" className={cn(NAV_LINK, "shrink-0")}>
+          <Link
+            to="/leaderboard"
+            className={cn(NAV_LINK, "inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center md:min-h-10 md:min-w-0")}
+          >
             {PODS_BOARD_NAME}
           </Link>
         </Visitor>
         {nav ? (
-          <nav aria-label="Sections" className="order-last flex w-full items-center gap-5 md:order-none md:ml-6 md:w-auto">
+          <nav
+            aria-label="Sections"
+            className="order-last flex w-full items-center gap-5 max-md:[&_a]:flex max-md:[&_a]:min-h-11 max-md:[&_a]:min-w-11 max-md:[&_a]:items-center max-md:[&_a]:justify-center md:order-none md:ml-6 md:w-auto"
+          >
             {nav}
           </nav>
         ) : null}
@@ -163,7 +120,7 @@ export function SiteHeader({
           ) : null}
           <SoundToggle />
           {account ? (
-            <HeaderAccount />
+            <AccountCorner />
           ) : (
             <span className="text-[13px] font-bold uppercase tracking-[0.08em] text-ink-faint">Demo</span>
           )}
