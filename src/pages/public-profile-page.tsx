@@ -9,6 +9,7 @@ import { api, isApiRequestError, messageForError } from "@/lib/api";
 import { accentStyle } from "@/lib/pod-skin";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { useReducedMotion } from "@/lib/use-reduced-motion";
+import { titleForAccount } from "@shared/account-name";
 import type { PublicProfile } from "@shared/public-profile";
 
 type ProfileStatus = "loading" | "ready" | "missing" | "error";
@@ -111,7 +112,10 @@ export function PublicProfilePage() {
 
       <main id="content" className="mx-auto w-full max-w-4xl flex-1 px-4 py-8 md:px-6 md:py-12">
         <Breadcrumbs
-          items={[{ label: "Home", to: "/" }, { label: profile.identity.displayName }]}
+          items={[
+            { label: "Home", to: "/" },
+            { label: titleForAccount(profile.identity.displayName, profile.identity.hashtag) },
+          ]}
           className="mb-4"
         />
         <PublicProfileView profile={profile} animate={!reducedMotion} />

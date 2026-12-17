@@ -6,6 +6,7 @@ import { PodStatisticsView } from "@/components/statistics-view";
 import { NAV_LINK, SiteFooter, SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
 import { DEMO_GAMES, DEMO_PLAYERS, DEMO_POD } from "@/lib/demo";
+import { demoPlayerHref } from "@/lib/player-links";
 import { podSkinOf, podSkinStyle } from "@/lib/pod-skin";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { computePodStatistics } from "@shared/stats";
@@ -60,7 +61,7 @@ export function DemoStatsPage() {
           <PodStatisticsView
             statistics={statistics}
             players={DEMO_PLAYERS}
-            playerHref={(playerId) => `/demo/players/${encodeURIComponent(playerId)}`}
+            playerHref={(playerId) => demoPlayerHref(DEMO_PLAYERS, playerId)}
             podAccent={DEMO_SKIN.accent}
           />
         </div>

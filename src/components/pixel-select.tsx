@@ -68,10 +68,18 @@ export function PixelSelect({
 
   const selected = options.find((option) => option.value === value) ?? options[0];
 
+  // The highlighted choice is kept inside the list itself. `scrollIntoView`
+  // would also move the window when the field stands in a held season bar,
+  // whose painted place is far from its place in the page.
   useEffect(() => {
     if (!open) return;
-    const node = listRef.current?.querySelector<HTMLElement>(`[data-index="${active}"]`);
-    node?.scrollIntoView({ block: "nearest" });
+    const list = listRef.current;
+    const node = list?.querySelector<HTMLElement>(`[data-index="${active}"]`);
+    if (!list || !node) return;
+    const listBox = list.getBoundingClientRect();
+    const nodeBox = node.getBoundingClientRect();
+    if (nodeBox.top < listBox.top) list.scrollTop += nodeBox.top - listBox.top;
+    else if (nodeBox.bottom > listBox.bottom) list.scrollTop += nodeBox.bottom - listBox.bottom;
   }, [open, active]);
 
   useEffect(() => {
@@ -95,7 +103,9 @@ export function PixelSelect({
       setActive(index);
     }
     setOpen(false);
-    buttonRef.current?.focus();
+    // Returning focus must not scroll: on a held season bar the field's layout
+    // position is far above the window even while it stands at the top.
+    buttonRef.current?.focus({ preventScroll: true });
   }
 
   /** Typing jumps to the next choice whose label starts with the typed text. */
@@ -163,7 +173,7 @@ export function PixelSelect({
       case "Escape":
         event.preventDefault();
         setOpen(false);
-        buttonRef.current?.focus();
+        buttonRef.current?.focus({ preventScroll: true });
         return;
       case "Tab":
         setOpen(false);

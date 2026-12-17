@@ -168,6 +168,9 @@
 
   html {
     color-scheme: dark;
+    /* A page with a held season bar keeps its headings below it when an anchor
+       scrolls to them. The bar sets the height for as long as it is on the page. */
+    scroll-padding-top: var(--season-bar-height, 0px);
   }
 
   body {
@@ -536,6 +539,81 @@
   @media (min-width: 768px) {
     .board__window {
       --board-pad: 24px;
+    }
+  }
+
+  /* A season change redraws the figures in place. The window keeps the height
+     the visitor chose instead of letting the browser's scroll anchoring move
+     it when a board grows or shrinks. */
+  .hold-scroll {
+    overflow-anchor: none;
+  }
+
+  /* One closed game row is a fixed table: the same column tracks in every
+     row, so the toggle, date, winner, name, commander, the rest of the table,
+     the turn and the awards each start at the same distance from the left
+     however long a name is. A name too long for its track truncates, and never
+     moves the columns after it. On a phone whole columns move to a later line
+     in the same order, keeping the portraits of a column in one place. */
+  .game-row {
+    display: grid;
+    grid-template-columns: 3rem 2rem minmax(0, 1fr) auto;
+    grid-template-areas:
+      "date winner name name"
+      "commander commander commander commander"
+      "others others others turn"
+      "awards awards awards awards";
+    grid-template-rows: 2.75rem 1.5rem 2rem auto;
+    align-items: center;
+    column-gap: 4px;
+    row-gap: 4px;
+  }
+
+  .game-row > [data-column="date"] {
+    grid-area: date;
+  }
+
+  .game-row > [data-column="winner"] {
+    grid-area: winner;
+  }
+
+  .game-row > [data-column="name"] {
+    grid-area: name;
+  }
+
+  .game-row > [data-column="commander"] {
+    grid-area: commander;
+  }
+
+  .game-row > [data-column="others"] {
+    grid-area: others;
+  }
+
+  .game-row > [data-column="turn"] {
+    grid-area: turn;
+  }
+
+  .game-row > [data-column="awards"] {
+    grid-area: awards;
+    justify-self: end;
+  }
+
+  @media (min-width: 768px) {
+    .game-row {
+      grid-template-columns: 4rem 2rem 7rem minmax(0, 1fr) 9rem 8.375rem;
+      grid-template-areas:
+        "date winner name commander commander commander"
+        "others others others turn turn awards";
+      grid-template-rows: 2.75rem 2rem;
+      column-gap: 12px;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .game-row {
+      grid-template-columns: 4rem 2rem 7rem minmax(0, 1fr) 10rem 5rem 8.375rem;
+      grid-template-areas: "date winner name commander others turn awards";
+      grid-template-rows: 2.75rem;
     }
   }
 }

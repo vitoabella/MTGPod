@@ -76,6 +76,7 @@ Confirmed statistics:
 - Games played
 - The most-paired pair on the pod's page, as their games together out of the games of the period, such as 13/22
 - An All time choice at the end of the Season menu on a pod's page, which shows the standings, the top commanders and the most-paired pair over every season together
+- A season selector on a pod's page that stays within reach while the page is scrolled, and keeps the visitor's place on the page when another season is chosen
 - The person each player has played with the most, now on the statistics page
 - Each player's own record over every season: games, wins, commanders and tablemates
 - An account's record over every pod it has a name in, counted together and then pod by pod, on My profile
@@ -85,7 +86,7 @@ Confirmed statistics:
 
 Confirmed ways to read the games:
 
-- The game history is a list of one-line rows; a row opens to show everyone at the table with their commanders, who had a turn 1 Sol Ring, how the game was won, its bracket, the notes and its trophies. Five games show at a time, and a dated list is separated by month. A row opens by itself when the search finds its text only in the detail, or when the game was just saved.
+- The game history is a list of rows, each one line on a laptop (the toggle, the date, the winner's portrait and name, the commander, the other players' portraits, the turn and the awards, each in a column that keeps its place from row to row) and a few short lines on a phone. A row shows at most four trophies, and when a game earned more it shows three and a badge counting the rest, which lists them on hover. A row opens to show everyone at the table with their commanders, who had a turn 1 Sol Ring, how the game was won, its bracket, the notes and its trophies. Five games show at a time, and a dated list is separated by month. A row opens by itself when the search finds its text only in the detail, or when the game was just saved.
 - The game history can be searched by text, filtered by player, turn count and season, and sorted. The search, sort and a Filters button take one row; the other filters open in a panel. The choices stay in the page's address.
 - Whoever may record games in a pod can export all of its games as a CSV file, with the bracket in its column.
 - Hovering over, focusing or clicking a player's name shows the player's card, with a link to their full page. A name nobody has claimed yet has a card of its own: it is titled with the name and "the Unclaimed", costs only the generic mana of the level its points in that pod reach, is a Creature of type Unknown, shows its wins and games in that pod, counts the trophies it earned in that pod, and carries a joke about the game as its flavor text. Its set symbol is the core set of the season the name first played in; every season is numbered 1 until seasons are numbered. A claimed name's card carries a set symbol rolled for the account, the same in every pod.

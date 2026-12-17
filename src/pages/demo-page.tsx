@@ -6,14 +6,13 @@ import { Board } from "@/components/board";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { GameHistoryControls } from "@/components/game-history-controls";
 import { GameLog } from "@/components/game-log";
-import { Hint } from "@/components/hint";
-import { PixelSelect } from "@/components/pixel-select";
 import { PixelTooltip } from "@/components/pixel-tooltip";
 import { PlayerPreviewProvider } from "@/components/player-preview";
 import { PodBanner } from "@/components/pod-banner";
 import { PodRecord } from "@/components/pod-record";
 import { PodTrophyBadges } from "@/components/pod-trophy-badges";
 import { MostPaired, TopCommanders } from "@/components/pod-stats";
+import { SeasonBar } from "@/components/season-bar";
 import { SeasonCountdown } from "@/components/season-countdown";
 import { SectionHeading } from "@/components/section-heading";
 import { SectionPill } from "@/components/section-pill";
@@ -36,7 +35,7 @@ import {
   writeSeasonParam,
   type HistoryChoices,
 } from "@/lib/game-history-view";
-import { gameCountLabel, isAllTime, seasonByIdOrNull, seasonIdForDate, seasonOptions } from "@/lib/season-view";
+import { isAllTime, seasonByIdOrNull, seasonIdForDate, seasonOptions } from "@/lib/season-view";
 import { podSkinOf, podSkinStyle } from "@/lib/pod-skin";
 import { podBannerFigures } from "@/lib/pod-banner-view";
 import { sortGamesNewestFirst } from "@/lib/pod-view";
@@ -250,34 +249,23 @@ export function DemoPage() {
             </p>
           </div>
 
-          <div className="flex w-full flex-wrap items-start gap-3 sm:w-auto">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <span className="flex items-center gap-1.5">
-                <label htmlFor="season" className="text-[15px] text-ink-soft">
-                  Season
-                </label>
-                <Hint label="How the seasons run">
-                  Seasons run January–April, May–August and September–December.
-                </Hint>
-              </span>
-              <PixelSelect
-                id="season"
-                value={seasonId}
-                onChange={selectSeason}
-                ariaLabel="Season"
-                className="w-52"
-                options={switcherOptions.map((option) => ({ value: option.id, label: option.label }))}
-              />
-              <p className="text-[15px] text-ink-soft">{gameCountLabel(seasonGames.length)} played</p>
-            </div>
+          {/* The clock keeps its room on All time too, so choosing it does not move the band. */}
+          <div className="flex min-h-[4.5rem] w-full items-start sm:w-auto">
             {season ? <SeasonCountdown season={season} onOpenNextSeason={openNextSeason} /> : null}
           </div>
         </div>
       </div>
 
+      <SeasonBar
+        seasonId={seasonId}
+        options={switcherOptions.map((option) => ({ value: option.id, label: option.label }))}
+        onChange={selectSeason}
+        gameCount={seasonGames.length}
+      />
+
       <main
         id="content"
-        className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 pb-10 pl-4 pr-13 pt-6 md:gap-10 md:pl-6 md:pr-13 min-[1240px]:pr-6"
+        className="hold-scroll mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 pb-10 pl-4 pr-13 pt-6 md:gap-10 md:pl-6 md:pr-13 min-[1240px]:pr-6"
       >
         <PlayerPreviewProvider
           cacheKey="demo"

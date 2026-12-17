@@ -5,6 +5,8 @@ import { accentStyle } from "@/lib/pod-skin";
 import {
   OUTLINE_GAP,
   OUTLINE_LANE,
+  SECTION_LINE,
+  SECTION_OFFSET,
   outlineClears,
   outlineTop,
   pageScrolls,
@@ -93,7 +95,12 @@ export function SectionPill({ sections, accent }: SectionPillProps) {
       setPresent(found);
     }
 
-    const next = sectionOnScreen(tops, window.scrollY);
+    // A held season bar takes room at the top, so a section counts as on screen
+    // only once it has passed the bar, and a pressed marker stops below it.
+    const seasonBar = document.querySelector("[data-sticky-season-bar]")?.getBoundingClientRect();
+    const heldTop = seasonBar && seasonBar.top <= 0 ? seasonBar.height : 0;
+
+    const next = sectionOnScreen(tops, window.scrollY, SECTION_LINE + heldTop);
     setActiveIndex((current) => (current === next ? current : next));
 
     const longEnough = pageScrolls(document.documentElement.scrollHeight, window.innerHeight);
@@ -102,7 +109,10 @@ export function SectionPill({ sections, accent }: SectionPillProps) {
     // The outline hangs from the top bar's lower edge. The bar grows and shrinks
     // with the window and with the account corner, so it is measured each time.
     const bar = document.querySelector("[data-site-header]");
-    const nextTop = outlineTop(bar ? bar.getBoundingClientRect().bottom + window.scrollY : null);
+    const nextTop = Math.max(
+      outlineTop(bar ? bar.getBoundingClientRect().bottom + window.scrollY : null),
+      heldTop > 0 ? Math.round(heldTop) + OUTLINE_GAP : 0,
+    );
     setTop((current) => (current === nextTop ? current : nextTop));
 
     // The cover is left alone until it has passed the corner. The lane is
@@ -149,12 +159,15 @@ export function SectionPill({ sections, accent }: SectionPillProps) {
     const heading = document.getElementById(section.id);
     if (!heading) return;
     const headingTop = heading.getBoundingClientRect().top + window.scrollY;
+    // The held season bar sits at the top of every section of the page, so the
+    // heading comes to rest below it rather than under it.
+    const heldTop = document.querySelector("[data-sticky-season-bar]")?.getBoundingClientRect().height ?? 0;
     // A heading is not focusable by itself; -1 lets it take focus without
     // joining the tab order.
     if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
     heading.focus({ preventScroll: true });
     window.scrollTo({
-      top: sectionScrollTop(headingTop),
+      top: sectionScrollTop(headingTop, SECTION_OFFSET + heldTop),
       behavior: reducedMotion ? "auto" : "smooth",
     });
   }

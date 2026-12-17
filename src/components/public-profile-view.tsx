@@ -11,7 +11,6 @@ import { publicProfilePlayerCard } from "@/lib/player-card-view";
 import type { PublicProfile } from "@shared/public-profile";
 
 const LABEL = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft";
-const FACT_LABEL = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-faint";
 
 export function PublicProfileView({
   profile,
@@ -37,27 +36,6 @@ export function PublicProfileView({
           <PlayerCard view={publicProfilePlayerCard(profile)} scale={cardScaleFor(324)} className="mx-auto" />
         </div>
       </section>
-
-      <dl className="mt-5 flex flex-wrap items-baseline gap-x-5 gap-y-1 border-t-2 border-border pt-2 text-[15px] text-ink-soft">
-        <div className="flex items-baseline gap-1.5">
-          <dt className={FACT_LABEL}>Level</dt>
-          <dd className="text-foreground">{progress.level}</dd>
-        </div>
-        <div className="flex items-baseline gap-1.5">
-          <dt className={FACT_LABEL}>Title</dt>
-          <dd className="text-foreground">{progress.title}</dd>
-        </div>
-        <div className="flex items-baseline gap-1.5">
-          <dt className={FACT_LABEL}>Experience</dt>
-          <dd className="text-foreground">{progress.points.toLocaleString("en-US")}</dd>
-        </div>
-        <div className="flex items-baseline gap-1.5">
-          <dt className={FACT_LABEL}>Next level</dt>
-          <dd>
-            {progress.toNextLevel} to level {progress.level + 1}
-          </dd>
-        </div>
-      </dl>
 
       <section aria-labelledby="public-record-heading" className="mt-10">
         <SectionHeading id="public-record-heading" actions={<span className="text-[15px] text-ink-soft">{count}</span>}>

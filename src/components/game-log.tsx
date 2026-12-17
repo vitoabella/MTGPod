@@ -11,6 +11,7 @@ import { PlayerName, usePodAccent } from "@/components/player-preview";
 import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import { bracketLabel } from "@/lib/brackets";
+import { gameAwardBadges, gameAwardsMoreLabel } from "@/lib/game-award-badges";
 import {
   HISTORY_PAGE_SIZE,
   groupGamesByMonth,
@@ -91,14 +92,24 @@ function gameCountGamesLabel(count: number): string {
   return `${count} ${count === 1 ? "game" : "games"}`;
 }
 
-/** The other players at the table as their portraits, standing shoulder to shoulder. */
-function OpponentFaces({ players }: { players: readonly PlayerSummary[] }) {
+/**
+ * The players other than the winner as their portraits, in the game's own
+ * order and standing shoulder to shoulder in their own column. The winner's
+ * portrait has its own column and a gold ring; this line names the rest for a
+ * screen reader.
+ */
+function OtherFaces({ game, players }: { game: GameRecord; players: readonly PlayerSummary[] }) {
   const podAccent = usePodAccent();
-  if (players.length === 0) return null;
+  const others = game.table.flatMap((seat) => {
+    if (seat.playerId === game.winnerId) return [];
+    const player = players.find((candidate) => candidate.id === seat.playerId);
+    return player ? [player] : [];
+  });
+  if (others.length === 0) return null;
   return (
-    <>
-      <span className="flex items-center -space-x-2">
-        {players.map((player) => (
+    <span className="flex min-w-0 items-center">
+      <span className="flex items-center -space-x-4 md:-space-x-3">
+        {others.map((player) => (
           <span
             key={player.id}
             className="inline-flex overflow-hidden outline-2 outline-(--pixel-ink)"
@@ -107,8 +118,8 @@ function OpponentFaces({ players }: { players: readonly PlayerSummary[] }) {
           </span>
         ))}
       </span>
-      <span className="sr-only">{players.map((player) => player.name).join(", ")}</span>
-    </>
+      <span className="sr-only">Also at the table: {others.map((player) => player.name).join(", ")}.</span>
+    </span>
   );
 }
 
@@ -123,6 +134,25 @@ function AwardCard({ award }: { award: GameAward }) {
         {formatTrophyPoints(awardPoints(award))} points
       </span>
       <span className="mt-1 block text-ink-faint">Press to play the award</span>
+    </>
+  );
+}
+
+/** The square card the row's count opens: every trophy it stands for, by name and step. */
+function MoreAwardsCard({ awards }: { awards: readonly GameAward[] }) {
+  return (
+    <>
+      <span className="block font-bold uppercase">More trophies</span>
+      <ul className="mt-1 space-y-0.5">
+        {awards.map((award, index) => {
+          const { name, tier } = awardBadgeParts(award);
+          return (
+            <li key={`${award.trophyId}-${award.playerId ?? "pod"}-${award.tier}-${index}`}>
+              {tier ? `${name} · ${tier}` : name}
+            </li>
+          );
+        })}
+      </ul>
     </>
   );
 }
@@ -158,6 +188,8 @@ export function GameLog({
   const [openIds, setOpenIds] = useState<ReadonlySet<string>>(() => new Set());
   const [allOpen, setAllOpen] = useState(false);
   const [shown, setShown] = useState(HISTORY_PAGE_SIZE);
+  // The winner's portrait wears the player's accent, or the pod's when they chose none.
+  const podAccent = usePodAccent();
 
   // A fresh list starts paging from the top again.
   useEffect(() => {
@@ -216,12 +248,13 @@ export function GameLog({
 
   function renderGame(game: GameRecord) {
     const winnerCommander = game.table.find((seat) => seat.playerId === game.winnerId)?.commander ?? null;
-    const opponents = game.table.filter((seat) => seat.playerId !== game.winnerId);
+    const badges = gameAwardBadges(game.awards);
     const unseen = unseenGameIds.has(game.id);
     const open = isOpen(game.id);
     const detailId = `game-detail-${game.id}`;
     const dateText = formatGameDate(game.playedOn);
-    const winnerName = players.find((player) => player.id === game.winnerId)?.name ?? "an unknown player";
+    const winnerPlayer = players.find((player) => player.id === game.winnerId) ?? null;
+    const winnerName = winnerPlayer?.name ?? "an unknown player";
     const turnText = game.turnCount === null ? "Turn not recorded" : `Turn ${game.turnCount}`;
     const solRingPlayerNames = game.table
       .filter((seat) => seat.turnOneSolRing)
@@ -247,7 +280,7 @@ export function GameLog({
 
           <div className="min-w-0 flex-1 py-2 pr-1">
             <div
-              className="flex min-w-0 cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 md:flex-nowrap"
+              className="game-row cursor-pointer"
               onClick={(event) => {
                 if (
                   (event.target as HTMLElement).closest(
@@ -259,15 +292,43 @@ export function GameLog({
                 toggle(game.id);
               }}
             >
-              <time dateTime={game.playedOn} className="w-12 shrink-0 font-display text-base text-ink-soft md:w-16">
+              <time
+                data-column="date"
+                dateTime={game.playedOn}
+                className="min-w-0 truncate font-display text-base text-ink-soft"
+              >
                 {dateText}
               </time>
 
-              <span className="min-w-0 shrink-0 md:max-w-[14rem]">
-                <PlayerName playerId={game.winnerId} className="font-bold uppercase tracking-wide" />
+              <span
+                data-column="winner"
+                className={cn(
+                  "inline-flex shrink-0 justify-self-start overflow-hidden",
+                  winnerPlayer && "outline-2 outline-gold",
+                )}
+              >
+                {winnerPlayer ? (
+                  <PlayerFace
+                    player={winnerPlayer}
+                    accent={resolveAccent(winnerPlayer.accent, podAccent)}
+                  />
+                ) : null}
               </span>
 
-              <span className="flex min-w-0 flex-1 basis-full items-center gap-1.5 order-last md:order-none md:basis-auto">
+              <span data-column="name" className="flex min-w-0 items-center gap-2">
+                <PlayerName
+                  playerId={game.winnerId}
+                  face={false}
+                  className="min-w-0 flex-1 font-bold uppercase tracking-wide [&>span:last-child]:truncate"
+                />
+                {unseen ? (
+                  <span className="shrink-0 bg-amber px-1.5 py-0.5 text-[13px] font-bold uppercase tracking-[0.06em] text-background motion-safe:animate-blink">
+                    New
+                  </span>
+                ) : null}
+              </span>
+
+              <span data-column="commander" className="flex min-w-0 items-center gap-1.5">
                 {winnerCommander ? (
                   <CommanderName
                     card={winnerCommander}
@@ -279,21 +340,18 @@ export function GameLog({
                 )}
               </span>
 
-              {opponents.length > 0 ? (
-                <span className="flex shrink-0 items-center">
-                  <span className="sr-only">against </span>
-                  <OpponentFaces
-                    players={opponents.flatMap((seat) => {
-                      const player = players.find((candidate) => candidate.id === seat.playerId);
-                      return player ? [player] : [];
-                    })}
-                  />
-                </span>
-              ) : null}
+              <span data-column="others" className="flex min-w-0 items-center">
+                <OtherFaces game={game} players={players} />
+              </span>
 
-              <span className="flex w-20 shrink-0 items-center gap-1 text-[13px] text-ink-faint md:w-32">
+              <span
+                data-column="turn"
+                className="flex w-20 min-w-0 items-center gap-1 text-[13px] text-ink-faint"
+              >
                 {game.turnCount === null ? (
-                  turnText
+                  <span className="min-w-0 truncate" title={turnText}>
+                    {turnText}
+                  </span>
                 ) : (
                   <>
                     <Glyph name="down-to-the-wire" />
@@ -305,17 +363,25 @@ export function GameLog({
               </span>
 
               {game.awards.length > 0 ? (
-                <ul aria-label="Trophies this game earned" className="flex shrink-0 items-center gap-1">
-                  {game.awards.slice(0, 3).map((award, index) => {
+                <ul
+                  data-column="awards"
+                  aria-label="Trophies this game earned"
+                  className="flex w-[8.375rem] shrink-0 items-center gap-0.5"
+                >
+                  {badges.shown.map((award, index) => {
                     const label = awardBadgeLabel(award);
                     return (
                       <li key={`${award.trophyId}-${award.playerId ?? "pod"}-${award.tier}-${index}`}>
-                        <PixelTooltip label={label} content={<AwardCard award={award} />}>
+                        <PixelTooltip
+                          label={label}
+                          content={<AwardCard award={award} />}
+                          cardClassName="left-1/2 -translate-x-1/2"
+                        >
                           <button
                             type="button"
                             aria-label={`${label}. Play the award.`}
                             onClick={() => onPlayAward?.(game, award, index)}
-                            className="relative block p-0.5 before:absolute before:-inset-x-0.5 before:-inset-y-2.5 hover:outline hover:outline-2 hover:outline-offset-2 hover:outline-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+                            className="relative block size-8 before:absolute before:-inset-1 hover:outline hover:outline-2 hover:outline-offset-2 hover:outline-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
                           >
                             <span aria-hidden="true">
                               <TrophyBadge trophyId={award.trophyId} tier={award.tier} size={BADGE_SIZE} />
@@ -325,19 +391,27 @@ export function GameLog({
                       </li>
                     );
                   })}
-                  {game.awards.length > 3 ? (
-                    <li className="text-[13px] text-ink-faint">+{game.awards.length - 3}</li>
+                  {badges.hidden.length > 0 ? (
+                    <li>
+                      <PixelTooltip
+                        label={gameAwardsMoreLabel(badges.hidden.length)}
+                        content={<MoreAwardsCard awards={badges.hidden} />}
+                        cardClassName="left-auto right-0"
+                      >
+                        <button
+                          type="button"
+                          aria-label={gameAwardsMoreLabel(badges.hidden.length)}
+                          className="flex size-8 items-center justify-center border-2 border-border bg-background text-[13px] font-bold tracking-[0.02em] text-ink-soft hover:border-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+                        >
+                          <span aria-hidden="true">+{badges.hidden.length}</span>
+                        </button>
+                      </PixelTooltip>
+                    </li>
                   ) : null}
                 </ul>
               ) : (
-                <span className="w-0 shrink-0" aria-hidden="true" />
+                <span data-column="awards" aria-hidden="true" className="block h-0 w-[8.375rem]" />
               )}
-
-              {unseen ? (
-                <span className="shrink-0 bg-amber px-1.5 py-0.5 text-[13px] font-bold uppercase tracking-[0.06em] text-background motion-safe:animate-blink">
-                  New
-                </span>
-              ) : null}
             </div>
 
             {open ? (
@@ -493,8 +567,14 @@ export function GameLog({
         Game history
       </SectionHeading>
 
-      <p role="status" className="mt-1.5 text-[15px] text-ink-soft">
+      <p role="status" className="mt-1.5 min-h-5 text-[15px] text-ink-soft">
         {canViewGames && historyStatus === "ready" ? `${gameCountGamesLabel(games.length)} · ${seasonLabel}` : null}
+        {canViewGames && historyStatus === "loading" ? (
+          <>
+            <span aria-hidden="true" className="mr-1.5 inline-block size-2 bg-amber motion-safe:animate-blink" />
+            Reading the games…
+          </>
+        ) : null}
       </p>
 
       {exportNotice ? (
@@ -510,14 +590,27 @@ export function GameLog({
 
       {canViewGames ? controls : null}
 
+      {canViewGames && historyStatus === "error" && games.length > 0 ? (
+        <div role="alert" className="mt-2 border-2 border-destructive/70 bg-background p-3">
+          <p className="text-[15px] text-ink-soft">
+            {historyError ?? "The games did not load."} The last figures stand below.
+          </p>
+          {onRetryHistory ? (
+            <Button variant="pixel-outline" size="lg" className="mt-2 h-11 px-3 md:h-10" onClick={onRetryHistory}>
+              Try again
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+
       {!canViewGames ? (
         <EmptyPanel title="The games are private" className="mt-4">
           <p>Only the pod&rsquo;s owner and members can see the game log.</p>
           {isPrivate ? null : <p>The owner can change this from their own browser.</p>}
         </EmptyPanel>
-      ) : historyStatus === "loading" ? (
+      ) : historyStatus === "loading" && games.length === 0 ? (
         <p className="mt-4 border-2 border-border bg-background p-4 text-[15px] text-ink-soft">Reading the games…</p>
-      ) : historyStatus === "error" ? (
+      ) : historyStatus === "error" && games.length === 0 ? (
         <div role="alert" className="mt-4 border-2 border-destructive/70 bg-background p-4">
           <p className="text-[15px] text-ink-soft">{historyError ?? "The games did not load."}</p>
           {onRetryHistory ? (

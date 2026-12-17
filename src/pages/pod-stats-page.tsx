@@ -7,8 +7,8 @@ import { SiteFooter, SiteHeader, NAV_LINK } from "@/components/site-header";
 import { ErrorPanel, LoadingPanel, MissingScreen } from "@/components/status-panels";
 import { Button } from "@/components/ui/button";
 import { api, isApiRequestError, messageForError } from "@/lib/api";
-import { playerPagePath } from "@/lib/claim-token";
 import { readOwnerKey } from "@/lib/owner-key";
+import { playerHrefInPod } from "@/lib/player-links";
 import { podSkinOf, podSkinStyle } from "@/lib/pod-skin";
 import { podPath } from "@/lib/pod-view";
 import { useDocumentTitle } from "@/lib/use-document-title";
@@ -133,7 +133,7 @@ export function PodStatsPage() {
           <PodStatisticsView
             statistics={statistics}
             players={players}
-            playerHref={(playerId) => playerPagePath(slug, playerId)}
+            playerHref={(playerId) => playerHrefInPod(players, slug, playerId)}
             podAccent={skin.accent}
           />
         </div>

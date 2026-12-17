@@ -9,6 +9,7 @@ import { demoPublicProfile } from "@/lib/demo-profile";
 import { accentStyle } from "@/lib/pod-skin";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { useReducedMotion } from "@/lib/use-reduced-motion";
+import { titleForAccount } from "@shared/account-name";
 
 const NAV_LINK = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft hover:text-foreground";
 const PROFILE_ACCENT = "gold";
@@ -69,8 +70,7 @@ export function DemoProfilePage() {
         <Breadcrumbs
           items={[
             { label: "Home", to: "/" },
-            { label: "Demo pod", to: "/demo" },
-            { label: profile.identity.displayName },
+            { label: titleForAccount(profile.identity.displayName, profile.identity.hashtag) },
           ]}
           className="mb-4"
         />

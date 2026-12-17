@@ -162,9 +162,13 @@ Each game is one short line that opens to show its details.
     Edit · Delete
 ```
 
-- **The closed row:** the date, the winner with the commander, the other
-  players as initials, the turn the game ended on, up to three trophies and
-  the NEW tag. The columns keep their places when a row changes.
+- **The closed row** (changed on 17 December 2026): the toggle, the date, the
+  winner's portrait, the winner's name with the NEW tag, the commander, the
+  other players as portraits, the turn the game ended on, and the awards. At
+  most four trophies show; when a game earned more, three show with a badge
+  counting the rest, which lists them on hover. Every column keeps its place
+  from one row to the next. On a tablet the row takes two lines and on a
+  phone four.
 - **On a laptop the history uses the full width of the page**, under the
   standings and the highlight panels, so a row fits on one line. Today the
   history keeps to the left column, about 735 px wide, and the space beside it
@@ -233,11 +237,12 @@ own at `/demo/stats`.
 - Each season: games, game nights, different winners, average turn and average
   bracket.
 - Every commander: games, wins and win rate, and who plays it.
-- Head to head: for each pair of players, the games they shared and how many
-  each of them won.
+- Head to head (changed on 17 December 2026): every player's portrait in one
+  row; the visitor chooses two, and the games with both at the table show how
+  many each won and how many neither won.
 - How long games run and which brackets they are played at, drawn as whole
   cells, and how often each flavor tag comes up.
-- Runs of wins, the busiest nights and the favorite weekday.
+- Runs of wins, the busiest nights (changed on 17 December 2026: measured by the turns played at all of their tables) and the favorite weekday.
 - "Played most with" could move here from the pod page (open decision 2).
 
 ## 9. Data and interface changes

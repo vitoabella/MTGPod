@@ -11,7 +11,6 @@ import { GameHistoryControls } from "@/components/game-history-controls";
 import { GameLog } from "@/components/game-log";
 import { Hint } from "@/components/hint";
 import { IconAction } from "@/components/icon-action";
-import { PixelSelect } from "@/components/pixel-select";
 import { PixelTooltip } from "@/components/pixel-tooltip";
 import { PodBanner } from "@/components/pod-banner";
 import { PodRecord } from "@/components/pod-record";
@@ -19,6 +18,7 @@ import { PodTrophyBadges } from "@/components/pod-trophy-badges";
 import { PlayerPreviewProvider } from "@/components/player-preview";
 import { MostPaired, TopCommanders } from "@/components/pod-stats";
 import { RecordGameDialog } from "@/components/record-game-dialog";
+import { SeasonBar } from "@/components/season-bar";
 import { SeasonCountdown } from "@/components/season-countdown";
 import { SectionHeading } from "@/components/section-heading";
 import { SectionPill } from "@/components/section-pill";
@@ -244,6 +244,11 @@ export function PodPage() {
     setFlashPlayerId(null);
     setExtraSeasonId(null);
     setJustSavedGameId(null);
+    // Another pod's figures are not this pod's: only a season change keeps
+    // them in place while the next answer is read.
+    setStats(null);
+    setGames([]);
+    setHistoryStatus("loading");
   }, [slug]);
 
   // An owner link pasted while the page is already open changes only the fragment,
@@ -373,7 +378,8 @@ export function PodPage() {
     const controller = new AbortController();
     setSeasonStatus("loading");
     setSeasonError("");
-    setStats(null);
+    // The figures of the season on show stay while the next ones are read, so
+    // the boards keep their height and the page does not move under the visitor.
 
     (async () => {
       try {
@@ -403,7 +409,8 @@ export function PodPage() {
     const controller = new AbortController();
     setHistoryStatus("loading");
     setHistoryError("");
-    setGames([]);
+    // The last list stands until the new one arrives, so choosing another
+    // season does not collapse the board and move the page.
 
     (async () => {
       try {
@@ -828,32 +835,22 @@ export function PodPage() {
             </p>
           </div>
 
-          <div className="flex w-full flex-wrap items-start gap-3 sm:w-auto">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <span className="flex items-center gap-1.5">
-                <label htmlFor="season" className="text-[15px] text-ink-soft">
-                  Season
-                </label>
-                <Hint label="How the seasons run">
-                  Seasons run January–April, May–August and September–December.
-                </Hint>
-              </span>
-              <PixelSelect
-                id="season"
-                value={seasonId ?? ""}
-                onChange={(value) => setSeason(value)}
-                ariaLabel="Season"
-                className="w-52"
-                options={switcherOptions.map((option) => ({ value: option.id, label: option.label }))}
-              />
-              <p className="text-[15px] text-ink-soft">
-                {seasonStatus === "ready" ? `${gameCountLabel(gameCount)} played` : null}
-              </p>
-            </div>
+          {/* The clock keeps its room on All time too, so choosing it does not move the band. */}
+          <div className="flex min-h-[4.5rem] w-full items-start sm:w-auto">
             {season ? <SeasonCountdown season={season} onOpenNextSeason={setSeason} /> : null}
           </div>
         </div>
+      </div>
 
+      <SeasonBar
+        seasonId={seasonId ?? ""}
+        options={switcherOptions.map((option) => ({ value: option.id, label: option.label }))}
+        onChange={(value) => setSeason(value)}
+        gameCount={stats ? gameCount : null}
+        changing={seasonStatus === "loading"}
+      />
+
+      <div className="mx-auto w-full max-w-6xl pl-4 pr-13 md:pl-6 md:pr-13 min-[1240px]:pr-6">
         {access.canRecord ? (
           <section
             aria-label={access.isOwner ? "Owner tools" : "Recording tools"}
@@ -919,7 +916,7 @@ export function PodPage() {
 
       <main
         id="content"
-        className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 pb-10 pl-4 pr-13 pt-6 md:gap-10 md:pl-6 md:pr-13 min-[1240px]:pr-6"
+        className="hold-scroll mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 pb-10 pl-4 pr-13 pt-6 md:gap-10 md:pl-6 md:pr-13 min-[1240px]:pr-6"
       >
         <PlayerPreviewProvider
           cacheKey={slug}
