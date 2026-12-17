@@ -21,7 +21,7 @@ import { roleDescription, roleLabel } from "@/lib/membership";
 import { profilePlayerCard } from "@/lib/player-card-view";
 import { accentStyle, podSkinOf } from "@/lib/pod-skin";
 import { podPath } from "@/lib/pod-view";
-import { recordLine } from "@/lib/profile-view";
+import { PROFILE_RECORD_ANCHOR, PROFILE_RECORD_PATH, recordLine } from "@/lib/profile-view";
 import {
   hasPlayerNameErrors,
   mapPlayerNameErrors,
@@ -102,10 +102,12 @@ export function ProfilePage() {
     return () => controller.abort();
   }, [session?.user, isPending, reload]);
 
-  /** My Pods links to the pods section; once it has loaded, bring it up under the bar. */
+  /** My Pods and View stats link to a section of this page; once it has loaded, bring it up under the bar. */
   useEffect(() => {
-    if (status !== "ready" || location.hash !== `#${PROFILE_PODS_ANCHOR}`) return;
-    document.getElementById(PROFILE_PODS_ANCHOR)?.scrollIntoView({
+    if (status !== "ready") return;
+    const anchor = [PROFILE_PODS_ANCHOR, PROFILE_RECORD_ANCHOR].find((id) => location.hash === `#${id}`);
+    if (!anchor) return;
+    document.getElementById(anchor)?.scrollIntoView({
       block: "start",
       behavior: reducedMotion ? "auto" : "smooth",
     });
@@ -224,7 +226,7 @@ export function ProfilePage() {
         <Breadcrumbs items={[{ label: "Home", to: "/" }, { label: "My profile" }]} className="mb-4" />
         <h1 className="font-display text-4xl leading-none md:text-5xl">My profile</h1>
 
-        <section aria-label="Your player card" className="mt-6">
+        <div className="mt-6">
           {editing ? (
             <PlayerCardEditor
               profile={profile}
@@ -234,27 +236,51 @@ export function ProfilePage() {
               onClose={() => setEditing(false)}
             />
           ) : (
-            <>
-              <div className="mx-auto w-full max-w-82">
+            <div className="grid items-start gap-6 md:grid-cols-[20.5rem_minmax(0,1fr)] lg:gap-10">
+              <section aria-label="Your player card" className="mx-auto w-full min-w-0 max-w-82">
                 <PlayerCard
                   view={profilePlayerCard(profile)}
                   scale={cardScaleFor(324)}
                   className="mx-auto"
                 />
-              </div>
-              <div className="mt-4 flex justify-center">
-                <Button
-                  variant="pixel-accent"
-                  size="lg"
-                  className="h-11 px-4 md:h-10"
-                  onClick={() => setEditing(true)}
-                >
-                  Edit
-                </Button>
-              </div>
-            </>
+                <div className="mt-4 flex justify-center">
+                  <Button
+                    variant="pixel-accent"
+                    size="lg"
+                    className="h-11 px-4 md:h-10"
+                    onClick={() => setEditing(true)}
+                  >
+                    Edit
+                  </Button>
+                </div>
+              </section>
+
+              {/* The quick figures stand beside the card; the record pod by pod is further down. */}
+              <section aria-label="Your totals" className="min-w-0">
+                <AccountTotals totals={profile.totals} trophies={profile.trophies} showRate={false} />
+                <div className="mt-4">
+                  <Button variant="pixel-outline" size="lg" className="h-11 px-4 md:h-10" asChild>
+                    <Link
+                      to={PROFILE_RECORD_PATH}
+                      onClick={(event) => {
+                        // The address is already the record section, so the link changes
+                        // nothing: bring the section back up instead.
+                        if (event.defaultPrevented || location.hash !== `#${PROFILE_RECORD_ANCHOR}`) return;
+                        event.preventDefault();
+                        document.getElementById(PROFILE_RECORD_ANCHOR)?.scrollIntoView({
+                          block: "start",
+                          behavior: reducedMotion ? "auto" : "smooth",
+                        });
+                      }}
+                    >
+                      View stats
+                    </Link>
+                  </Button>
+                </div>
+              </section>
+            </div>
           )}
-        </section>
+        </div>
 
         <section id={PROFILE_PODS_ANCHOR} aria-labelledby="profile-pods-heading" className="mt-10 scroll-mt-4">
           <SectionHeading
@@ -299,34 +325,38 @@ export function ProfilePage() {
           )}
         </section>
 
-        <section aria-labelledby="profile-record-heading" className="mt-10">
+        <section
+          id={PROFILE_RECORD_ANCHOR}
+          aria-labelledby="profile-record-heading"
+          className="mt-10 scroll-mt-4"
+        >
           <SectionHeading id="profile-record-heading">Your record</SectionHeading>
           <p className="mt-2 text-[15px] text-ink-soft">Every game recorded under a name you have claimed, in every pod.</p>
-          <AccountTotals totals={profile.totals} trophies={profile.trophies} className="mt-4" />
 
-          <ul aria-label="Your record in each pod" className="mt-3 border-t-2 border-foreground">
-            {profile.pods.map((membership) => (
-              <li
-                key={membership.pod.slug}
-                className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b-2 border-border py-2.5"
-              >
-                {membership.player ? (
+          {profile.pods.length === 0 ? (
+            <p className="mt-4 border-y-2 border-border py-2.5 text-[15px] text-ink-soft">
+              No games recorded yet.
+            </p>
+          ) : (
+            <ul aria-label="Your record in each pod" className="mt-4 border-t-2 border-foreground">
+              {profile.pods.map((membership) => (
+                <li
+                  key={membership.pod.slug}
+                  className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b-2 border-border py-2.5"
+                >
                   <Link
-                    to={publicProfilePathForPlayer(membership.player) ?? playerPagePath(membership.pod.slug, membership.player.id)}
+                    to={podPath(membership.pod.slug)}
                     className="text-base font-bold uppercase tracking-wide hover:underline hover:underline-offset-4"
                   >
-                    {membership.player.name} <span className="font-normal normal-case tracking-normal">in</span>{" "}
                     {membership.pod.name}
                   </Link>
-                ) : (
-                  <span className="text-base font-bold uppercase tracking-wide">{membership.pod.name}</span>
-                )}
-                <span className="text-[15px] text-ink-soft">
-                  {membership.record ? recordLine(membership.record) : "No roster name claimed yet"}
-                </span>
-              </li>
-            ))}
-          </ul>
+                  <span className="text-[15px] text-ink-soft">
+                    {membership.record ? recordLine(membership.record) : "No roster name claimed yet"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
       </main>
 

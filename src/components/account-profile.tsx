@@ -22,18 +22,25 @@ import type { PlayerSummary } from "@shared/api";
 const LABEL = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft";
 const NUMERAL = "mt-1 font-display text-5xl leading-none";
 
-/** The account's record over every pod: games, wins, win rate and the trophies it earned. */
+/**
+ * The account's record over every pod: games, wins, win rate and the trophies
+ * it earned. The win rate can be left out, as My profile does where only the
+ * quick figures stand beside the card.
+ */
 export function AccountTotals({
   totals,
   trophies,
   className,
+  showRate = true,
 }: {
   totals: PlayerRecord;
   trophies: number;
   className?: string;
+  /** False leaves out the win rate, so three cells stand in one row at every width. */
+  showRate?: boolean;
 }) {
   return (
-    <div className={cn("grid grid-cols-2 gap-3 lg:grid-cols-4", className)}>
+    <div className={cn("grid gap-3", showRate ? "grid-cols-2 lg:grid-cols-4" : "grid-cols-3", className)}>
       <div className="border-2 border-border p-3">
         <p className={LABEL}>Games</p>
         <p className={NUMERAL}>{totals.games}</p>
@@ -42,13 +49,15 @@ export function AccountTotals({
         <p className={LABEL}>Wins</p>
         <p className={cn(NUMERAL, ACCENT_TEXT)}>{totals.wins}</p>
       </div>
-      <div className="border-2 border-border p-3">
-        <p className={LABEL}>Win rate</p>
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          <RateBar value={totals.rate} />
-          <span className="text-[15px] text-ink-soft">{rateLabel(totals.rate)}</span>
+      {showRate ? (
+        <div className="border-2 border-border p-3">
+          <p className={LABEL}>Win rate</p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <RateBar value={totals.rate} />
+            <span className="text-[15px] text-ink-soft">{rateLabel(totals.rate)}</span>
+          </div>
         </div>
-      </div>
+      ) : null}
       <div className="border-2 border-border p-3">
         <p className={LABEL}>Trophies</p>
         <p className={NUMERAL}>{trophies}</p>

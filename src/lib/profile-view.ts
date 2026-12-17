@@ -8,6 +8,12 @@ export function recordLine(record: PlayerRecord): string {
   return `${games} · ${wins} · ${Math.round(record.rate * 100)}%`;
 }
 
+/** The anchor of the record section on My profile. `ProfilePage` puts it on that section. */
+export const PROFILE_RECORD_ANCHOR = "record";
+
+/** My profile, at its record section: where View stats leads when it is pressed. */
+export const PROFILE_RECORD_PATH = `/me#${PROFILE_RECORD_ANCHOR}`;
+
 /** "67%", the win rate rounded to a whole percent. */
 export function rateLabel(rate: number): string {
   return `${Math.round(rate * 100)}%`;

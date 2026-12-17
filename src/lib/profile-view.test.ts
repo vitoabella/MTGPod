@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { rateLabel, recordLine } from "./profile-view";
+import { PROFILE_RECORD_ANCHOR, PROFILE_RECORD_PATH, rateLabel, recordLine } from "./profile-view";
 
 describe("the words for a record", () => {
+  it("leads View stats to the record section of My profile", () => {
+    expect(PROFILE_RECORD_ANCHOR).toBe("record");
+    expect(PROFILE_RECORD_PATH).toBe(`/me#${PROFILE_RECORD_ANCHOR}`);
+  });
   it("reads games, wins and the win rate on one line, with the singular forms", () => {
     expect(recordLine({ games: 3, wins: 2, rate: 2 / 3 })).toBe("3 games · 2 wins · 67%");
     expect(recordLine({ games: 1, wins: 1, rate: 1 })).toBe("1 game · 1 win · 100%");
