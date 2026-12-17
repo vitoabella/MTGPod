@@ -1,16 +1,24 @@
 import { describe, expect, it } from "vitest";
 
-import { BANNER_CHARACTERS, BANNER_SCENES, EMPTY_BANNER, type CommanderCard } from "@shared/api";
+import {
+  BANNER_CHARACTERS,
+  BANNER_SCENES,
+  LIMITS,
+  type BannerCharacter,
+  type BannerScene,
+} from "@shared/api";
 
 import {
   bannerColumns,
-  bannerFigures,
-  bannerLabel,
-  BANNER_COMMANDERS,
+  BANNER_MARGIN,
   BANNER_MIN_COLUMNS,
   BANNER_ROWS,
-  COMMANDER_SLOTS,
-  drawBanner,
+  drawPodBanner,
+  figureStep,
+  podBannerColumns,
+  podBannerLabel,
+  rowColumns,
+  type BannerFigure,
 } from "./banner-scene";
 import {
   CHARACTERS,
@@ -27,15 +35,18 @@ import {
   shadowColors,
 } from "./characters";
 import { Pen } from "./pen";
-import { layoutFor, SCENES, SCENES_BY_ID, sceneForLead } from "./scenes";
+import { layoutFor, SCENES, SCENES_BY_ID } from "./scenes";
 
-function card(id: string, colorIdentity: CommanderCard["colorIdentity"]): CommanderCard {
-  return { id, name: id, colorIdentity, manaCost: null, typeLine: null, imageUrl: null, scryfallUri: null, artist: null, setCode: null, setName: null };
+function figure(name: string, character: BannerCharacter | null = "planeswalker"): BannerFigure {
+  return { name, character, accent: "gold" };
 }
 
-const KRENKO = card("krenko", ["R"]);
-const ATRAXA = card("atraxa", ["W", "U", "B", "G"]);
-const EDGAR = card("edgar", ["W", "B", "R"]);
+/** A roster of `count` names that alternates between characters and names still to be claimed. */
+function roster(count: number): BannerFigure[] {
+  return Array.from({ length: count }, (_, index) =>
+    figure(`Player ${index + 1}`, index % 2 === 0 ? (BANNER_CHARACTERS[index % BANNER_CHARACTERS.length] ?? null) : null),
+  );
+}
 
 /** Shapes painted back into one cell per place, for comparing two drawings. */
 function raster(shapes: ReturnType<Pen["shapes"]>, width: number, height: number): string[] {
@@ -50,8 +61,19 @@ function raster(shapes: ReturnType<Pen["shapes"]>, width: number, height: number
   return cells;
 }
 
+/** Where a figure's painted cells reach, in the picture. */
+function bounds(layer: { shapes: ReturnType<Pen["shapes"]>; x: number; y: number }) {
+  const rects = layer.shapes.flatMap((shape) => shape.rects);
+  return {
+    left: layer.x + Math.min(...rects.map((rect) => rect.x)),
+    right: layer.x + Math.max(...rects.map((rect) => rect.x + rect.w)),
+    top: layer.y + Math.min(...rects.map((rect) => rect.y)),
+    bottom: layer.y + Math.max(...rects.map((rect) => rect.y + rect.h)),
+  };
+}
+
 describe("the pen", () => {
-  it("meres neighbors of one color into a single run", () => {
+  it("merges neighbors of one color into a single run", () => {
     const pen = new Pen(4, 2);
     pen.rect(0, 0, 3, 1, "#fff");
     pen.set(3, 0, "#000");
@@ -105,7 +127,7 @@ describe("the roster", () => {
   });
 });
 
-describe("the blank slate", () => {
+describe("the shadow", () => {
   it("is a figure with a rim, on the character's grid", () => {
     const colors = shadowColors("#111", "#222");
     expect(colors).toHaveLength(CHARACTER_HEIGHT);
@@ -158,121 +180,181 @@ describe("the scenes", () => {
     };
     expect(sunOffset(100)).toBe(sunOffset(140));
   });
-
-  it("keeps the figures beside the center of a banner, however wide it is", () => {
-    for (const width of [BANNER_MIN_COLUMNS, 100, 140]) {
-      const drawing = drawBanner({ scene: "plains", accent: "gold", character: "planeswalker", commanders: [KRENKO], width });
-      const center = Math.floor(width / 2);
-      const player = drawing.layers.find((figure) => figure.bob && figure.delay === 0);
-      expect(player, `width ${width}`).toBeDefined();
-      // The player's 16-cell box is centered on the banner.
-      expect(player?.x).toBe(center - CHARACTER_WIDTH / 2);
-      expect(player?.y).toBe(layoutFor(BANNER_ROWS).frontStand - CHARACTER_HEIGHT);
-    }
-  });
-
-  it("follows the lead commander's first color, and stays dark without one", () => {
-    expect(sceneForLead("W")).toBe("plains");
-    expect(sceneForLead("U")).toBe("island");
-    expect(sceneForLead("B")).toBe("swamp");
-    expect(sceneForLead("R")).toBe("mountain");
-    expect(sceneForLead("G")).toBe("forest");
-    expect(sceneForLead(undefined)).toBe("void");
-  });
 });
 
-describe("the banner", () => {
-  const options = { scene: "plains" as const, accent: "gold" as const, character: "planeswalker" as const, commanders: [KRENKO, ATRAXA, EDGAR] };
+describe("a pod's banner", () => {
+  const figures = [figure("Alex", "vampire"), figure("Sam", "goblin"), figure("Jordan", null), figure("Priya", "wizard")];
 
-  it("stages the player and up to three commanders, each whole and inside the picture", () => {
-    const drawing = drawBanner({ ...options, width: 120 });
+  it("stands everyone side by side, in roster order, each whole and inside the picture", () => {
+    const drawing = drawPodBanner({ scene: "plains", figures, width: 120 });
     expect(drawing.width).toBe(120);
     expect(drawing.height).toBe(BANNER_ROWS);
-    // Two commanders behind, the player, one commander in front.
-    expect(drawing.layers).toHaveLength(4);
-    for (const figure of drawing.layers) {
-      const width = Math.max(...figure.shapes.flatMap((shape) => shape.rects.map((rect) => rect.x + rect.w)));
-      const height = Math.max(...figure.shapes.flatMap((shape) => shape.rects.map((rect) => rect.y + rect.h)));
-      expect(figure.x).toBeGreaterThanOrEqual(0);
-      expect(figure.x + width).toBeLessThanOrEqual(120);
-      expect(figure.y).toBeGreaterThanOrEqual(0);
-      expect(figure.y + height).toBeLessThanOrEqual(BANNER_ROWS);
+
+    // Three characters, then the shadow and its question mark, then the last character.
+    expect(drawing.layers).toHaveLength(5);
+    const standing = drawing.layers.filter((layer) => layer.y === layoutFor(BANNER_ROWS).frontStand - CHARACTER_HEIGHT);
+    expect(standing.map((layer) => layer.x)).toEqual([...standing.map((layer) => layer.x)].sort((a, b) => a - b));
+    expect(new Set(standing.map((layer) => layer.x)).size).toBe(4);
+
+    for (const layer of drawing.layers) {
+      const { left, right, top, bottom } = bounds(layer);
+      expect(left).toBeGreaterThanOrEqual(0);
+      expect(right).toBeLessThanOrEqual(120);
+      expect(top).toBeGreaterThanOrEqual(0);
+      expect(bottom).toBeLessThanOrEqual(BANNER_ROWS);
     }
   });
 
-  it("holds three commanders at the most, in the slots nearest the player", () => {
-    const drawing = drawBanner({ ...options, commanders: [KRENKO, ATRAXA, EDGAR, card("fourth", []), card("fifth", [])], width: 120 });
-    expect(BANNER_COMMANDERS).toBe(3);
-    expect(COMMANDER_SLOTS).toHaveLength(3);
-    expect(drawing.layers).toHaveLength(4);
+  it("centers the row, however wide the banner is", () => {
+    for (const width of [podBannerColumns(4), 100, 140]) {
+      const drawing = drawPodBanner({ scene: "plains", figures, width });
+      const left = Math.min(...drawing.layers.map((layer) => bounds(layer).left));
+      const right = Math.max(...drawing.layers.map((layer) => bounds(layer).right));
+      expect(Math.abs(left - (width - right)), `width ${width}`).toBeLessThanOrEqual(2);
+    }
   });
 
-  it("keeps the whole party on a phone-width banner", () => {
-    const drawing = drawBanner({ ...options, width: bannerColumns(358, 160) });
-    const rightmost = Math.max(
-      ...drawing.layers.flatMap((figure) => figure.shapes.flatMap((shape) => shape.rects.map((rect) => figure.x + rect.x + rect.w))),
-    );
-    expect(rightmost).toBeLessThanOrEqual(drawing.width);
+  it("keeps a full roster whole and inside a banner only as wide as the roster needs", () => {
+    for (let count = 0; count <= LIMITS.playersPerPod; count += 1) {
+      const width = podBannerColumns(count);
+      const drawing = drawPodBanner({ scene: "city", figures: roster(count), width });
+      expect(drawing.width, `${count} figures`).toBe(width);
+
+      for (const layer of drawing.layers) {
+        const { left, right, top, bottom } = bounds(layer);
+        expect(left, `${count} figures`).toBeGreaterThanOrEqual(0);
+        expect(right, `${count} figures`).toBeLessThanOrEqual(width);
+        expect(top, `${count} figures`).toBeGreaterThanOrEqual(0);
+        expect(bottom, `${count} figures`).toBeLessThanOrEqual(BANNER_ROWS);
+      }
+    }
   });
 
-  it("lets a character idle, but keeps the blank slate still under a floating question mark", () => {
-    const dressed = drawBanner({ ...options, width: 120 });
-    expect(dressed.layers.every((figure) => figure.bob)).toBe(true);
-    expect(dressed.layers.some((figure) => figure.blink)).toBe(true);
+  it("never stands two neighbors so close that one hides the other's face", () => {
+    // The faces of the characters span the middle columns of each 16-wide figure.
+    for (let count = 1; count <= LIMITS.playersPerPod; count += 1) {
+      expect(figureStep(count), `${count} figures`).toBeGreaterThanOrEqual(CHARACTER_WIDTH - 2);
+    }
+    expect(rowColumns(LIMITS.playersPerPod)).toBeLessThanOrEqual(10 * BANNER_ROWS);
+  });
 
-    const blank = drawBanner({ ...options, character: null, commanders: [], width: 120 });
-    expect(blank.layers).toHaveLength(2);
-    const [shadow, mark] = blank.layers;
-    expect(shadow.bob).toBe(false);
-    expect(shadow.blink).toBeUndefined();
-    expect(mark.bob).toBe(true);
+  it("draws a banner wider than its box rather than cutting off a figure", () => {
+    const drawing = drawPodBanner({ scene: "plains", figures, width: 20 });
+    expect(drawing.width).toBe(rowColumns(figures.length));
+    for (const layer of drawing.layers) {
+      expect(bounds(layer).right).toBeLessThanOrEqual(drawing.width);
+    }
+  });
+
+  it("draws an empty roster as the scene alone", () => {
+    const drawing = drawPodBanner({ scene: "forest", figures: [], width: 100 });
+    expect(drawing.layers).toEqual([]);
+    expect(drawing.background.length).toBeGreaterThan(0);
+  });
+
+  it("clothes each character in its own accent, and marks each shadow in its accent", () => {
+    const drawing = drawPodBanner({
+      scene: "void",
+      figures: [figure("Alex"), { name: "Sam", character: null, accent: "blue" }],
+      width: 100,
+    });
+    const [alex, , samMark] = drawing.layers;
+    expect(alex?.shapes.map((shape) => shape.color)).toContain(clothFor("gold").cloth);
+    // The question mark takes the accent's color.
+    expect(samMark?.shapes.map((shape) => shape.color)).toContain("#6ab7ff");
+  });
+
+  it("lets characters idle, but keeps each shadow still under a floating question mark", () => {
+    const drawing = drawPodBanner({ scene: "plains", figures, width: 120 });
+    const [alex, sam, shadow, mark] = drawing.layers;
+    expect(alex?.bob).toBe(true);
+    expect(alex?.blink).toBeDefined();
+    expect(sam?.bob).toBe(true);
+    expect(shadow?.bob).toBe(false);
+    expect(shadow?.blink).toBeUndefined();
+    expect(mark?.bob).toBe(true);
     // The question mark floats above the shadow's head.
-    expect(mark.y + mark.shapes.reduce((bottom, shape) => Math.max(bottom, ...shape.rects.map((rect) => rect.y + rect.h)), 0)).toBeLessThanOrEqual(shadow.y);
+    expect(bounds(mark!).bottom).toBeLessThanOrEqual(shadow!.y);
+    // Each figure starts its idle at its own moment.
+    expect(alex?.delay).not.toBe(sam?.delay);
+  });
+
+  it("floats every question mark above its shadow's head and inside the picture, even in a full roster", () => {
+    const figures = roster(LIMITS.playersPerPod);
+    const drawing = drawPodBanner({ scene: "swamp", figures, width: podBannerColumns(figures.length) });
+    const shadows = drawing.layers.filter((layer) => !layer.bob);
+    const marks = drawing.layers.filter((layer) => layer.bob && layer.shapes.length <= 2);
+    expect(shadows.length).toBeGreaterThan(0);
+    expect(marks).toHaveLength(shadows.length);
+    for (const mark of marks) {
+      expect(bounds(mark).top).toBeGreaterThanOrEqual(0);
+      expect(bounds(mark).bottom).toBeLessThanOrEqual(layoutFor(BANNER_ROWS).frontStand - CHARACTER_HEIGHT);
+    }
   });
 
   it("draws the same banner the same way every time", () => {
-    const draw = () => JSON.stringify(drawBanner({ ...options, width: 120 }));
+    const draw = () => JSON.stringify(drawPodBanner({ scene: "mountain", figures, width: 120 }));
     expect(draw()).toBe(draw());
   });
 });
 
-describe("what a banner shows", () => {
-  it("stands a chosen scene and chosen commanders", () => {
-    const figures = bannerFigures({ scene: "city", character: "knight", commanders: [EDGAR, KRENKO] }, [ATRAXA]);
-    expect(figures).toEqual({ scene: "city", character: "knight", commanders: [EDGAR, KRENKO] });
+describe("how wide a banner is", () => {
+  it("stands a small pod with air between its figures, and a large one shoulder to shoulder", () => {
+    expect(figureStep(1)).toBe(CHARACTER_WIDTH + 2);
+    expect(figureStep(4)).toBe(CHARACTER_WIDTH + 2);
+    expect(figureStep(5)).toBe(CHARACTER_WIDTH);
+    expect(figureStep(8)).toBe(CHARACTER_WIDTH);
+    expect(figureStep(9)).toBe(CHARACTER_WIDTH - 2);
+    expect(figureStep(LIMITS.playersPerPod)).toBe(CHARACTER_WIDTH - 2);
   });
 
-  it("follows the lead commander and the most-played commanders until the player chooses", () => {
-    const figures = bannerFigures(EMPTY_BANNER, [ATRAXA, KRENKO, EDGAR, card("fourth", [])]);
-    expect(figures.scene).toBe("plains");
-    expect(figures.commanders.map((commander) => commander.id)).toEqual(["atraxa", "krenko", "edgar"]);
+  it("needs only as many columns as its row takes, and never fewer than the narrowest banner", () => {
+    expect(rowColumns(0)).toBe(0);
+    expect(rowColumns(1)).toBe(2 * BANNER_MARGIN + CHARACTER_WIDTH);
+    expect(rowColumns(4)).toBe(2 * BANNER_MARGIN + CHARACTER_WIDTH + 3 * (CHARACTER_WIDTH + 2));
+    expect(podBannerColumns(0)).toBe(BANNER_MIN_COLUMNS);
+    expect(podBannerColumns(4)).toBe(BANNER_MIN_COLUMNS);
+    expect(podBannerColumns(16)).toBe(2 * BANNER_MARGIN + CHARACTER_WIDTH + 15 * (CHARACTER_WIDTH - 2));
   });
 
-  it("stays dark with nothing to lead it", () => {
-    expect(bannerFigures(EMPTY_BANNER, [])).toEqual({ scene: "void", character: null, commanders: [] });
+  it("is as wide as its shape, or as its figures need, whichever is wider", () => {
+    expect(bannerColumns(3)).toBe(120);
+    expect(bannerColumns(4)).toBe(160);
+    expect(bannerColumns(9 / 2)).toBe(180);
+    // A full roster needs more than any shape gives.
+    expect(bannerColumns(4, LIMITS.playersPerPod)).toBe(podBannerColumns(LIMITS.playersPerPod));
+    // Eight figures fit a laptop's cover but not a phone's.
+    expect(bannerColumns(4, 8)).toBe(160);
+    expect(bannerColumns(5 / 2, 8)).toBe(podBannerColumns(8));
   });
 });
 
 describe("what a banner says about itself", () => {
-  it("names the player, the character, the scene and the commanders", () => {
-    expect(bannerLabel({ scene: "swamp", character: "vampire", commanders: [EDGAR, KRENKO] }, "Alex")).toBe(
-      "Alex as a Vampire in the Swamp, with edgar and krenko",
+  it("names the pod, the scene and everyone who stands there as a character", () => {
+    expect(podBannerLabel("Thursday Night Pod", "swamp", [figure("Alex", "vampire"), figure("Priya", "elf")],)).toBe(
+      "Thursday Night Pod in the Swamp: Alex as a Vampire and Priya as an Elf",
     );
-    expect(bannerLabel({ scene: "forest", character: "elf", commanders: [] }, "Sam")).toBe("Sam as an Elf in the Forest");
-    expect(bannerLabel({ scene: "void", character: null, commanders: [ATRAXA] }, "Jordan")).toBe(
-      "Jordan as a blank slate in the Blind Eternities, with atraxa",
+    expect(podBannerLabel("Tuesday Pod", "void", [figure("Sam", "goblin")])).toBe(
+      "Tuesday Pod in the Blind Eternities: Sam as a Goblin",
     );
   });
-});
 
-describe("the width of a banner", () => {
-  it("keeps its cells square in a box of any shape, and never grows narrower than the party", () => {
-    expect(bannerColumns(840, 280)).toBe(120);
-    expect(bannerColumns(360, 160)).toBe(90);
-    expect(bannerColumns(10, 180)).toBe(BANNER_MIN_COLUMNS);
+  it("counts the names still to be claimed instead of naming them", () => {
+    expect(
+      podBannerLabel("Thursday Night Pod", "city", [
+        figure("Alex", "vampire"),
+        figure("Jordan", null),
+        figure("Sam", "goblin"),
+        figure("Taylor", null),
+        figure("Casey", null),
+      ]),
+    ).toBe("Thursday Night Pod in the City: Alex as a Vampire, Sam as a Goblin and 3 names still to be claimed");
+    expect(podBannerLabel("Thursday Night Pod", "city", [figure("Jordan", null)])).toBe(
+      "Thursday Night Pod in the City: one name still to be claimed",
+    );
   });
 
-  it("falls back to the narrowest banner before it has a box", () => {
-    expect(bannerColumns(0, 0)).toBe(BANNER_MIN_COLUMNS);
+  it("says when nobody stands there", () => {
+    expect(podBannerLabel("Empty Pod", "plains" as BannerScene, [])).toBe("Empty Pod in the Plains: nobody");
   });
 });

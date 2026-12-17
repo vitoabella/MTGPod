@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import type { GamePlayer, GameRecord, PlayerSummary } from "./api";
-import { EMPTY_BANNER } from "./api";
 import { NO_GAME_FILTER, filterGames, gameMatchesQuery, sortGames } from "./game-history";
 
-const alex: PlayerSummary = { id: "alex", name: "Alex", commander: null, claimed: false, tagline: null, accent: null, banner: EMPTY_BANNER };
-const sam: PlayerSummary = { id: "sam", name: "Sam", commander: null, claimed: false, tagline: null, accent: null, banner: EMPTY_BANNER };
+const alex: PlayerSummary = { id: "alex", name: "Alex", commander: null, claimed: false, tagline: null, accent: null, character: null, progress: null };
+const sam: PlayerSummary = { id: "sam", name: "Sam", commander: null, claimed: false, tagline: null, accent: null, character: null, progress: null };
 const players = [alex, sam];
 
 function game(

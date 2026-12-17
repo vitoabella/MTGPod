@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, ne, sql } from "drizzle-orm";
 
 import type {
   BannerCharacter,
@@ -13,6 +13,7 @@ import type {
 import { BUILT_TROPHIES, type TrophyOwner } from "../shared/trophies";
 import type { Database } from "./db";
 import {
+  accountProfiles,
   commanders,
   gamePlayers,
   games,
@@ -20,6 +21,7 @@ import {
   podMembers,
   pods,
   trophyAwards,
+  type AccountProfileRow,
   type GameRow,
   type PodMemberRow,
   type TrophyAwardRow,
@@ -33,6 +35,8 @@ export type StoredPod = {
   isPrivate: boolean;
   accent: PodAccent;
   pattern: PodPattern;
+  /** The scene the pod's banner is set in. */
+  bannerScene: BannerScene;
   ownerKeyHash: string;
   /** Null until trophies have been worked out for this pod. */
   trophiesStartedAt: Date | null;
@@ -76,18 +80,24 @@ export type StoredPlayer = {
   /** The player's own accent, or null for the pod's accent. */
   accent: PodAccent | null;
   commanderCardId: string | null;
-  /** The scene of the player's banner, or null for the lead commander's colors. */
-  bannerScene: BannerScene | null;
-  /** The player's character in the banner, or null for the blank slate. */
-  bannerCharacter: BannerCharacter | null;
-  /** Scryfall card ids of the showcase commanders, in the player's order. */
-  showcaseCommanderCardIds: string[];
   /** The account that claimed this roster name, if any. */
   accountId: string | null;
   claimedAt: Date | null;
+  /**
+   * The points this name counts for now. Kept up to date when the pod's
+   * trophies are worked out, so an account's experience is one grouped sum.
+   */
+  points: number;
   claimTokenHash: string | null;
   claimTokenCreatedAt: Date | null;
   createdAt: Date;
+};
+
+/** An account's saved character. There is one for each account that has chosen a character. */
+export type StoredAccountProfile = {
+  userId: string;
+  character: BannerCharacter;
+  updatedAt: Date;
 };
 
 export type StoredMember = {
@@ -180,9 +190,21 @@ export interface Store {
       isPrivate?: boolean;
       accent?: PodAccent;
       pattern?: PodPattern;
+      bannerScene?: BannerScene;
     },
   ): Promise<StoredPod | null>;
   markTrophiesStarted(podId: string, at: Date): Promise<StoredPod | null>;
+
+  /** The account's saved character, or null while it has chosen none. */
+  findAccountProfile(userId: string): Promise<StoredAccountProfile | null>;
+  /** The saved character of each of these accounts that has chosen one, by account id. */
+  accountCharacters(userIds: readonly string[]): Promise<Map<string, BannerCharacter>>;
+  /** Saves the account's character. Null removes the saved choice, so a shadow stands in again. */
+  setAccountCharacter(
+    userId: string,
+    character: BannerCharacter | null,
+    updatedAt: Date,
+  ): Promise<StoredAccountProfile | null>;
 
   findMember(podId: string, userId: string): Promise<StoredMember | null>;
   listMembers(podId: string): Promise<StoredMember[]>;
@@ -209,6 +231,17 @@ export interface Store {
   findPlayer(podId: string, playerId: string): Promise<StoredPlayer | null>;
   playerByAccount(podId: string, accountId: string): Promise<StoredPlayer | null>;
   playersClaimedBy(accountId: string): Promise<StoredPlayer[]>;
+  /**
+   * Saves each roster name's current points. Only the names whose figure
+   * changed are written, so working out the same trophies twice writes nothing.
+   */
+  setPlayerPoints(podId: string, points: ReadonlyMap<string, number>): Promise<void>;
+  /**
+   * Each account's experience: the points of every roster name it has claimed,
+   * added together over every pod, in one grouped query. Accounts with no name
+   * are left out.
+   */
+  accountPoints(accountIds: readonly string[]): Promise<Map<string, number>>;
   addPlayer(podId: string, input: { name: string; commanderCardId: string | null }): Promise<StoredPlayer>;
   updatePlayer(
     podId: string,
@@ -218,9 +251,6 @@ export interface Store {
       commanderCardId?: string | null;
       tagline?: string | null;
       accent?: PodAccent | null;
-      bannerScene?: BannerScene | null;
-      bannerCharacter?: BannerCharacter | null;
-      showcaseCommanderCardIds?: string[];
     },
   ): Promise<StoredPlayer | null>;
   /** True when the player is seated in at least one game of this pod. */
@@ -337,6 +367,15 @@ function toStoredMember(row: PodMemberRow): StoredMember {
     // The database check allows only the three roles.
     role: row.role as PodRole,
     createdAt: row.createdAt,
+  };
+}
+
+function toStoredAccountProfile(row: AccountProfileRow): StoredAccountProfile {
+  return {
+    userId: row.userId,
+    // The database check allows only the characters the agreement names.
+    character: row.character,
+    updatedAt: row.updatedAt,
   };
 }
 
@@ -474,12 +513,14 @@ export function createStore(db: Database): Store {
         isPrivate?: boolean;
         accent?: PodAccent;
         pattern?: PodPattern;
+        bannerScene?: BannerScene;
       } = {};
       if (input.name !== undefined) changes.name = input.name;
       if (input.tagline !== undefined) changes.tagline = input.tagline;
       if (input.isPrivate !== undefined) changes.isPrivate = input.isPrivate;
       if (input.accent !== undefined) changes.accent = input.accent;
       if (input.pattern !== undefined) changes.pattern = input.pattern;
+      if (input.bannerScene !== undefined) changes.bannerScene = input.bannerScene;
       if (Object.keys(changes).length === 0) {
         const [existing] = await db.select().from(pods).where(eq(pods.id, podId)).limit(1);
         return existing ?? null;
@@ -487,6 +528,43 @@ export function createStore(db: Database): Store {
 
       const [pod] = await db.update(pods).set(changes).where(eq(pods.id, podId)).returning();
       return pod ?? null;
+    },
+
+    async findAccountProfile(userId) {
+      const [row] = await db
+        .select()
+        .from(accountProfiles)
+        .where(eq(accountProfiles.userId, userId))
+        .limit(1);
+      return row ? toStoredAccountProfile(row) : null;
+    },
+
+    async accountCharacters(userIds) {
+      const unique = [...new Set(userIds)];
+      if (unique.length === 0) return new Map();
+      const rows = await db
+        .select({ userId: accountProfiles.userId, character: accountProfiles.character })
+        .from(accountProfiles)
+        .where(inArray(accountProfiles.userId, unique));
+      return new Map(rows.map((row) => [row.userId, row.character]));
+    },
+
+    async setAccountCharacter(userId, character, updatedAt) {
+      if (character === null) {
+        // Without a saved choice, the shadow stands in. Nothing is kept for the account.
+        await db.delete(accountProfiles).where(eq(accountProfiles.userId, userId));
+        return null;
+      }
+
+      const [row] = await db
+        .insert(accountProfiles)
+        .values({ userId, character, updatedAt })
+        .onConflictDoUpdate({
+          target: [accountProfiles.userId],
+          set: { character, updatedAt },
+        })
+        .returning();
+      return row ? toStoredAccountProfile(row) : null;
     },
 
     async markTrophiesStarted(podId, at) {
@@ -600,19 +678,11 @@ export function createStore(db: Database): Store {
         commanderCardId?: string | null;
         tagline?: string | null;
         accent?: PodAccent | null;
-        bannerScene?: BannerScene | null;
-        bannerCharacter?: BannerCharacter | null;
-        showcaseCommanderCardIds?: string[];
       } = {};
       if (input.name !== undefined) changes.name = input.name;
       if (input.commanderCardId !== undefined) changes.commanderCardId = input.commanderCardId;
       if (input.tagline !== undefined) changes.tagline = input.tagline;
       if (input.accent !== undefined) changes.accent = input.accent;
-      if (input.bannerScene !== undefined) changes.bannerScene = input.bannerScene;
-      if (input.bannerCharacter !== undefined) changes.bannerCharacter = input.bannerCharacter;
-      if (input.showcaseCommanderCardIds !== undefined) {
-        changes.showcaseCommanderCardIds = input.showcaseCommanderCardIds;
-      }
       if (Object.keys(changes).length === 0) {
         const [existing] = await db
           .select()
@@ -668,6 +738,36 @@ export function createStore(db: Database): Store {
         .from(players)
         .where(eq(players.accountId, accountId))
         .orderBy(asc(players.createdAt));
+    },
+
+    async setPlayerPoints(podId, points) {
+      for (const [playerId, value] of points) {
+        // A name whose figure already matches needs no write at all.
+        await db
+          .update(players)
+          .set({ points: value })
+          .where(
+            and(eq(players.podId, podId), eq(players.id, playerId), ne(players.points, value)),
+          );
+      }
+    },
+
+    async accountPoints(accountIds) {
+      const unique = [...new Set(accountIds)];
+      if (unique.length === 0) return new Map();
+
+      const rows = await db
+        .select({ accountId: players.accountId, points: sql<string>`sum(${players.points})` })
+        .from(players)
+        .where(inArray(players.accountId, unique))
+        .groupBy(players.accountId);
+
+      const totals = new Map<string, number>();
+      for (const row of rows) {
+        if (row.accountId === null) continue;
+        totals.set(row.accountId, Number(row.points));
+      }
+      return totals;
     },
 
     async createClaimLink(podId, playerId, tokenHash, createdAt) {

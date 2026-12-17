@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import { buildPlayerPreview } from "./player-preview-data";
 import type { PlayerSummary, PodTrophiesResponse, TrophyState } from "@shared/api";
-import { EMPTY_BANNER } from "@shared/api";
 import { trophyById } from "@shared/trophies";
 import type { PlayerOverview } from "@shared/stats";
 
@@ -24,7 +23,8 @@ const PRIYA: PlayerSummary = {
   claimed: true,
   tagline: null,
   accent: null,
-  banner: EMPTY_BANNER,
+  character: null,
+  progress: null,
 };
 
 function trophy(overrides: Partial<TrophyState>): TrophyState {

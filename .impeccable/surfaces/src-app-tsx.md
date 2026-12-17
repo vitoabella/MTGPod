@@ -2,14 +2,16 @@
 version: 1
 slug: "src-app-tsx"
 primary_target: "src/App.tsx"
-related_targets: ["src/index.css","src/pages/pod-page.tsx","src/components/game-log.tsx","src/components/pod-record.tsx","src/components/trophy-case.tsx","src/components/board.tsx"]
+related_targets: ["src/index.css","src/pages/pod-page.tsx","src/components/game-log.tsx","src/components/pod-record.tsx","src/components/trophy-case.tsx","src/components/board.tsx","src/components/section-pill.tsx","src/lib/section-pill.ts"]
 ---
 
 # MTGPod · pod season page
 
 ## Scope
 
-The pod's page, for a real pod and for the demo pod: the pod band (title with the pod's three rarest trophies beside it and a count of the rest, privacy, the season switcher with All time as its last choice, game count, countdown), the owner strip, and four boards — the pod record, the leaderboard with the period's two side figures, the game history with its own season picker, and the trophy room. It is the surface every other pod screen hangs from: statistics, settings and player pages are reached from here and lead back through the breadcrumb.
+The pod's page, for a real pod and for the demo pod: the pod band (title with the pod's three rarest trophies beside it and a count of the rest, privacy, the season switcher with All time as its last choice, game count, countdown), the owner strip, and four boards — the pod record, the leaderboard with the period's two side figures, the game history with its own season picker, and the trophy room. It is the surface every other pod screen hangs from: statistics, settings and player pages are reached from here and lead back through the breadcrumb. A floating outline of the four boards sits in the bottom-right corner of the window (`src/components/section-pill.tsx`), and the page keeps a right lane for it while the window has no margin of its own.
+
+The router also holds the account's doors: sign in, sign up, the form that asks an older account for its IGN (`/welcome`), and My profile. My profile and the claim page sit behind `RequireIgn`, so an account made before IGNS existed is asked once, before anything else in the account.
 
 ## Mode
 
@@ -33,6 +35,7 @@ The demo pod: 37 games across six seasons, from January 2025 to September–Dece
 - Seasons of four months; manual entry after play; public view, member edit.
 - Stack: React, Tailwind 4 tokens in `src/index.css`, strict TypeScript.
 - The pod's accent and pattern are chosen by its owner; the page must stay readable under all six accents and four patterns.
+- The section outline hides behind the record and add-player dialogs and the award screen, and never covers a pressable control: below 1240px the band and the boards take a 52px right lane for it (the player pages hold it below 960px and settings below 840px, where the window's own margin is enough).
 
 ## Direction
 
@@ -52,7 +55,7 @@ Arcade High Score: the pod season as the arcade high-score table, chosen by the 
 
 **STORY:** In one glance the visitor sees who leads the season, recognizes each game by winner and commander, and reads how one-sided it was. They page through five games at a time, pick another season in the history's own picker without moving the standings, and press a trophy a game earned to watch its award again. A pod member records the next game and watches it land as a held NEW mark until it is seen. The pod's own rarest trophies stand beside its name; pressing one opens the same card as the shelf and replays its award, while the `+N` placeholder counts the rest and carries the visitor to the trophy room.
 
-**FIRST VIEWPORT:** A full-width top bar: MTGPod wordmark in gold, section anchors (Leaderboard first), and the pod's one accent action (Record a game). Under it the breadcrumb and the pod band on the patterned ground: the pod's name in display type with its three rarest trophies as 32px badges and a `+N` placeholder beside it, its tagline, a privacy tag that explains itself on hover, the season switcher with the game count, and the season countdown. The first board follows: the pod record, six dark cells over a 2px rule with "More statistics" at the right of its heading. The next board holds the leaderboard, six ranked rows with rank numerals at 48px and first place in the accent, the Rank column carrying a question mark that explains the Wilson score, and the two season figures beside them across a rule.
+**FIRST VIEWPORT:** A full-width top bar: MTGPod wordmark in gold, section anchors (Leaderboard first), and the pod's one accent action (Record a game). Under it the breadcrumb and the pod band on the patterned ground: the pod's name in display type with its three rarest trophies as 32px badges and a `+N` placeholder beside it, its tagline, a privacy tag that explains itself on hover, the season switcher with the game count, and the season countdown. The first board follows: the pod record, six dark cells over a 2px rule with "More statistics" at the right of its heading. The next board holds the leaderboard, six ranked rows with rank numerals at 48px and first place in the accent, the Rank column carrying a question mark that explains the Wilson score, and the two season figures beside them across a rule. The outline's filled square waits in the bottom-right corner.
 
 **FORM:** Arcade high score table, position 5 of 7 grounded directions; seed:c09238df16c6ef2b.
 

@@ -9,14 +9,24 @@ import {
 } from "../../shared/api";
 import { claimTokenMatches, generateClaimToken, hashClaimToken } from "../claim-token";
 import type { StoredPlayer } from "../store";
-import { buildPlayerSummary, commanderCards, commanderIdsInPlayers } from "../views";
+import { validateLinkIgnInput } from "../validation";
+import {
+  accountCharactersFor,
+  accountProgressFor,
+  buildPlayerSummary,
+  commanderCards,
+  commanderIdsInPlayers,
+} from "../views";
 import {
   callerFor,
   conflict,
+  fail,
+  invalid,
   invalidClaimLink,
   isUuid,
   notFound,
   podForSlug,
+  readJson,
   requirePodOwner,
   signInRequired,
   type RouteDeps,
@@ -43,7 +53,9 @@ export function createClaimRoutes(deps: RouteDeps) {
 
   async function summaryOf(player: StoredPlayer) {
     const cards = await commanderCards(deps.commanders, commanderIdsInPlayers([player]));
-    return buildPlayerSummary(player, cards);
+    const characters = await accountCharactersFor(deps.store, [player]);
+    const progress = await accountProgressFor(deps.store, deps.accounts, [player]);
+    return buildPlayerSummary(player, cards, characters, progress);
   }
 
   app.get("/pods/:slug/players/:playerId/claim", async (c) => {
@@ -94,6 +106,54 @@ export function createClaimRoutes(deps: RouteDeps) {
     }
 
     const claimed = await store.claimPlayer(pod.id, playerId, caller.user.id, now());
+    if (!claimed) return notFound(c);
+
+    const body: PlayerResponse = { player: await summaryOf(claimed) };
+    return c.json(body);
+  });
+
+  /**
+   * Links a roster name to an account by the account's IGN, instead of by a
+   * personal link. It does what a personal link does when it is used: the name
+   * becomes claimed by that account, and the account joins the pod as a member.
+   * Owner only.
+   */
+  app.post("/pods/:slug/players/:playerId/link", async (c) => {
+    const pod = await podForSlug(store, c.req.param("slug"));
+    if (!pod) return notFound(c);
+    const denied = requirePodOwner(c, await callerFor(c, pod, deps));
+    if (denied) return denied;
+
+    const playerId = c.req.param("playerId");
+    if (!isUuid(playerId)) return notFound(c);
+    const player = await store.findPlayer(pod.id, playerId);
+    if (!player) return notFound(c);
+
+    const draft = validateLinkIgnInput(await readJson(c));
+    if (!draft.ok) return invalid(c, draft.fields);
+
+    const user = await deps.accounts.userByIgn(draft.value);
+    if (!user) {
+      return fail(c, 404, "not_found", "No account has that IGN yet.", {
+        ign: "No account has that IGN yet.",
+      });
+    }
+
+    if (player.accountId !== null) {
+      if (player.accountId === user.id) {
+        // Already this account's name: nothing to do.
+        const body: PlayerResponse = { player: await summaryOf(player) };
+        return c.json(body);
+      }
+      return conflict(c, "This name has already been claimed by another account.");
+    }
+
+    const otherName = await store.playerByAccount(pod.id, user.id);
+    if (otherName) {
+      return conflict(c, "That account has already claimed another name in this pod.");
+    }
+
+    const claimed = await store.claimPlayer(pod.id, playerId, user.id, now());
     if (!claimed) return notFound(c);
 
     const body: PlayerResponse = { player: await summaryOf(claimed) };

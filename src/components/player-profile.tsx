@@ -1,73 +1,58 @@
 import { Link } from "react-router";
-import type { ReactNode } from "react";
 
 import { CommanderLabel } from "@/components/commander-label";
-import { PlayerBanner, bannerOf } from "@/components/player-banner";
+import { LevelTag } from "@/components/level-tag";
 import { RateBar } from "@/components/rate-bar";
 import { ErrorPanel } from "@/components/status-panels";
 import { PlayerTrophyShelf } from "@/components/trophy-case";
-import { commandersWithShowcase, playerAccent } from "@/lib/player-page-view";
-import { ACCENT_BORDER, ACCENT_TEXT, playerTagline } from "@/lib/pod-skin";
+import { ACCENT_TEXT, playerTagline } from "@/lib/pod-skin";
 import { seasonLabel } from "@/lib/season-view";
-import { useReducedMotion } from "@/lib/use-reduced-motion";
 import { cn } from "@/lib/utils";
-import type { PlayerSummary, PodSkin, PodTrophiesResponse, TrophyState } from "@shared/api";
+import type { PlayerSummary, PodTrophiesResponse, TrophyState } from "@shared/api";
 import type { PlayerOverview } from "@shared/stats";
 
 const HEADING = "font-display text-3xl leading-none md:text-4xl";
 const LABEL = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft";
+const FACT_LABEL = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-faint";
 
 type PlayerTrophyStatus = "loading" | "ready" | "error";
 
 type PlayerProfileProps = {
   player: PlayerSummary;
   overview: PlayerOverview;
-  /** The pod's dress; a player without an accent of their own wears it. */
-  skin: PodSkin;
   trophies: PodTrophiesResponse | null;
   trophyStatus: PlayerTrophyStatus;
   trophyError: string;
   onRetryTrophies: () => void;
   playerHref: (playerId: string) => string;
   onReplay: (state: TrophyState) => void;
-  /** The page's own "Edit this page" form, when this visitor may change it. */
-  editor?: ReactNode;
 };
 
-/** The loaded player page body, shared by a real pod and the demo pod. */
+/**
+ * The loaded player page body, under the pod's banner: who the name is and
+ * everything the pod knows about it. Shared by a real pod and the demo pod.
+ * The page around it wears the player's accent, or the pod's.
+ */
 export function PlayerProfile({
   player,
   overview,
-  skin,
   trophies,
   trophyStatus,
   trophyError,
   onRetryTrophies,
   playerHref,
   onReplay,
-  editor,
 }: PlayerProfileProps) {
-  const reducedMotion = useReducedMotion();
   const commander = player.commander;
   const tagline = playerTagline(player);
-  const banner = bannerOf(player);
-  const mostPlayed = overview.commanders.map((line) => line.commander);
-  const commanderLines = commandersWithShowcase(overview.commanders, banner.commanders);
+  const progress = player.progress;
 
   return (
     <>
-      <PlayerBanner
-        banner={banner}
-        accent={playerAccent(player, skin)}
-        mostPlayed={mostPlayed}
-        animate={!reducedMotion}
-        name={player.name}
-        className="border-2 border-border"
-      />
-
       <p className={cn(LABEL, "mt-5")}>Player</p>
       <div className="mt-1 flex flex-wrap items-end gap-x-4 gap-y-2">
         <h1 className="font-display text-4xl leading-none break-words md:text-6xl">{player.name}</h1>
+        <LevelTag progress={progress} />
         {player.claimed ? (
           <span className="border border-border px-1.5 py-0.5 text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft">
             Claimed
@@ -85,7 +70,30 @@ export function PlayerProfile({
         />
       </p>
 
-      {editor}
+      {progress ? (
+        <dl className="mt-3 flex flex-wrap items-baseline gap-x-5 gap-y-1 border-t-2 border-border pt-2 text-[15px] text-ink-soft">
+          <div className="flex items-baseline gap-1.5">
+            <dt className={FACT_LABEL}>Title</dt>
+            <dd className="text-foreground">{progress.title}</dd>
+          </div>
+          <div className="flex items-baseline gap-1.5">
+            <dt className={FACT_LABEL}>Experience</dt>
+            <dd className="text-foreground">{progress.points.toLocaleString("en-US")}</dd>
+          </div>
+          <div className="flex items-baseline gap-1.5">
+            <dt className={FACT_LABEL}>Next level</dt>
+            <dd>
+              {progress.toNextLevel} to level {progress.level + 1}
+            </dd>
+          </div>
+          {progress.ign ? (
+            <div className="flex items-baseline gap-1.5">
+              <dt className={FACT_LABEL}>IGN</dt>
+              <dd className="tracking-wide text-foreground">{progress.ign}</dd>
+            </div>
+          ) : null}
+        </dl>
+      ) : null}
 
       <section aria-label="This player's record" className="mt-7 grid gap-3 sm:grid-cols-3">
         <div className="border-2 border-border p-3">
@@ -167,13 +175,13 @@ export function PlayerProfile({
         <h2 id="player-commanders-heading" className={cn(HEADING, ACCENT_TEXT)}>
           Commanders
         </h2>
-        {commanderLines.length === 0 ? (
+        {overview.commanders.length === 0 ? (
           <p className="mt-3 border-t-2 border-foreground pt-3 text-[15px] text-ink-soft">
             No commander was recorded for these games.
           </p>
         ) : (
           <ul aria-label="Commanders this player used" className="mt-3 border-t-2 border-foreground">
-            {commanderLines.map((line) => (
+            {overview.commanders.map((line) => (
               <li
                 key={line.commander.id}
                 className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b-2 border-border py-2.5"
@@ -185,16 +193,9 @@ export function PlayerProfile({
                   className="min-w-0 flex-1"
                   nameClassName="text-base"
                 />
-                <span className="flex shrink-0 flex-wrap items-baseline justify-end gap-x-2 text-[15px] text-ink-soft">
-                  {line.showcased ? (
-                    <span className={cn("border px-1.5 py-0.5 text-[13px] font-bold uppercase tracking-[0.06em]", ACCENT_BORDER, ACCENT_TEXT)}>
-                      In banner
-                    </span>
-                  ) : null}
-                  <span>
-                    {line.wins} {line.wins === 1 ? "win" : "wins"} in {line.games}{" "}
-                    {line.games === 1 ? "game" : "games"}
-                  </span>
+                <span className="shrink-0 text-[15px] text-ink-soft">
+                  {line.wins} {line.wins === 1 ? "win" : "wins"} in {line.games}{" "}
+                  {line.games === 1 ? "game" : "games"}
                 </span>
               </li>
             ))}

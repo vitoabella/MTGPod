@@ -12,7 +12,8 @@ import {
 import { seasonIdForDate } from "./season-view";
 import { LIMITS } from "@shared/api";
 import { isBracket, nearestBracket } from "@shared/bracket";
-import { computePodOverview } from "@shared/stats";
+import { levelFor, titleFor } from "@shared/level";
+import { computePodOverview, computeStandings } from "@shared/stats";
 import { BUILT_TROPHIES, trophyById } from "@shared/trophies";
 import { gameThatCompletedTier, supportedTier } from "@shared/trophy-rules";
 
@@ -31,8 +32,40 @@ describe("demo pod", () => {
     expect(DEMO_POD.isPrivate).toBe(false);
   });
 
-  it("gives one or two players a claimed name", () => {
-    expect(DEMO_PLAYERS.filter((player) => player.claimed)).toHaveLength(2);
+  it("gives most players a claimed name, and leaves one for a visitor to claim", () => {
+    const unclaimed = DEMO_PLAYERS.filter((player) => !player.claimed);
+    expect(unclaimed.map((player) => player.name)).toEqual(["Jordan"]);
+  });
+
+  it("gives every claimed name a level from its sample trophy points, and the unclaimed one none", () => {
+    for (const player of DEMO_PLAYERS) {
+      if (!player.claimed) {
+        expect(player.progress, player.name).toBeNull();
+        continue;
+      }
+      const progress = player.progress;
+      expect(progress, player.name).not.toBeNull();
+      expect(progress?.points).toBe(DEMO_TROPHY_DATA.response.points.players[player.id] ?? 0);
+      expect(progress?.level).toBe(levelFor(progress?.points ?? 0));
+      expect(progress?.title).toBe(titleFor(progress?.level ?? 1));
+      expect(progress?.ign, player.name).toMatch(/^[A-Za-z0-9_-]{3,20}$/);
+    }
+
+    // The two dressed names have points to show, so their levels are more than one.
+    for (const name of ["Alex", "Priya"]) {
+      const progress = DEMO_PLAYERS.find((player) => player.name === name)?.progress;
+      expect(progress?.level, name).toBeGreaterThan(1);
+    }
+  });
+
+  it("puts the level beside the name on the demo's standings", () => {
+    const standings = computeStandings(DEMO_PLAYERS, DEMO_GAMES);
+    const alex = standings.find((row) => row.player.name === "Alex");
+    const jordan = standings.find((row) => row.player.name === "Jordan");
+    expect(alex?.player.progress?.level).toBe(
+      DEMO_PLAYERS.find((player) => player.name === "Alex")?.progress?.level,
+    );
+    expect(jordan?.player.progress).toBeNull();
   });
 
   it("keeps the default look and dresses a couple of player pages", () => {
@@ -41,26 +74,19 @@ describe("demo pod", () => {
     expect(dressed.map((player) => player.name)).toEqual(["Alex", "Priya"]);
   });
 
-  it("gives most players a dressed banner and leaves one as the blank slate", () => {
-    const blank = DEMO_PLAYERS.filter(
-      (player) => player.banner.scene === null && player.banner.character === null && player.banner.commanders.length === 0,
-    );
-    expect(blank.map((player) => player.name)).toEqual(["Jordan"]);
-
-    for (const player of DEMO_PLAYERS.filter((entry) => entry !== blank[0])) {
-      expect(player.banner.scene, player.name).not.toBeNull();
-      expect(player.banner.character, player.name).not.toBeNull();
-      expect(player.banner.commanders.length, player.name).toBeGreaterThan(0);
-      expect(player.banner.commanders.length, player.name).toBeLessThanOrEqual(LIMITS.showcaseCommanders);
+  it("stands every claimed name as its account's character, and the unclaimed name as a shadow", () => {
+    expect(DEMO_POD.banner.scene).toBe("city");
+    for (const player of DEMO_PLAYERS) {
+      if (player.claimed) expect(player.character, player.name).not.toBeNull();
+      else expect(player.character, player.name).toBeNull();
     }
+    // Six different characters, so the banner shows the range of the roster.
+    expect(new Set(DEMO_PLAYERS.map((player) => player.character)).size).toBe(DEMO_PLAYERS.length);
   });
 
   it("gives every commander a page on scryfall.com for its name to link to", () => {
     const cards = [
-      ...DEMO_PLAYERS.flatMap((player) => [
-        player.commander,
-        ...player.banner.commanders,
-      ]),
+      ...DEMO_PLAYERS.map((player) => player.commander),
       ...DEMO_GAMES.flatMap((game) => game.table.map((seat) => seat.commander)),
     ].filter((card) => card !== null);
 

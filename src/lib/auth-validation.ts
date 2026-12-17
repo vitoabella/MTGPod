@@ -5,10 +5,13 @@
  */
 import { LIMITS } from "@shared/api";
 
-export type AuthField = "name" | "email" | "password";
+export type AuthField = "name" | "email" | "password" | "ign";
 export type AuthErrors = Partial<Record<AuthField | "form", string>>;
 
 export const DEFAULT_NEXT = "/me";
+
+/** The page that asks an account without an IGN to choose one. */
+export const WELCOME_PATH = "/welcome";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** The account display name has no shared limit; this is the web app's own. */
@@ -49,13 +52,35 @@ export function safeNextPath(value: string | null | undefined): string {
 
   const path = withoutHash.split("?")[0] ?? "";
   if (path === "/api" || path.startsWith("/api/")) return DEFAULT_NEXT;
-  if (path === "/signin" || path === "/signup") return DEFAULT_NEXT;
+  if (path === "/signin" || path === "/signup" || path === WELCOME_PATH) return DEFAULT_NEXT;
   return withoutHash;
 }
 
 export function authHref(kind: "signin" | "signup", next?: string | null): string {
   const path = safeNextPath(next);
   return path === DEFAULT_NEXT ? `/${kind}` : `/${kind}?next=${encodeURIComponent(path)}`;
+}
+
+/** The form that asks an account without an IGN for one, returning to `next` after. */
+export function welcomeHref(next?: string | null): string {
+  const path = safeNextPath(next);
+  return path === DEFAULT_NEXT ? WELCOME_PATH : `${WELCOME_PATH}?next=${encodeURIComponent(path)}`;
+}
+
+/**
+ * True while the account still has to choose an IGN. Better Auth keeps it in
+ * `username`, so a session without one is an account made before IGNS existed.
+ */
+export function needsIgn(user: { username?: string | null } | null | undefined): boolean {
+  return Boolean(user) && !user?.username;
+}
+
+/** Where a signed-in account belongs: its next page, or the IGN form first. */
+export function afterAuthHref(
+  user: { username?: string | null } | null | undefined,
+  next?: string | null,
+): string {
+  return needsIgn(user) ? welcomeHref(next) : safeNextPath(next);
 }
 
 export type AuthErrorLike = {
@@ -93,6 +118,24 @@ const ERROR_MESSAGES: Record<string, AuthProblem> = {
   NAME_TOO_LONG: {
     field: "name",
     message: `Keep the name to ${DISPLAY_NAME_MAX} characters.`,
+  },
+  USERNAME_IS_ALREADY_TAKEN: {
+    field: "ign",
+    message: "That IGN is taken. Try another.",
+  },
+  INVALID_USERNAME: {
+    field: "ign",
+    message: "Use 3 to 20 letters, digits, hyphens and underscores.",
+  },
+  USERNAME_TOO_SHORT: { field: "ign", message: "Use at least 3 characters." },
+  USERNAME_TOO_LONG: { field: "ign", message: "Use at most 20 characters." },
+  INVALID_DISPLAY_USERNAME: {
+    field: "ign",
+    message: "Use 3 to 20 letters, digits, hyphens and underscores.",
+  },
+  USERNAME_IS_IMMUTABLE: {
+    field: "ign",
+    message: "An IGN cannot be changed once it is chosen.",
   },
   FAILED_TO_CREATE_SESSION: { message: "Could not start a session. Try again." },
 };

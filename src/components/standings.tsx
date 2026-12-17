@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 
 import { CommanderLabel } from "@/components/commander-label";
 import { Hint } from "@/components/hint";
+import { LevelTag } from "@/components/level-tag";
 import { PlayerName } from "@/components/player-preview";
 import { RateBar } from "@/components/rate-bar";
 import { SectionHeading } from "@/components/section-heading";
@@ -141,6 +142,7 @@ export function Standings({
                         playerId={row.player.id}
                         className="text-base font-bold uppercase tracking-wide"
                       />
+                      <LevelTag progress={row.player.progress} />
                       {unseen && (
                         <>
                           <span aria-hidden="true" className="inline-block size-2 bg-amber" />

@@ -148,6 +148,18 @@ export function requireRecord(c: Context, caller: Caller): Response | null {
   return keyRequired(c);
 }
 
+/**
+ * Anything every member of a pod may do, such as setting its banner's scene:
+ * an account with a role in the pod or a claimed name there, or the owner
+ * key. Someone signed in who is not in the pod gets not_allowed; anyone else
+ * is asked to sign in.
+ */
+export function requirePodMember(c: Context, caller: Caller): Response | null {
+  if (caller.keyValid || caller.role !== null || caller.playerId !== null) return null;
+  if (caller.user !== null) return notAllowed(c, "Only a member of this pod can do that.");
+  return signInRequired(c);
+}
+
 /** Attaching an account to a pod needs the key itself, not only an owner role. */
 export function requireOwnerKey(c: Context, pod: StoredPod): Response | null {
   const key = ownerKeyFrom(c);

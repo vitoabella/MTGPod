@@ -3,6 +3,7 @@ import { useParams, useSearchParams } from "react-router";
 
 import { AddPlayerDialog } from "@/components/add-player-dialog";
 import { AwardScreen } from "@/components/awards/award-screen";
+import { PodBannerScenePicker } from "@/components/banner-scene-picker";
 import { Board } from "@/components/board";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -12,12 +13,14 @@ import { Hint } from "@/components/hint";
 import { IconAction } from "@/components/icon-action";
 import { PixelSelect } from "@/components/pixel-select";
 import { PixelTooltip } from "@/components/pixel-tooltip";
+import { PodBanner } from "@/components/pod-banner";
 import { PodRecord } from "@/components/pod-record";
 import { PodTrophyBadges } from "@/components/pod-trophy-badges";
 import { PlayerPreviewProvider } from "@/components/player-preview";
 import { PodStats } from "@/components/pod-stats";
 import { RecordGameDialog } from "@/components/record-game-dialog";
 import { SeasonCountdown } from "@/components/season-countdown";
+import { SectionPill } from "@/components/section-pill";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { Standings } from "@/components/standings";
 import { TrophyCase } from "@/components/trophy-case";
@@ -39,6 +42,7 @@ import {
   type HistoryChoices,
 } from "@/lib/game-history-view";
 import { adoptOwnerToken, forgetOwnerKey, ownerLink, readOwnerKey } from "@/lib/owner-key";
+import { canSetPodBanner, podBannerFigures } from "@/lib/pod-banner-view";
 import {
   INVITE_LINK_COPIED_CARD,
   INVITE_LINK_COPIED_NOTICE,
@@ -63,12 +67,15 @@ import {
   writeSeenThrough,
 } from "@/lib/seen";
 import { STANDINGS_NAME, standingsCaption } from "@/lib/standings-view";
+import { POD_PAGE_SECTIONS } from "@/lib/section-pill";
 import { gameAwardEvent, replayAward } from "@/lib/trophy-view";
 import { useDocumentTitle } from "@/lib/use-document-title";
+import { useReducedMotion } from "@/lib/use-reduced-motion";
 import { formatGameDate, podPath } from "@/lib/pod-view";
 import type { GameSaveDraft } from "@/lib/idempotency";
 import { currentSeason } from "@shared/season";
 import type {
+  BannerScene,
   GameRecord,
   LeaderboardResponse,
   PlayerInput,
@@ -156,6 +163,11 @@ export function PodPage() {
 
   const [seenThrough, setSeenThrough] = useState<string | null>(() => (slug ? readSeenThrough(slug) : null));
   const [seenInitialized, setSeenInitialized] = useState(false);
+
+  const reducedMotion = useReducedMotion();
+  const [scenePickerOpen, setScenePickerOpen] = useState(false);
+  const [savingScene, setSavingScene] = useState(false);
+  const [sceneError, setSceneError] = useState("");
 
   const availableSeasonIds = useMemo(() => {
     const ids = [...(podData?.pod.seasonIds ?? [])];
@@ -499,6 +511,22 @@ export function PodPage() {
     setSeenThrough(writeSeenThrough(slug, seenThroughMoment(games)));
   }
 
+  /** A scene is saved as soon as a member picks it, and the banner follows at once. */
+  async function chooseScene(scene: BannerScene) {
+    if (savingScene) return;
+    setSavingScene(true);
+    setSceneError("");
+    try {
+      const response = await api.updatePodBanner(slug, scene, ownerKey);
+      setPodData((current) => (current ? { ...current, pod: response.pod } : current));
+      playTap();
+    } catch (error) {
+      setSceneError(messageForError(error));
+    } finally {
+      setSavingScene(false);
+    }
+  }
+
   async function copyOwnerLink() {
     if (!ownerKey) return;
     try {
@@ -644,6 +672,8 @@ export function PodPage() {
   const hasGamesElsewhere = shownSeasonId !== null && pod.seasonIds.some((id) => id !== shownSeasonId);
   const playerHref = (playerId: string) => playerPagePath(slug, playerId);
   const skin = podSkinOf(pod);
+  const figures = podBannerFigures(players, skin);
+  const maySetBanner = canSetPodBanner(access);
   const actions = podActionIds({
     isOwner: access.isOwner,
     canRecord: access.canRecord,
@@ -686,8 +716,58 @@ export function PodPage() {
         }
       />
 
-      <div className="mx-auto w-full max-w-6xl px-4 md:px-6">
-        <Breadcrumbs items={[{ label: "Home", to: "/" }, { label: pod.name }]} className="pt-2" />
+      <SectionPill sections={POD_PAGE_SECTIONS} />
+
+      {/* The pod's banner is its cover: the full width of the page, with the pod's name under it. */}
+      <div className="mx-auto w-full max-w-6xl">
+        <PodBanner
+          scene={pod.banner.scene}
+          figures={figures}
+          animate={!reducedMotion}
+          shape="cover"
+          name={pod.name}
+          className="border-b-2 border-border"
+        />
+      </div>
+
+      <div className="mx-auto w-full max-w-6xl pl-4 pr-13 md:pl-6 md:pr-13 min-[1240px]:pr-6">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pt-2">
+          <Breadcrumbs items={[{ label: "Home", to: "/" }, { label: pod.name }]} />
+          {maySetBanner ? (
+            <Button
+              variant="pixel-outline"
+              size="lg"
+              className="h-11 px-3 md:h-10"
+              aria-expanded={scenePickerOpen}
+              aria-controls="pod-banner-scenes"
+              onClick={() => {
+                setScenePickerOpen((current) => !current);
+                setSceneError("");
+              }}
+            >
+              {scenePickerOpen ? "Hide scenes" : "Change scene"}
+            </Button>
+          ) : null}
+        </div>
+
+        {maySetBanner && scenePickerOpen ? (
+          <div className="mt-3 border-2 border-foreground bg-background p-3 md:p-4">
+            <PodBannerScenePicker
+              id="pod-banner-scenes"
+              scene={pod.banner.scene}
+              disabled={savingScene}
+              onChoose={(scene) => void chooseScene(scene)}
+            />
+            <p role="status" className="mt-2 text-[13px] text-ink-faint">
+              {savingScene ? "Saving the scene…" : "The banner shows the saved scene."}
+            </p>
+            {sceneError ? (
+              <p role="alert" className="mt-2 border-2 border-destructive px-2 py-1.5 text-[13px] leading-snug text-destructive">
+                {sceneError}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
 
         <div className="mt-3 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
           <div className="min-w-0">
@@ -815,7 +895,7 @@ export function PodPage() {
 
       <main
         id="content"
-        className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 pb-10 pt-6 md:gap-10 md:px-6"
+        className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 pb-10 pl-4 pr-13 pt-6 md:gap-10 md:pl-6 md:pr-13 min-[1240px]:pr-6"
       >
         <PlayerPreviewProvider
           cacheKey={slug}

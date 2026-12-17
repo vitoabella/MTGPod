@@ -9,7 +9,7 @@ import {
 import { filterGames, sortGames } from "../../shared/game-history";
 import type { GameInput, StoredPod } from "../store";
 import { buildGamesCsv, parseGameHistory } from "../history";
-import { awardNewTrophies, ensureTrophiesStarted, gameAwardsFor } from "../trophies";
+import { awardNewTrophies, ensureTrophiesStarted, gameAwardsFor, refreshPlayerPoints } from "../trophies";
 import {
   buildGameRecord,
   buildPlayerSummary,
@@ -234,6 +234,9 @@ export function createGameRoutes(deps: RouteDeps) {
     if (!isUuid(gameId)) return notFound(c);
     const removed = await store.deleteGame(pod.id, gameId);
     if (!removed) return notFound(c);
+
+    // A deleted game can take a trophy's step away, and with it a name's points.
+    await refreshPlayerPoints(store, pod);
 
     return c.body(null, 204);
   });

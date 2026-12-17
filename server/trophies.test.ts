@@ -49,6 +49,18 @@ function fakeAccounts(): Accounts {
       const wanted = email.trim().toLowerCase();
       return Object.values(USERS).find((user) => user.email.toLowerCase() === wanted) ?? null;
     },
+    async userByIgn(ign) {
+      const wanted = ign.trim().toLowerCase();
+      return Object.values(USERS).find((user) => user.name.toLowerCase() === wanted) ?? null;
+    },
+    async igns(ids) {
+      const wanted = new Set(ids);
+      const found = new Map<string, string>();
+      for (const user of Object.values(USERS)) {
+        if (wanted.has(user.id)) found.set(user.id, user.name.toLowerCase());
+      }
+      return found;
+    },
   };
 }
 

@@ -3,13 +3,17 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_NEXT,
   DISPLAY_NAME_MAX,
+  WELCOME_PATH,
+  afterAuthHref,
   authHref,
   errorsForProblem,
   mapAuthError,
+  needsIgn,
   safeNextPath,
   validateDisplayName,
   validateEmail,
   validatePassword,
+  welcomeHref,
 } from "./auth-validation";
 import { LIMITS } from "@shared/api";
 
@@ -56,6 +60,7 @@ describe("where to go after signing in", () => {
     expect(safeNextPath("/api/me/pods")).toBe(DEFAULT_NEXT);
     expect(safeNextPath("/signin?next=/p/abc")).toBe(DEFAULT_NEXT);
     expect(safeNextPath("/signup")).toBe(DEFAULT_NEXT);
+    expect(safeNextPath("/welcome")).toBe(DEFAULT_NEXT);
     expect(safeNextPath("/p/../settings")).toBe(DEFAULT_NEXT);
     expect(safeNextPath("/p\\abc")).toBe(DEFAULT_NEXT);
     expect(safeNextPath("/p/abc\u0000")).toBe(DEFAULT_NEXT);
@@ -67,6 +72,28 @@ describe("where to go after signing in", () => {
     expect(authHref("signin", "/p/abc/players/xyz/claim")).toBe(
       "/signin?next=%2Fp%2Fabc%2Fplayers%2Fxyz%2Fclaim",
     );
+  });
+
+  it("builds the link to the form that asks for an IGN", () => {
+    expect(WELCOME_PATH).toBe("/welcome");
+    expect(welcomeHref()).toBe("/welcome");
+    expect(welcomeHref("/me")).toBe("/welcome");
+    expect(welcomeHref("/p/abc")).toBe("/welcome?next=%2Fp%2Fabc");
+  });
+});
+
+describe("an account without an IGN", () => {
+  it("is asked for one before anything else in the account", () => {
+    expect(needsIgn({ username: "priya" })).toBe(false);
+    expect(needsIgn({ username: null })).toBe(true);
+    expect(needsIgn({})).toBe(true);
+    expect(needsIgn(null)).toBe(false);
+
+    expect(afterAuthHref({ username: "priya" }, "/p/abc")).toBe("/p/abc");
+    expect(afterAuthHref({ username: null }, "/p/abc")).toBe(
+      "/welcome?next=%2Fp%2Fabc",
+    );
+    expect(afterAuthHref({ username: null }, "/me")).toBe("/welcome");
   });
 });
 
@@ -96,5 +123,19 @@ describe("Better Auth errors in plain words", () => {
     );
     expect(mapAuthError({ code: "SOMETHING_NEW", message: "   " }).message).toMatch(/did not work/);
     expect(mapAuthError(null).message).toMatch(/did not work/);
+  });
+
+  it("puts a taken IGN, or one that breaks the rules, beside the IGN field", () => {
+    const taken = mapAuthError({ code: "USERNAME_IS_ALREADY_TAKEN" });
+    expect(taken.field).toBe("ign");
+    expect(taken.message).toMatch(/taken/);
+
+    for (const code of ["INVALID_USERNAME", "USERNAME_TOO_SHORT", "USERNAME_TOO_LONG"]) {
+      const problem = mapAuthError({ code });
+      expect(problem.field, code).toBe("ign");
+      expect(problem.message, code).toBeTruthy();
+    }
+
+    expect(mapAuthError({ code: "USERNAME_IS_IMMUTABLE" }).field).toBe("ign");
   });
 });

@@ -5,6 +5,8 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { AccentPicker, PatternPicker } from "@/components/pod-skin-picker";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { PlayerSettingsRow } from "@/components/player-settings-row";
+import { SectionPill } from "@/components/section-pill";
+import { LinkNameByIgn } from "@/components/link-name-by-ign";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { ErrorPanel, LoadingPanel, MissingScreen } from "@/components/status-panels";
 import { Button } from "@/components/ui/button";
@@ -37,6 +39,7 @@ import {
 import { podPath } from "@/lib/pod-view";
 import { accentStyle, patternStyle, podSkinOf } from "@/lib/pod-skin";
 import { playTap } from "@/lib/sound";
+import { POD_SETTINGS_SECTIONS } from "@/lib/section-pill";
 import { STANDINGS_NAME } from "@/lib/standings-view";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { cn } from "@/lib/utils";
@@ -300,6 +303,15 @@ export function PodSettingsPage() {
   function askRemove(player: PlayerSummary) {
     setRemoveError(null);
     setRemovingPlayer(player);
+  }
+
+  /** A name linked to an account by its IGN, as the API answered: show it as claimed at once. */
+  function ignLinked(player: PlayerSummary) {
+    setPlayers((current) => current.map((entry) => (entry.id === player.id ? player : entry)));
+    setMembers((current) =>
+      current.map((member) => (member.player?.id === player.id ? { ...member, player } : member)),
+    );
+    setClaimLink((current) => (current?.playerId === player.id ? null : current));
   }
 
   async function confirmRemove() {
@@ -577,7 +589,9 @@ export function PodSettingsPage() {
     <div className="flex min-h-dvh flex-col bg-background text-foreground">
       <SiteHeader action={backToPod} />
 
-      <main id="content" className="mx-auto w-full max-w-3xl flex-1 px-4 py-8 md:px-6 md:py-12">
+      <SectionPill sections={POD_SETTINGS_SECTIONS} accent={currentSkin.accent} />
+
+      <main id="content" className="mx-auto w-full max-w-3xl flex-1 py-8 pl-4 pr-13 md:py-12 md:pl-6 md:pr-13 min-[840px]:pr-6">
         <Breadcrumbs
           items={[{ label: "Home", to: "/" }, { label: pod.name, to: podPath(slug) }, { label: "Settings" }]}
           className="mb-4"
@@ -837,7 +851,8 @@ export function PodSettingsPage() {
             </h2>
             <p className="mt-1.5 text-[15px] text-ink-soft">
               A personal link lets one account claim a roster name. Send it only to the person behind that name; it
-              works like a password. The pod keeps only a hash of it.
+              works like a password. The pod keeps only a hash of it. When you know the account's IGN, you can link
+              the name to it here instead.
             </p>
             <p className="mt-1 text-[13px] leading-snug text-ink-faint">
               A new link replaces the old one and is shown once, so copy it before you leave this page. To hand a
@@ -885,6 +900,8 @@ export function PodSettingsPage() {
                         ) : null}
                       </div>
                     </div>
+
+                    {player.claimed ? null : <LinkNameByIgn slug={slug} player={player} ownerKey={ownerKey} onLinked={ignLinked} />}
 
                     {claimLink?.playerId === player.id ? (
                       <div className="mt-2 border-2 border-foreground p-3">
@@ -1265,7 +1282,7 @@ export function PodSettingsPage() {
                   className="mt-3 h-11 px-4 md:h-10"
                   onClick={() => setForgetOpen(true)}
                 >
-                  Forget the owner key on this device
+                  Forget the owner key
                 </Button>
               </section>
             </>

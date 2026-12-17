@@ -224,14 +224,15 @@ export function ClaimPage() {
             <div className="space-y-3">
               <h2 className="font-display text-2xl leading-none md:text-3xl">This name is yours</h2>
               <p className="text-[15px] leading-relaxed text-ink-soft">
-                {displayName} is now linked to your account. Your profile lists the pod and the name.
+                {displayName} is now linked to your account. Your profile lists the pod, and your character stands in
+                its banner.
               </p>
               <div className="flex flex-wrap gap-3">
                 <Button variant="pixel" size="lg" className="h-11 px-4 md:h-10" asChild>
-                  <Link to={playerPagePath(slug, playerId)}>Open {displayName}&rsquo;s page</Link>
+                  <Link to="/me">My profile</Link>
                 </Button>
                 <Button variant="pixel-outline" size="lg" className="h-11 px-4 md:h-10" asChild>
-                  <Link to="/me">My profile</Link>
+                  <Link to={playerPagePath(slug, playerId)}>Open {displayName}&rsquo;s page</Link>
                 </Button>
               </div>
             </div>
@@ -243,10 +244,10 @@ export function ClaimPage() {
               </p>
               <div className="flex flex-wrap gap-3">
                 <Button variant="pixel" size="lg" className="h-11 px-4 md:h-10" asChild>
-                  <Link to={playerPagePath(slug, playerId)}>Open the player page</Link>
+                  <Link to="/me">My profile</Link>
                 </Button>
                 <Button variant="pixel-outline" size="lg" className="h-11 px-4 md:h-10" asChild>
-                  <Link to="/me">My profile</Link>
+                  <Link to={playerPagePath(slug, playerId)}>Open the player page</Link>
                 </Button>
               </div>
             </div>

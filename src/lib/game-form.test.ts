@@ -14,7 +14,7 @@ import {
   type GameFormValues,
 } from "./game-form";
 import type { CommanderCard, GameRecord, PlayerSummary } from "@shared/api";
-import { EMPTY_BANNER, LIMITS } from "@shared/api";
+import { LIMITS } from "@shared/api";
 
 const atraxa: CommanderCard = {
   id: "atraxa",
@@ -43,9 +43,9 @@ const krenko: CommanderCard = {
 };
 
 const players: PlayerSummary[] = [
-  { id: "priya", name: "Priya", commander: atraxa, claimed: true, tagline: null, accent: null, banner: EMPTY_BANNER },
-  { id: "sam", name: "Sam", commander: krenko, claimed: false, tagline: null, accent: null, banner: EMPTY_BANNER },
-  { id: "alex", name: "Alex", commander: null, claimed: false, tagline: null, accent: null, banner: EMPTY_BANNER },
+  { id: "priya", name: "Priya", commander: atraxa, claimed: true, tagline: null, accent: null, character: null, progress: null },
+  { id: "sam", name: "Sam", commander: krenko, claimed: false, tagline: null, accent: null, character: null, progress: null },
+  { id: "alex", name: "Alex", commander: null, claimed: false, tagline: null, accent: null, character: null, progress: null },
 ];
 
 function validForm(): GameFormValues {

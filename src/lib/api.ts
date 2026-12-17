@@ -11,6 +11,8 @@ import {
   type ApiError,
   type ApiErrorCode,
   type AddMemberRequest,
+  type BannerCharacter,
+  type BannerScene,
   type ClaimLinkResponse,
   type ClaimStatusResponse,
   type CommanderCard,
@@ -20,7 +22,9 @@ import {
   type GameListResponse,
   type GameHistoryQuery,
   type LeaderboardResponse,
-  type MePodsResponse,
+  type LinkPlayerByIgnRequest,
+  type MeCharacterResponse,
+  type MeResponse,
   type MemberListResponse,
   type MemberResponse,
   type MemberRoleRequest,
@@ -38,6 +42,7 @@ import {
   type SaveGameRequest,
   type SaveGameResponse,
   type UpdatePlayerRequest,
+  type UpdatePodBannerRequest,
   type UpdatePodRequest,
 } from "@shared/api";
 import type { StatsResponse } from "@shared/stats";
@@ -356,11 +361,11 @@ export const api = {
     });
   },
 
-  /** A player's own page dress: line, accent and banner. */
+  /** The line and accent of a claimed name's player page. The account that claimed the name needs no owner key. */
   updatePlayerPage(
     slug: string,
     playerId: string,
-    body: Pick<UpdatePlayerRequest, "tagline" | "accent" | "bannerScene" | "bannerCharacter" | "showcaseCommanderCardIds">,
+    body: Pick<UpdatePlayerRequest, "tagline" | "accent">,
     ownerKey?: string | null,
     signal?: AbortSignal,
   ): Promise<PlayerResponse> {
@@ -417,6 +422,26 @@ export const api = {
     await request<unknown>(API.claimLink(slug, playerId), { method: "DELETE", ownerKey, signal });
   },
 
+  /**
+   * Owner only. Links a roster name to an account by that account's IGN, in
+   * place of a personal link. The name becomes claimed, and the account joins
+   * the pod as a member.
+   */
+  linkPlayerByIgn(
+    slug: string,
+    playerId: string,
+    ign: string,
+    ownerKey?: string | null,
+    signal?: AbortSignal,
+  ): Promise<PlayerResponse> {
+    return request<PlayerResponse>(API.linkIgn(slug, playerId), {
+      method: "POST",
+      body: { ign } satisfies LinkPlayerByIgnRequest,
+      ownerKey,
+      signal,
+    });
+  },
+
   /** Adds the signed-in visitor as an owner. Needs the pod's owner key. */
   async attachOwner(slug: string, ownerKey: string, signal?: AbortSignal): Promise<void> {
     await request<unknown>(API.attachOwner(slug), { method: "POST", ownerKey, signal });
@@ -458,9 +483,29 @@ export const api = {
     await request<unknown>(API.member(slug, userId), { method: "DELETE", ownerKey, signal });
   },
 
-  /** The signed-in visitor's pods. Uses the session cookie; needs no owner key. */
-  getMePods(signal?: AbortSignal): Promise<MePodsResponse> {
-    return request<MePodsResponse>(API.mePods(), { signal });
+  /** The signed-in visitor's profile: their character, their record and their pods. Uses the session cookie. */
+  getMe(signal?: AbortSignal): Promise<MeResponse> {
+    return request<MeResponse>(API.me(), { signal });
+  },
+
+  /** Sets the signed-in visitor's own character. Nobody else's may be set from here. */
+  updateMyCharacter(character: BannerCharacter | null, signal?: AbortSignal): Promise<MeCharacterResponse> {
+    return request<MeCharacterResponse>(API.me(), { method: "PATCH", body: { character }, signal });
+  },
+
+  /** Sets the scene of a pod's banner. Any member of the pod may; the owner key also works. */
+  updatePodBanner(
+    slug: string,
+    scene: BannerScene,
+    ownerKey?: string | null,
+    signal?: AbortSignal,
+  ): Promise<PodResponse> {
+    return request<PodResponse>(API.podBanner(slug), {
+      method: "PATCH",
+      body: { scene } satisfies UpdatePodBannerRequest,
+      ownerKey,
+      signal,
+    });
   },
 
   /** The pod's trophies. Public, like its statistics. */

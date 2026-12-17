@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect } from "react";
 import { BrowserRouter, Route, Routes, useLocation, useNavigate } from "react-router";
 
 import { adoptClaimTokenFromLocation } from "@/lib/claim-token";
+import { RequireIgn } from "@/components/ign-gate";
 import { ClaimPage } from "@/pages/claim-page";
 import { CreatePodPage } from "@/pages/create-pod";
 import { DemoPage } from "@/pages/demo-page";
@@ -17,6 +18,7 @@ import { PodStatsPage } from "@/pages/pod-stats-page";
 import { ProfilePage } from "@/pages/profile-page";
 import { SignInPage } from "@/pages/sign-in";
 import { SignUpPage } from "@/pages/sign-up";
+import { WelcomePage } from "@/pages/welcome";
 
 /**
  * The trophy gallery is a developer tool. The `DEV` check and the dynamic
@@ -67,10 +69,25 @@ function App() {
         <Route path="/leaderboard" element={<LeaderboardPage />} />
         <Route path="/signin" element={<SignInPage />} />
         <Route path="/signup" element={<SignUpPage />} />
-        <Route path="/me" element={<ProfilePage />} />
+        <Route path="/welcome" element={<WelcomePage />} />
+        <Route
+          path="/me"
+          element={
+            <RequireIgn>
+              <ProfilePage />
+            </RequireIgn>
+          }
+        />
         <Route path="/p/:slug/settings" element={<PodSettingsPage />} />
         <Route path="/p/:slug/stats" element={<PodStatsPage />} />
-        <Route path="/p/:slug/players/:playerId/claim" element={<ClaimPage />} />
+        <Route
+          path="/p/:slug/players/:playerId/claim"
+          element={
+            <RequireIgn>
+              <ClaimPage />
+            </RequireIgn>
+          }
+        />
         <Route path="/p/:slug/players/:playerId" element={<PlayerPage />} />
         <Route path="/p/:slug" element={<PodPage />} />
         <Route path="/demo" element={<DemoPage />} />

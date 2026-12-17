@@ -1,12 +1,13 @@
 import { randomUUID } from "node:crypto";
 
-import type { CommanderCard, TrophyRarity } from "../shared/api";
+import type { BannerCharacter, CommanderCard, TrophyRarity } from "../shared/api";
 import { BUILT_TROPHIES } from "../shared/trophies";
 import {
   PlayerNameConflictError,
   type AwardInput,
   type GameInput,
   type Store,
+  type StoredAccountProfile,
   type StoredAward,
   type StoredGame,
   type StoredMember,
@@ -34,6 +35,7 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
   const commanderRows = new Map<string, CommanderCard>();
   const memberRows = new Map<string, StoredMember>();
   const awardRows = new Map<string, StoredAward>();
+  const accountProfileRows = new Map<string, StoredAccountProfile>();
 
   const memberKey = (podId: string, userId: string) => `${podId}:${userId}`;
   const awardKey = (podId: string, trophyId: string, ownerKey: string) =>
@@ -70,6 +72,7 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
         isPrivate: input.isPrivate,
         accent: "gold",
         pattern: "grid",
+        bannerScene: "void",
         ownerKeyHash: input.ownerKeyHash,
         trophiesStartedAt: null,
         createdAt: stamp(),
@@ -84,11 +87,9 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
           tagline: null,
           accent: null,
           commanderCardId: player.commanderCardId,
-          bannerScene: null,
-          bannerCharacter: null,
-          showcaseCommanderCardIds: [],
           accountId: null,
           claimedAt: null,
+          points: 0,
           claimTokenHash: null,
           claimTokenCreatedAt: null,
           createdAt: stamp(),
@@ -123,7 +124,31 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
       if (input.isPrivate !== undefined) pod.isPrivate = input.isPrivate;
       if (input.accent !== undefined) pod.accent = input.accent;
       if (input.pattern !== undefined) pod.pattern = input.pattern;
+      if (input.bannerScene !== undefined) pod.bannerScene = input.bannerScene;
       return pod;
+    },
+
+    async findAccountProfile(userId) {
+      return accountProfileRows.get(userId) ?? null;
+    },
+
+    async accountCharacters(userIds) {
+      const characters = new Map<string, BannerCharacter>();
+      for (const userId of new Set(userIds)) {
+        const profile = accountProfileRows.get(userId);
+        if (profile) characters.set(userId, profile.character);
+      }
+      return characters;
+    },
+
+    async setAccountCharacter(userId, character, updatedAt) {
+      if (character === null) {
+        accountProfileRows.delete(userId);
+        return null;
+      }
+      const profile: StoredAccountProfile = { userId, character, updatedAt };
+      accountProfileRows.set(userId, profile);
+      return profile;
     },
 
     async markTrophiesStarted(podId, at) {
@@ -192,11 +217,9 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
         tagline: null,
         accent: null,
         commanderCardId: input.commanderCardId,
-        bannerScene: null,
-        bannerCharacter: null,
-        showcaseCommanderCardIds: [],
         accountId: null,
         claimedAt: null,
+        points: 0,
         claimTokenHash: null,
         claimTokenCreatedAt: null,
         createdAt: stamp(),
@@ -215,11 +238,6 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
       if (input.commanderCardId !== undefined) player.commanderCardId = input.commanderCardId;
       if (input.tagline !== undefined) player.tagline = input.tagline;
       if (input.accent !== undefined) player.accent = input.accent;
-      if (input.bannerScene !== undefined) player.bannerScene = input.bannerScene;
-      if (input.bannerCharacter !== undefined) player.bannerCharacter = input.bannerCharacter;
-      if (input.showcaseCommanderCardIds !== undefined) {
-        player.showcaseCommanderCardIds = [...input.showcaseCommanderCardIds];
-      }
       return player;
     },
 
@@ -246,6 +264,24 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
 
     async playersClaimedBy(accountId) {
       return [...playerRows.values()].filter((player) => player.accountId === accountId);
+    },
+
+    async setPlayerPoints(podId, points) {
+      for (const [playerId, value] of points) {
+        const player = playerRows.get(playerId);
+        if (!player || player.podId !== podId) continue;
+        player.points = value;
+      }
+    },
+
+    async accountPoints(accountIds) {
+      const wanted = new Set(accountIds);
+      const totals = new Map<string, number>();
+      for (const player of playerRows.values()) {
+        if (player.accountId === null || !wanted.has(player.accountId)) continue;
+        totals.set(player.accountId, (totals.get(player.accountId) ?? 0) + player.points);
+      }
+      return totals;
     },
 
     async createClaimLink(podId, playerId, tokenHash, createdAt) {

@@ -18,6 +18,8 @@ type AccentPickerProps = {
   /** The pod's accent, for the inherited option and its preview. */
   podAccent: PodAccent;
   allowInherit?: boolean;
+  /** The sentence under the choices, when the accent does something other than dress a pod's page. */
+  note?: string;
   onChange: (accent: PodAccent | null) => void;
 };
 
@@ -26,7 +28,7 @@ function AccentSwatch({ look, className }: { look: AccentAppearance; className?:
 }
 
 /** Six square accent choices, with the pod's own accent offered where a player may inherit it. */
-export function AccentPicker({ idPrefix, value, podAccent, allowInherit = false, onChange }: AccentPickerProps) {
+export function AccentPicker({ idPrefix, value, podAccent, allowInherit = false, note, onChange }: AccentPickerProps) {
   const podLook = ACCENT_APPEARANCE[podAccent];
 
   return (
@@ -74,7 +76,7 @@ export function AccentPicker({ idPrefix, value, podAccent, allowInherit = false,
         })}
       </div>
       <p className="mt-2 text-[13px] leading-snug text-ink-faint">
-        The accent colors the first-place rank, the section headings and the main action.
+        {note ?? "The accent colors the first-place rank, the section headings and the main action."}
       </p>
     </fieldset>
   );

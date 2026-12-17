@@ -96,7 +96,7 @@ async function awardAll(
   storedGames: StoredGame[],
   archive: boolean,
   now: Date,
-): Promise<void> {
+): Promise<{ games: TrophyRuleGame[]; players: TrophyRulePlayer[] }> {
   const games = await ruleGames(store, storedGames);
   const rulePlayers = ruleRoster(roster);
   const gamesById = new Map(storedGames.map((game) => [game.id, game]));
@@ -128,6 +128,81 @@ async function awardAll(
       });
     }
   }
+
+  return { games, players: rulePlayers };
+}
+
+/**
+ * The points each player's trophies count for now, over the pod's games: a step
+ * counts while the pod's games still support it, exactly as the trophy room
+ * counts them. Players with nothing are left out.
+ */
+function pointsByPlayer(
+  awards: readonly StoredAward[],
+  players: readonly TrophyRulePlayer[],
+  games: readonly TrophyRuleGame[],
+): Map<string, number> {
+  const points = new Map<string, number>();
+
+  for (const award of awards) {
+    if (award.owner !== "player" || award.playerId === null) continue;
+    const supported = supportedTier(award.trophyId, award.playerId, players, games);
+    const tier = Math.min(award.tier, supported);
+    if (tier < 0) continue;
+    points.set(award.playerId, (points.get(award.playerId) ?? 0) + trophyPoints(award.trophyId, tier));
+  }
+
+  return points;
+}
+
+/** The names whose stored figure differs from the one just worked out. */
+function changedPoints(
+  roster: readonly StoredPlayer[],
+  points: ReadonlyMap<string, number>,
+): Map<string, number> {
+  const changed = new Map<string, number>();
+  for (const player of roster) {
+    const next = points.get(player.id) ?? 0;
+    if (player.points !== next) changed.set(player.id, next);
+  }
+  return changed;
+}
+
+/**
+ * Keeps each roster name's current points in the pod, so an account's
+ * experience over every pod is one grouped sum rather than a walk over every
+ * game whenever a page asks. Only names whose figure changed are written.
+ */
+async function syncPlayerPoints(
+  store: Pick<Store, "setPlayerPoints" | "listAwards">,
+  podId: string,
+  roster: readonly StoredPlayer[],
+  players: readonly TrophyRulePlayer[],
+  games: readonly TrophyRuleGame[],
+  awards: readonly StoredAward[],
+): Promise<void> {
+  if (roster.length === 0) return;
+  const changed = changedPoints(roster, pointsByPlayer(awards, players, games));
+  if (changed.size > 0) await store.setPlayerPoints(podId, changed);
+}
+
+/**
+ * Works the pod's points out again and saves them on the roster names. A
+ * deleted game can lower a trophy's step, so the points have to follow.
+ */
+export async function refreshPlayerPoints(store: Store, pod: StoredPod): Promise<void> {
+  const roster = await store.listPlayers(pod.id);
+  if (roster.length === 0) return;
+
+  const games = await ruleGames(store, await store.listGames(pod.id));
+  await syncPlayerPoints(
+    store,
+    pod.id,
+    roster,
+    ruleRoster(roster),
+    games,
+    await store.listAwards(pod.id),
+  );
 }
 
 /**
@@ -144,10 +219,20 @@ export async function ensureTrophiesStarted(
 
   const games = await store.listGames(pod.id);
   const roster = games.length > 0 ? await store.listPlayers(pod.id) : [];
-  if (games.length > 0) await awardAll(store, pod, roster, games, true, now);
+  if (games.length > 0) {
+    const rules = await awardAll(store, pod, roster, games, true, now);
+    await syncPlayerPoints(
+      store,
+      pod.id,
+      roster,
+      rules.players,
+      rules.games,
+      await store.listAwards(pod.id),
+    );
+  }
 
   return (await store.markTrophiesStarted(pod.id, now)) ?? pod;
-}
+};
 
 function awardEvent(award: StoredAward): TrophyAwardEvent {
   return {
@@ -211,6 +296,8 @@ export async function awardNewTrophies(
     }
   }
 
+  await syncPlayerPoints(store, pod.id, roster, rulePlayers, games, await store.listAwards(pod.id));
+
   return events;
 }
 
@@ -255,6 +342,11 @@ export async function computePodTrophies(
       playerPoints[award.playerId] = (playerPoints[award.playerId] ?? 0) + awardPoints;
     }
   }
+
+  // Every roster name's current figure, the zeroes included, is saved here, so
+  // an account's experience over every pod is one grouped sum.
+  const changed = changedPoints(roster, new Map(Object.entries(playerPoints)));
+  if (changed.size > 0) await store.setPlayerPoints(pod.id, changed);
 
   // Only players with points are listed.
   for (const [playerId, playerPointTotal] of Object.entries(playerPoints)) {

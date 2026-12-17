@@ -272,6 +272,34 @@ export function computePlayerOverview(
   };
 }
 
+/** A player's record over any set of games: how many they played, how many they won, and the rate between them. */
+export type PlayerRecord = {
+  games: number;
+  wins: number;
+  /** Wins divided by games. 0 for a player with no games. */
+  rate: number;
+};
+
+/** The record part of a player's overview. */
+export function recordOf(overview: Pick<PlayerOverview, "games" | "wins" | "rate">): PlayerRecord {
+  return { games: overview.games, wins: overview.wins, rate: overview.rate };
+}
+
+/**
+ * Adds records together, as an account's record over every pod it has a
+ * name in. The rate is won games over played games, so a pod with many games
+ * weighs more than one with few.
+ */
+export function combineRecords(records: readonly PlayerRecord[]): PlayerRecord {
+  let games = 0;
+  let wins = 0;
+  for (const record of records) {
+    games += record.games;
+    wins += record.wins;
+  }
+  return { games, wins, rate: games === 0 ? 0 : wins / games };
+}
+
 /** Games in play order: day of play, then the moment they were recorded. */
 function gamesInPlayOrder(games: readonly GameRecord[]): GameRecord[] {
   return [...games].sort(

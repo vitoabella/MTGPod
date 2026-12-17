@@ -3,38 +3,47 @@ import { Link, useParams } from "react-router";
 
 import { AwardScreen } from "@/components/awards/award-screen";
 import { Breadcrumbs } from "@/components/breadcrumbs";
-import { PlayerPageEditor } from "@/components/player-page-editor";
 import { PlayerProfile } from "@/components/player-profile";
+import { PodBanner } from "@/components/pod-banner";
+import { SectionPill } from "@/components/section-pill";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { ErrorPanel, LoadingPanel, MissingScreen } from "@/components/status-panels";
 import { Button } from "@/components/ui/button";
 import { api, isApiRequestError, messageForError } from "@/lib/api";
 import { playerPagePath } from "@/lib/claim-token";
-import { readOwnerKey } from "@/lib/owner-key";
+import { podBannerFigures } from "@/lib/pod-banner-view";
 import { playerAccent } from "@/lib/player-page-view";
 import { accentStyle, podSkinOf } from "@/lib/pod-skin";
 import { podPath } from "@/lib/pod-view";
+import { STANDINGS_NAME } from "@/lib/standings-view";
+import { PLAYER_PAGE_SECTIONS } from "@/lib/section-pill";
 import { replayAward } from "@/lib/trophy-view";
 import { useDocumentTitle } from "@/lib/use-document-title";
-import type { PodAccess, PodSummary, PodTrophiesResponse, TrophyAwardEvent } from "@shared/api";
+import { useReducedMotion } from "@/lib/use-reduced-motion";
+import type { PlayerSummary, PodSummary, PodTrophiesResponse, TrophyAwardEvent } from "@shared/api";
 import type { PlayerOverview } from "@shared/stats";
-import { STANDINGS_NAME } from "@/lib/standings-view";
 
 type PlayerStatus = "loading" | "ready" | "missingPod" | "missingPlayer" | "error";
 
 const NAV_LINK = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft hover:text-foreground";
 
+/**
+ * A roster name's page in one pod: the pod's banner, then everything the pod
+ * knows about that name over every season. It is public, even for a private
+ * pod, and read-only: the person behind a claimed name changes their line and
+ * accent on My profile.
+ */
 export function PlayerPage() {
   const params = useParams<{ slug: string; playerId: string }>();
   const slug = params.slug ?? "";
   const playerId = params.playerId ?? "";
-  const [ownerKey] = useState(() => (slug ? readOwnerKey(slug) : null));
+  const reducedMotion = useReducedMotion();
 
   const [status, setStatus] = useState<PlayerStatus>("loading");
   const [pageError, setPageError] = useState("");
   const [reload, setReload] = useState(0);
   const [pod, setPod] = useState<PodSummary | null>(null);
-  const [access, setAccess] = useState<PodAccess | null>(null);
+  const [players, setPlayers] = useState<PlayerSummary[]>([]);
   const [overview, setOverview] = useState<PlayerOverview | null>(null);
   const [trophies, setTrophies] = useState<PodTrophiesResponse | null>(null);
   const [trophyStatus, setTrophyStatus] = useState<"loading" | "ready" | "error">("loading");
@@ -52,14 +61,15 @@ export function PlayerPage() {
 
     (async () => {
       try {
-        const [podResponse, statsResponse, accessResponse] = await Promise.all([
+        // The roster comes along for the pod's banner, which opens the page.
+        const [podResponse, statsResponse, playersResponse] = await Promise.all([
           api.getPod(slug, null, controller.signal),
           api.getPlayerStats(slug, playerId, controller.signal),
-          api.getAccess(slug, ownerKey, controller.signal).catch(() => null),
+          api.getPlayers(slug, null, controller.signal),
         ]);
         if (controller.signal.aborted) return;
         setPod(podResponse.pod);
-        setAccess(accessResponse);
+        setPlayers(playersResponse.players);
         setOverview(statsResponse.stats);
         setStatus("ready");
       } catch (error) {
@@ -138,11 +148,11 @@ export function PlayerPage() {
     );
   }
 
-  if (status === "loading" || status === "error" || !overview) {
+  if (status === "loading" || status === "error" || !overview || !pod) {
     return (
       <div className="flex min-h-dvh flex-col bg-background text-foreground">
         <SiteHeader />
-        <main id="content" className="mx-auto w-full max-w-4xl flex-1 px-4 py-8 md:px-6">
+        <main id="content" className="mx-auto w-full max-w-4xl px-4 py-8 md:px-6">
           {status === "error" ? (
             <ErrorPanel
               title="This player did not load"
@@ -159,7 +169,6 @@ export function PlayerPage() {
 
   const player = overview.player;
   const skin = podSkinOf(pod);
-  const canEditPage = Boolean(access && (access.canRecord || access.playerId === player.id));
 
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground" style={accentStyle(playerAccent(player, skin))}>
@@ -181,48 +190,42 @@ export function PlayerPage() {
         }
       />
 
-      <main id="content" className="mx-auto w-full max-w-4xl flex-1 px-4 py-8 md:px-6 md:py-12">
+      <SectionPill sections={PLAYER_PAGE_SECTIONS} />
+
+      <main id="content" className="mx-auto w-full max-w-4xl flex-1 py-8 pl-4 pr-13 md:py-12 md:pl-6 md:pr-13 min-[960px]:pr-6">
         <Breadcrumbs
           items={[
             { label: "Home", to: "/" },
-            { label: pod?.name ?? "Pod", to: podPath(slug) },
+            { label: pod.name, to: podPath(slug) },
             { label: player.name },
           ]}
           className="mb-4"
         />
+        <PodBanner
+          scene={pod.banner.scene}
+          figures={podBannerFigures(players, skin)}
+          animate={!reducedMotion}
+          name={pod.name}
+          className="border-2 border-border"
+        />
         <PlayerProfile
           player={player}
           overview={overview}
-          skin={skin}
           trophies={trophies}
           trophyStatus={trophyStatus}
           trophyError={trophyError}
           onRetryTrophies={() => setTrophyReload((current) => current + 1)}
           playerHref={(id) => playerPagePath(slug, id)}
           onReplay={(state) => setAwardsToPlay([replayAward(state, String(Date.now()))])}
-          editor={
-            canEditPage ? (
-              <PlayerPageEditor
-                slug={slug}
-                player={player}
-                podAccent={skin.accent}
-                mostPlayed={overview.commanders.map((line) => line.commander)}
-                ownerKey={ownerKey}
-                onSaved={(updated) =>
-                  setOverview((current) => (current ? { ...current, player: updated } : current))
-                }
-              />
-            ) : undefined
-          }
         />
       </main>
 
       <SiteFooter>
-        <p>MTGPod · {player.name}&rsquo;s record, kept season by season.</p>
+        <p>MTGPod · {player.name}&rsquo;s record in {pod.name}, kept season by season.</p>
       </SiteFooter>
 
       {awardsToPlay.length > 0 ? (
-        <AwardScreen awards={awardsToPlay} players={[player]} onDone={() => setAwardsToPlay([])} />
+        <AwardScreen awards={awardsToPlay} players={players.length > 0 ? players : [player]} onDone={() => setAwardsToPlay([])} />
       ) : null}
     </div>
   );

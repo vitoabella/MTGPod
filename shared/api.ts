@@ -4,6 +4,7 @@
  */
 
 import type { GameSort } from "./game-history";
+import type { PlayerRecord } from "./stats";
 import type { TrophyOwner } from "./trophies";
 
 export type ManaColor = "W" | "U" | "B" | "R" | "G";
@@ -54,8 +55,8 @@ export type PodSkin = {
 export const DEFAULT_POD_SKIN: PodSkin = { accent: "gold", pattern: "grid" };
 
 /**
- * The scenes a player's banner can be set in: five lands, a city at night and
- * the quiet dark the blank slate stands in.
+ * The scenes a pod's banner can be set in: five lands, a city at night and
+ * the quiet dark a pod starts in.
  */
 export type BannerScene = "void" | "plains" | "island" | "swamp" | "mountain" | "forest" | "city";
 
@@ -69,10 +70,10 @@ export const BANNER_SCENES: readonly BannerScene[] = [
   "city",
 ];
 
-/** The scene a banner falls back to when the player chose none and no lead commander picks one. */
+/** The scene every pod starts with, until one of its members picks another. */
 export const DEFAULT_BANNER_SCENE: BannerScene = "void";
 
-/** The characters a player may choose for their banner, each a creature type of the game. */
+/** The characters an account may choose as its own, each a creature type of the game. */
 export type BannerCharacter =
   | "planeswalker"
   | "wizard"
@@ -94,23 +95,18 @@ export const BANNER_CHARACTERS: readonly BannerCharacter[] = [
   "rogue",
 ];
 
-/** The scene at the top of a player's page: where they stand, who they are and the commanders beside them. */
-export type PlayerBanner = {
-  /** The chosen scene. Null follows the colors of the lead commander, or the default scene when there is none. */
-  scene: BannerScene | null;
-  /** The chosen character. Null is the blank slate: a shadow with a question mark. */
-  character: BannerCharacter | null;
-  /**
-   * The showcase commanders, in the player's order, at most
-   * `LIMITS.showcaseCommanders`. They stand in the banner and lead the
-   * commanders list on the page. Empty until the player chooses; until then
-   * the most-played commanders stand in the banner.
-   */
-  commanders: readonly CommanderCard[];
+/**
+ * How a pod's banner is dressed: the scene its members stand in. Who stands
+ * there is not chosen here: every roster name stands in the banner, as the
+ * character of the account that claimed it or, for an unclaimed name, as a
+ * shadow with a question mark.
+ */
+export type PodBanner = {
+  scene: BannerScene;
 };
 
-/** A banner nobody has dressed yet. */
-export const EMPTY_BANNER: PlayerBanner = { scene: null, character: null, commanders: [] };
+/** The banner of a pod that has not chosen a scene yet. */
+export const DEFAULT_POD_BANNER: PodBanner = { scene: DEFAULT_BANNER_SCENE };
 
 /**
  * The tags a game could once carry. They are legacy: new games mark the players
@@ -136,8 +132,7 @@ export const LIMITS = {
   playerName: 40,
   /** Longest line a player may show on their page. */
   playerTagline: 120,
-  /** Most commanders a player may show in their banner. */
-  showcaseCommanders: 3,
+  /** Most players a pod may have on its roster, and so most figures in its banner. */
   playersPerPod: 16,
   /** Fewest and most players at one table. */
   tableMin: 2,
@@ -185,6 +180,32 @@ export type PodSummary = {
   seasonIds: string[];
   /** How the pod's page is dressed. */
   skin: PodSkin;
+  /** The scene the pod's banner is set in. */
+  banner: PodBanner;
+};
+
+/**
+ * What a claimed roster name carries about the person behind it: their IGN
+ * (in-game name), their experience over every pod, and the level and title that
+ * experience reaches. See `progressFor` in shared/level.ts.
+ */
+export type PlayerProgress = {
+  /**
+   * The account's IGN, the handle that tells players apart. Null for an account
+   * made before IGNS existed that has not chosen one yet.
+   */
+  ign: string | null;
+  /**
+   * Experience: the trophy points of every roster name this account has
+   * claimed, in every pod, counted the way the trophy room counts a player's
+   * points.
+   */
+  points: number;
+  level: number;
+  /** The title that goes with the level, in words. */
+  title: string;
+  /** How many more points the next level needs. */
+  toNextLevel: number;
 };
 
 export type PlayerSummary = {
@@ -198,8 +219,18 @@ export type PlayerSummary = {
   tagline: string | null;
   /** The accent the player chose for their page, or null for the pod's accent. */
   accent: PodAccent | null;
-  /** The scene at the top of the player's page. */
-  banner: PlayerBanner;
+  /**
+   * The character of the account that claimed this name, which stands for
+   * them in the pod's banner. Null when nobody has claimed the name, or the
+   * account has chosen no character yet: a shadow with a question mark stands
+   * there instead.
+   */
+  character: BannerCharacter | null;
+  /**
+   * The level, title and experience of the account that claimed this name. Null
+   * when nobody has claimed it: an unclaimed name carries no level.
+   */
+  progress: PlayerProgress | null;
 };
 
 export type GamePlayer = {
@@ -448,7 +479,7 @@ export type SaveGameResponse = {
 export type { StatsResponse } from "./stats";
 
 /** One player's statistics over every season. See `computePlayerOverview` in shared/stats.ts. */
-export type { PlayerOverview } from "./stats";
+export type { PlayerOverview, PlayerRecord } from "./stats";
 
 /** A pod's record over every season. See `computePodOverview` in shared/stats.ts. */
 export type { PodOverview } from "./stats";
@@ -473,16 +504,16 @@ export type UpdatePlayerRequest = {
   tagline?: string | null;
   /** The accent of the player's page. Null returns to the pod's accent. */
   accent?: PodAccent | null;
-  /** The scene of the player's banner. Null follows the lead commander's colors. */
-  bannerScene?: BannerScene | null;
-  /** The player's character in the banner. Null returns to the blank slate. */
-  bannerCharacter?: BannerCharacter | null;
-  /**
-   * The showcase commanders, in order, at most `LIMITS.showcaseCommanders` and
-   * without a repeat. They stand in the banner and lead the commanders list.
-   * An empty list clears them.
-   */
-  showcaseCommanderCardIds?: string[];
+};
+
+/** The scene of a pod's banner. Any member of the pod, or its owner key, may set it. */
+export type UpdatePodBannerRequest = {
+  scene: BannerScene;
+};
+
+/** The signed-in account's own character. Null returns to the shadow with a question mark. */
+export type UpdateMeRequest = {
+  character: BannerCharacter | null;
 };
 
 /**
@@ -544,7 +575,10 @@ export type ClaimLinkResponse = {
 export type PodMember = {
   userId: string;
   email: string;
+  /** The account's display name. */
   name: string;
+  /** The account's IGN, or null while it has none. */
+  ign: string | null;
   role: PodRole;
   /** The roster name this account has claimed in the pod, or null. */
   player: PlayerSummary | null;
@@ -561,16 +595,50 @@ export type AddMemberRequest = {
   role: PodRole;
 };
 
-/** One pod of the signed-in visitor, and their place in it. */
+/**
+ * Links a roster name to an account by the account's IGN, in place of a
+ * personal link. Owner only. The name becomes claimed by that account, and the
+ * account joins the pod as a member.
+ */
+export type LinkPlayerByIgnRequest = {
+  ign: string;
+};
+
+/** One pod of the signed-in visitor: their place in it, its roster and their name's record there. */
 export type PodMembership = {
   pod: PodSummary;
   /** The account's role in the pod, or null when it only has a claimed name there. */
   role: PodRole | null;
   /** The roster name this account has claimed in the pod, or null. */
   player: PlayerSummary | null;
+  /** The pod's roster, for drawing the pod's banner. Public information, like the standings. */
+  players: PlayerSummary[];
+  /** The claimed name's record over every season in this pod. Null when the account has no name there. */
+  record: PlayerRecord | null;
 };
 
-export type MePodsResponse = { pods: PodMembership[] };
+/** The signed-in visitor's profile: who they are, their character, their record over every pod, and their pods. */
+export type MeResponse = {
+  user: SessionUser;
+  /** The account's IGN, or null while it has none and has to choose one. */
+  ign: string | null;
+  /**
+   * Experience over every pod: the trophy points of every roster name this
+   * account has claimed, counted the way the trophy room counts them.
+   */
+  experience: number;
+  /** The account's character. Null is the shadow with a question mark. */
+  character: BannerCharacter | null;
+  /** The account's record over every pod it has a name in, counted together. */
+  totals: PlayerRecord;
+  /** Newest pod first, whether the account joined it or only claimed a name there. */
+  pods: PodMembership[];
+};
+
+/** The account's character, after it was changed. */
+export type MeCharacterResponse = {
+  character: BannerCharacter | null;
+};
 
 export type ApiErrorCode =
   /** The request body is not valid. `fields` names the problems. */
@@ -633,6 +701,8 @@ export const API = {
   /** POST creates a pod; `pod(slug)` also answers GET (its details) and, for its owner, PATCH (`UpdatePodRequest`). */
   createPod: () => "/api/pods",
   pod: (slug: string) => `/api/pods/${encodeURIComponent(slug)}`,
+  /** `podBanner(slug)` answers PATCH (`UpdatePodBannerRequest`) for any member of the pod or its owner key. */
+  podBanner: (slug: string) => `${API.pod(slug)}/banner`,
   players: (slug: string) => `${API.pod(slug)}/players`,
   /** `player(slug, id)` answers PATCH (`UpdatePlayerRequest`) and DELETE for whoever may record. */
   player: (slug: string, playerId: string) => `${API.players(slug)}/${encodeURIComponent(playerId)}`,
@@ -673,6 +743,11 @@ export const API = {
    * DELETE unlinks a claimed name and stops its outstanding link. Owner only.
    */
   claimLink: (slug: string, playerId: string) => `${API.player(slug, playerId)}/claim-link`,
+  /**
+   * POST links a name to an account by that account's IGN (`LinkPlayerByIgnRequest`),
+   * in place of a personal link. Owner only. It answers `PlayerResponse`.
+   */
+  linkIgn: (slug: string, playerId: string) => `${API.player(slug, playerId)}/link`,
   /** POST adds the signed-in visitor as an owner of the pod. Needs the owner key. */
   attachOwner: (slug: string) => `${API.pod(slug)}/owner`,
   /**
@@ -681,8 +756,11 @@ export const API = {
    */
   members: (slug: string) => `${API.pod(slug)}/members`,
   member: (slug: string, userId: string) => `${API.members(slug)}/${encodeURIComponent(userId)}`,
-  /** The signed-in visitor's pods (`MePodsResponse`). */
-  mePods: () => "/api/me/pods",
+  /**
+   * The signed-in visitor's profile: GET answers `MeResponse`, and PATCH
+   * (`UpdateMeRequest`) sets the account's character and answers `MeCharacterResponse`.
+   */
+  me: () => "/api/me",
   /** The pod's trophies (`PodTrophiesResponse`). */
   trophies: (slug: string) => `${API.pod(slug)}/trophies`,
   /** The pod leaderboard (`LeaderboardResponse`); `scope` is "all" or "season". */

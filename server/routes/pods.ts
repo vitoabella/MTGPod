@@ -17,11 +17,20 @@ import {
 } from "../../shared/stats";
 import { lastBracket } from "../../shared/bracket";
 import { computePodTrophies } from "../trophies";
-import { buildGameRecord, buildPodSummary, buildPlayerSummary, commanderCards, commanderIdsInGames, commanderIdsInPlayers } from "../views";
+import {
+  accountCharactersFor,
+  accountProgressFor,
+  buildGameRecord,
+  buildPodSummary,
+  buildPlayerSummary,
+  commanderCards,
+  commanderIdsInGames,
+  commanderIdsInPlayers,
+} from "../views";
 import { generateOwnerKey, hashOwnerKey } from "../owner-key";
 import { generateSlug } from "../slug";
 import { PlayerNameConflictError, SlugConflictError, type StoredPod } from "../store";
-import { validatePodInput, validatePodUpdateInput } from "../validation";
+import { validatePodBannerInput, validatePodInput, validatePodUpdateInput } from "../validation";
 import {
   accessFor,
   callerFor,
@@ -31,6 +40,7 @@ import {
   notFound,
   podForSlug,
   readJson,
+  requirePodMember,
   requirePodOwner,
   statsPeriodFromQuery,
   type RouteDeps,
@@ -123,6 +133,23 @@ export function createPodRoutes(deps: RouteDeps) {
     return c.json(body);
   });
 
+  /** The pod's banner: any member of the pod, or its owner key, may set the scene. */
+  app.patch("/pods/:slug/banner", async (c) => {
+    const pod = await podForSlug(store, c.req.param("slug"));
+    if (!pod) return notFound(c);
+    const denied = requirePodMember(c, await callerFor(c, pod, deps));
+    if (denied) return denied;
+
+    const draft = validatePodBannerInput(await readJson(c));
+    if (!draft.ok) return invalid(c, draft.fields);
+
+    const updated = await store.updatePod(pod.id, { bannerScene: draft.value });
+    if (!updated) return notFound(c);
+
+    const body: PodResponse = { pod: await buildPodSummary(store, updated, now()) };
+    return c.json(body);
+  });
+
   app.get("/pods/:slug/access", async (c) => {
     const pod = await podForSlug(store, c.req.param("slug"));
     if (!pod) return notFound(c);
@@ -154,7 +181,9 @@ export function createPodRoutes(deps: RouteDeps) {
     ]);
 
     // Statistics stay public even for a private pod; its game log does not.
-    const players = roster.map((player) => buildPlayerSummary(player, cards));
+    const characters = await accountCharactersFor(store, roster);
+    const progress = await accountProgressFor(store, deps.accounts, roster);
+    const players = roster.map((player) => buildPlayerSummary(player, cards, characters, progress));
     const records = games.map((game) => buildGameRecord(game, cards));
 
     const body: StatsResponse = {
@@ -191,7 +220,9 @@ export function createPodRoutes(deps: RouteDeps) {
       ...commanderIdsInGames(games),
     ]);
 
-    const players = roster.map((player) => buildPlayerSummary(player, cards));
+    const characters = await accountCharactersFor(store, roster);
+    const progress = await accountProgressFor(store, deps.accounts, roster);
+    const players = roster.map((player) => buildPlayerSummary(player, cards, characters, progress));
     const records = games.map((game) => buildGameRecord(game, cards));
     // The pod's trophies, and how many pods hold each of them, for the rarest plaque.
     const trophies = await computePodTrophies(store, pod, at);
@@ -218,7 +249,9 @@ export function createPodRoutes(deps: RouteDeps) {
       ...commanderIdsInGames(games),
     ]);
 
-    const players = roster.map((player) => buildPlayerSummary(player, cards));
+    const characters = await accountCharactersFor(store, roster);
+    const progress = await accountProgressFor(store, deps.accounts, roster);
+    const players = roster.map((player) => buildPlayerSummary(player, cards, characters, progress));
     const records = games.map((game) => buildGameRecord(game, cards));
 
     const body: PodStatisticsResponse = {

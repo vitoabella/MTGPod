@@ -1,21 +1,14 @@
-import { useMemo, useRef } from "react";
+import { useMemo } from "react";
 
-import {
-  EMPTY_BANNER,
-  type BannerCharacter,
-  type BannerScene,
-  type CommanderCard,
-  type PlayerBanner as PlayerBannerData,
-  type PodAccent,
-} from "@shared/api";
+import type { BannerCharacter, BannerScene, PodAccent } from "@shared/api";
 
 import {
   bannerColumns,
-  bannerFigures,
-  bannerLabel,
   BANNER_ROWS,
-  drawBanner,
+  drawPodBanner,
   type BannerDrawing,
+  type BannerFigure,
+  podBannerLabel,
 } from "@/lib/banner/banner-scene";
 import {
   CHARACTERS_BY_ID,
@@ -25,14 +18,9 @@ import {
 } from "@/lib/banner/characters";
 import { Pen, type PixelShapes } from "@/lib/banner/pen";
 import { drawScene, SCENES_BY_ID } from "@/lib/banner/scenes";
-import { useElementSize } from "@/lib/banner/use-element-size";
+import { useMediaQuery } from "@/lib/banner/use-media-query";
 import { ACCENT_APPEARANCE } from "@/lib/pod-skin";
 import { cn } from "@/lib/utils";
-
-/** The banner a player carries, with a stand-in for an older answer that has none. */
-export function bannerOf(player: { banner?: PlayerBannerData | null }): PlayerBannerData {
-  return player.banner ?? EMPTY_BANNER;
-}
 
 /** The grid a scene's small preview is drawn on. */
 export const SCENE_PREVIEW_COLUMNS = 48;
@@ -65,13 +53,13 @@ export function BannerSvg({ drawing, animate }: { drawing: BannerDrawing; animat
       {drawing.layers.map((figure, index) => (
         <g key={index} transform={`translate(${figure.x} ${figure.y})`}>
           <g
-            className={animate && figure.bob ? "commander-bob" : undefined}
+            className={animate && figure.bob ? "figure-bob" : undefined}
             style={figure.delay ? { animationDelay: `${figure.delay}s` } : undefined}
           >
             <Shapes shapes={figure.shapes} />
             {figure.blink ? (
               <g
-                className={animate ? "commander-blink" : undefined}
+                className={animate ? "figure-blink" : undefined}
                 style={figure.delay ? { animationDelay: `${figure.delay}s` } : undefined}
               >
                 <Shapes shapes={figure.blink} />
@@ -84,73 +72,61 @@ export function BannerSvg({ drawing, animate }: { drawing: BannerDrawing; animat
   );
 }
 
+/**
+ * How many times as wide as it is tall a banner's box is, on a phone and from
+ * the sm breakpoint. A banner with more figures than its box has room for is
+ * drawn wider, which makes its box shorter than this.
+ */
 const SHAPES = {
-  /** The player page: taller on a phone so the figures stay large. */
-  page: "aspect-[5/2] sm:aspect-[3/1]",
-  /** A wide strip, for a list of banners. */
-  strip: "aspect-[5/2] sm:aspect-[9/2]",
+  /** The pod page's cover: the full width of the page, where a profile's cover photo stands. */
+  cover: { phone: 5 / 2, desktop: 4 },
+  /** A player's page. */
+  page: { phone: 5 / 2, desktop: 3 },
+  /** A wide strip, for a list of pods. */
+  strip: { phone: 5 / 2, desktop: 9 / 2 },
 } as const;
 
-type PlayerBannerProps = {
-  banner: PlayerBannerData;
-  /** The accent the player's cloth and question mark are drawn in. */
-  accent: PodAccent;
-  /** The commanders who stand in when none are chosen: the player's most-played ones. */
-  mostPlayed?: readonly CommanderCard[];
+export type PodBannerShape = keyof typeof SHAPES;
+
+type PodBannerProps = {
+  /** The scene the pod has set. */
+  scene: BannerScene;
+  /** Everyone who stands in the banner, in roster order. */
+  figures: readonly BannerFigure[];
   /** False draws every figure standing still, for reduced motion. */
   animate?: boolean;
-  shape?: keyof typeof SHAPES;
-  /** The player's name, for the picture's description. */
+  shape?: PodBannerShape;
+  /** The pod's name. With the figures, it makes the picture's description. */
   name: string;
   className?: string;
 };
 
 /**
- * The scene at the top of a player's page. It is drawn to fit its box: the
- * picture is always 40 cells tall and as wide as the box, so a wider banner
- * shows more of the scene and never stretches a figure.
+ * A pod's banner: the scene the pod has set, with everyone on its roster
+ * standing in it. It is drawn in whole cells, 40 rows tall and as many columns
+ * as its shape or its figures need, whichever is wider, so a wide roster makes
+ * a wider, shorter banner and never a crowd that hides itself.
  */
-export function PlayerBanner({
-  banner,
-  accent,
-  mostPlayed = [],
-  animate = true,
-  shape = "page",
-  name,
-  className,
-}: PlayerBannerProps) {
-  const box = useRef<HTMLDivElement>(null);
-  const size = useElementSize(box);
+export function PodBanner({ scene, figures, animate = true, shape = "page", name, className }: PodBannerProps) {
+  const wide = useMediaQuery("(min-width: 640px)");
+  const columns = bannerColumns(wide ? SHAPES[shape].desktop : SHAPES[shape].phone, figures.length);
 
-  const figures = bannerFigures(banner, mostPlayed);
-  const commanderKey = figures.commanders.map((card) => card.id).join("\u0000");
-  const columns = size ? bannerColumns(size.width, size.height) : 0;
-
+  // The figures are read through their characters and accents, so a new array of the same figures redraws nothing.
+  const figureKey = figures.map((figure) => `${figure.character ?? "-"}\u0001${figure.accent}`).join("\u0000");
   const drawing = useMemo(
-    () =>
-      columns > 0
-        ? drawBanner({
-            scene: figures.scene,
-            accent,
-            character: figures.character,
-            commanders: figures.commanders,
-            width: columns,
-            height: BANNER_ROWS,
-          })
-        : null,
-    // The commanders are read through their ids, so a new array of the same cards redraws nothing.
+    () => drawPodBanner({ scene, figures, width: columns }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [figures.scene, accent, figures.character, commanderKey, columns],
+    [scene, figureKey, columns],
   );
 
   return (
     <div
-      ref={box}
       role="img"
-      aria-label={bannerLabel(figures, name)}
-      className={cn("relative w-full overflow-hidden bg-background", SHAPES[shape], className)}
+      aria-label={podBannerLabel(name, scene, figures)}
+      className={cn("relative w-full overflow-hidden bg-background", className)}
+      style={{ aspectRatio: `${drawing.width} / ${BANNER_ROWS}` }}
     >
-      {drawing ? <BannerSvg drawing={drawing} animate={animate} /> : null}
+      <BannerSvg drawing={drawing} animate={animate} />
     </div>
   );
 }

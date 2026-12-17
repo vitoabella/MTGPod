@@ -14,7 +14,6 @@ import {
   validatePodDetails,
 } from "./pod-settings";
 import type { PlayerSummary, PodSummary } from "@shared/api";
-import { EMPTY_BANNER } from "@shared/api";
 import type { StatsResponse } from "@shared/stats";
 
 const POD: PodSummary = {
@@ -24,10 +23,11 @@ const POD: PodSummary = {
   isPrivate: false,
   seasonIds: ["2026-09", "2026-05"],
   skin: { accent: "gold", pattern: "grid" },
+  banner: { scene: "void" },
 };
 
 function player(id: string, name: string): PlayerSummary {
-  return { id, name, commander: null, claimed: false, tagline: null, accent: null, banner: EMPTY_BANNER };
+  return { id, name, commander: null, claimed: false, tagline: null, accent: null, character: null, progress: null };
 }
 
 const PLAYERS = [player("a", "Alex"), player("b", "Sam"), player("c", "Priya")];

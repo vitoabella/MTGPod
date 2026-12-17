@@ -16,7 +16,7 @@ export const ROLE_LABEL: Record<PodRole, string> = {
 export const ROLE_DESCRIPTION: Record<PodRole, string> = {
   owner: "Can record games and manage this pod, including its members.",
   recorder: "Can record, edit and delete games, and add players.",
-  member: "Can see the games of a private pod.",
+  member: "Can see the games of a private pod and change its banner.",
 };
 
 export function roleLabel(role: PodRole | null | undefined): string {

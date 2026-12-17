@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import type { CommanderCard, GameRecord, PlayerSummary, TrophyState } from "./api";
-import { EMPTY_BANNER, LIMITS } from "./api";
+import { LIMITS } from "./api";
 import {
+  combineRecords,
   computeCommanderLeaders,
   computePairTally,
   computePlayerOverview,
@@ -10,6 +11,7 @@ import {
   computePodStatistics,
   computeStandings,
   computeWinRuns,
+  recordOf,
   topPartners,
   wilsonScore,
 } from "./stats";
@@ -31,10 +33,10 @@ const KRENKO = card("krenko", "Krenko, Mob Boss");
 const ATRAXA = card("atraxa", "Atraxa, Praetors' Voice");
 const EDGAR = card("edgar", "Edgar Markov");
 
-const alex: PlayerSummary = { id: "alex", name: "Alex", commander: EDGAR, claimed: false, tagline: null, accent: null, banner: EMPTY_BANNER };
-const sam: PlayerSummary = { id: "sam", name: "Sam", commander: KRENKO, claimed: true, tagline: null, accent: null, banner: EMPTY_BANNER };
-const priya: PlayerSummary = { id: "priya", name: "Priya", commander: ATRAXA, claimed: false, tagline: null, accent: null, banner: EMPTY_BANNER };
-const maya: PlayerSummary = { id: "maya", name: "Maya", commander: null, claimed: false, tagline: null, accent: null, banner: EMPTY_BANNER };
+const alex: PlayerSummary = { id: "alex", name: "Alex", commander: EDGAR, claimed: false, tagline: null, accent: null, character: null, progress: null };
+const sam: PlayerSummary = { id: "sam", name: "Sam", commander: KRENKO, claimed: true, tagline: null, accent: null, character: null, progress: null };
+const priya: PlayerSummary = { id: "priya", name: "Priya", commander: ATRAXA, claimed: false, tagline: null, accent: null, character: null, progress: null };
+const maya: PlayerSummary = { id: "maya", name: "Maya", commander: null, claimed: false, tagline: null, accent: null, character: null, progress: null };
 const players = [alex, sam, priya, maya];
 
 function game(
@@ -283,6 +285,36 @@ describe("computePlayerOverview", () => {
     const overview = computePlayerOverview(alex, players, []);
 
     expect(overview).toMatchObject({ games: 0, wins: 0, rate: 0, seasons: [], commanders: [], partners: [] });
+  });
+});
+
+describe("combineRecords", () => {
+  it("adds the games and wins of every pod, and works out one rate over them all", () => {
+    // Averaging the two rates would give 5/6; the games decide, so it is 3 of 4.
+    expect(
+      combineRecords([
+        { games: 3, wins: 2, rate: 2 / 3 },
+        { games: 1, wins: 1, rate: 1 },
+      ]),
+    ).toEqual({ games: 4, wins: 3, rate: 3 / 4 });
+  });
+
+  it("skips nothing it is given, so empty records weigh nothing", () => {
+    expect(
+      combineRecords([
+        { games: 0, wins: 0, rate: 0 },
+        { games: 2, wins: 0, rate: 0 },
+      ]),
+    ).toEqual({ games: 2, wins: 0, rate: 0 });
+  });
+
+  it("gives an empty record when there is nothing to add", () => {
+    expect(combineRecords([])).toEqual({ games: 0, wins: 0, rate: 0 });
+  });
+
+  it("takes the record part of a player's overview", () => {
+    const overview = computePlayerOverview(alex, players, [datedGame("g1", "2026-12-01", "alex", ["alex", "sam"])]);
+    expect(recordOf(overview)).toEqual({ games: 1, wins: 1, rate: 1 });
   });
 });
 

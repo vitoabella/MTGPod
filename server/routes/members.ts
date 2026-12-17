@@ -8,7 +8,13 @@ import type {
   PlayerSummary,
 } from "../../shared/api";
 import type { StoredMember } from "../store";
-import { buildPlayerSummary, commanderCards, commanderIdsInPlayers } from "../views";
+import {
+  accountCharactersFor,
+  accountProgressFor,
+  buildPlayerSummary,
+  commanderCards,
+  commanderIdsInPlayers,
+} from "../views";
 import { validateAddMemberInput, validateMemberRoleInput } from "../validation";
 import {
   accessFor,
@@ -32,18 +38,22 @@ export function createMemberRoutes(deps: RouteDeps) {
 
   async function memberView(member: StoredMember): Promise<PodMember> {
     const profile = (await deps.accounts.profiles([member.userId])).get(member.userId);
+    const ign = (await deps.accounts.igns([member.userId])).get(member.userId) ?? null;
     const player = await store.playerByAccount(member.podId, member.userId);
 
     let summary: PlayerSummary | null = null;
     if (player) {
       const cards = await commanderCards(deps.commanders, commanderIdsInPlayers([player]));
-      summary = buildPlayerSummary(player, cards);
+      const characters = await accountCharactersFor(store, [player]);
+      const progress = await accountProgressFor(store, deps.accounts, [player]);
+      summary = buildPlayerSummary(player, cards, characters, progress);
     }
 
     return {
       userId: member.userId,
       email: profile?.email ?? "",
       name: profile?.name ?? "",
+      ign,
       role: member.role,
       player: summary,
       since: member.createdAt.toISOString(),

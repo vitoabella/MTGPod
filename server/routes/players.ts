@@ -2,7 +2,15 @@ import { Hono } from "hono";
 
 import type { CommanderCard, PlayerListResponse, PlayerResponse, PlayerStatsResponse } from "../../shared/api";
 import { computePlayerOverview } from "../../shared/stats";
-import { buildGameRecord, buildPlayerSummary, commanderCards, commanderIdsInGames, commanderIdsInPlayers } from "../views";
+import {
+  accountCharactersFor,
+  accountProgressFor,
+  buildGameRecord,
+  buildPlayerSummary,
+  commanderCards,
+  commanderIdsInGames,
+  commanderIdsInPlayers,
+} from "../views";
 import { PlayerNameConflictError } from "../store";
 import { validateCreatePlayerInput, validateUpdatePlayerInput, isRecord } from "../validation";
 import {
@@ -28,8 +36,10 @@ export function createPlayerRoutes(deps: RouteDeps) {
 
     const roster = await store.listPlayers(pod.id);
     const cards = await commanderCards(deps.commanders, commanderIdsInPlayers(roster));
+    const characters = await accountCharactersFor(store, roster);
+    const progress = await accountProgressFor(store, deps.accounts, roster);
     const body: PlayerListResponse = {
-      players: roster.map((player) => buildPlayerSummary(player, cards)),
+      players: roster.map((player) => buildPlayerSummary(player, cards, characters, progress)),
     };
     return c.json(body);
   });
@@ -49,8 +59,10 @@ export function createPlayerRoutes(deps: RouteDeps) {
       ...commanderIdsInPlayers(roster),
       ...commanderIdsInGames(games),
     ]);
+    const characters = await accountCharactersFor(store, roster);
+    const progress = await accountProgressFor(store, deps.accounts, roster);
 
-    const players = roster.map((entry) => buildPlayerSummary(entry, cards));
+    const players = roster.map((entry) => buildPlayerSummary(entry, cards, characters, progress));
     const records = games.map((game) => buildGameRecord(game, cards));
     const summary = players.find((entry) => entry.id === player.id);
     if (!summary) return notFound(c);
@@ -132,17 +144,6 @@ export function createPlayerRoutes(deps: RouteDeps) {
       }
     }
 
-    // Every showcase commander must be a card Scryfall knows, like the pin before it.
-    if (draft.value.showcaseCommanderCardIds && draft.value.showcaseCommanderCardIds.length > 0) {
-      try {
-        await commanders.resolve(draft.value.showcaseCommanderCardIds);
-      } catch (error) {
-        const answer = commanderFailure(c, error, () => "showcaseCommanderCardIds");
-        if (answer) return answer;
-        throw error;
-      }
-    }
-
     let player;
     try {
       player = await store.updatePlayer(pod.id, playerId, draft.value);
@@ -155,7 +156,9 @@ export function createPlayerRoutes(deps: RouteDeps) {
     if (!player) return notFound(c);
 
     const cards = await commanderCards(deps.commanders, commanderIdsInPlayers([player]));
-    const body: PlayerResponse = { player: buildPlayerSummary(player, cards) };
+    const characters = await accountCharactersFor(store, [player]);
+    const progress = await accountProgressFor(store, deps.accounts, [player]);
+    const body: PlayerResponse = { player: buildPlayerSummary(player, cards, characters, progress) };
     return c.json(body);
   });
 

@@ -13,6 +13,7 @@ import { Link } from "react-router";
 
 import { TrophyBadge } from "@/components/awards/trophy-badge";
 import { CommanderLabel } from "@/components/commander-label";
+import { LevelTag } from "@/components/level-tag";
 import { RateBar } from "@/components/rate-bar";
 import { Button } from "@/components/ui/button";
 import { messageForError } from "@/lib/api";
@@ -388,6 +389,7 @@ function PlayerPreviewPanel({ active }: { active: ActivePreview }) {
           <p className={LABEL}>Player</p>
           <div className="mt-0.5 flex flex-wrap items-center gap-2">
             <p className="break-words font-display text-3xl leading-none">{player.name}</p>
+            <LevelTag progress={player.progress} />
             {player.claimed ? (
               <span className="border border-border px-1.5 py-0.5 text-[13px] font-bold uppercase tracking-[0.06em] text-ink-soft">
                 Claimed
@@ -498,7 +500,7 @@ function PlayerPreviewPanel({ active }: { active: ActivePreview }) {
       <div className="sticky bottom-0 -mx-3 -mb-3 mt-3 flex flex-wrap gap-2 border-t-2 border-border bg-card px-3 pb-3 pt-3">
         <Button variant="pixel-outline" size="lg" className="h-11 px-3 md:h-10" asChild>
           <Link to={context.playerHref(player.id)} onClick={context.close}>
-            View full profile
+            Open player page
           </Link>
         </Button>
         {context.onShowOnlyGames && data ? (

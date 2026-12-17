@@ -17,6 +17,7 @@ import {
   type PodRole,
 } from "../shared/api";
 import { cleanBracket, isBracket } from "../shared/bracket";
+import { ignProblem } from "../shared/ign";
 import { isIsoDate } from "../shared/season";
 
 export type FieldErrors = Record<string, string>;
@@ -57,9 +58,6 @@ export type UpdatePlayerDraft = {
   commanderCardId?: string | null;
   tagline?: string | null;
   accent?: PodAccent | null;
-  bannerScene?: BannerScene | null;
-  bannerCharacter?: BannerCharacter | null;
-  showcaseCommanderCardIds?: string[];
 };
 
 export type PodUpdateDraft = {
@@ -114,31 +112,46 @@ function commanderId(value: unknown, field: string, fields: FieldErrors): string
   return id;
 }
 
-/** Reads the showcase commanders: at most `LIMITS.showcaseCommanders` ids, each used once. */
-function showcaseCardIds(value: unknown, fields: FieldErrors): string[] {
-  if (!Array.isArray(value)) {
-    fields.showcaseCommanderCardIds = "Send a list of card ids, or an empty list.";
-    return [];
+/** Reads a word that must be one of a fixed list, such as a banner scene. */
+function listedWord(
+  value: unknown,
+  words: readonly string[],
+  field: string,
+  fields: FieldErrors,
+): string | null {
+  if (typeof value !== "string" || !words.includes(value)) {
+    fields[field] = `Use one of: ${words.join(", ")}.`;
+    return null;
   }
-  if (value.length > LIMITS.showcaseCommanders) {
-    fields.showcaseCommanderCardIds = `Show at most ${LIMITS.showcaseCommanders} commanders.`;
+  return value;
+}
+
+/** An UpdatePodBannerRequest: the scene a pod's banner is set in. */
+export function validatePodBannerInput(body: unknown): Validation<BannerScene> {
+  if (!isRecord(body)) return { ok: false, fields: { body: "Send a JSON object." } };
+
+  const fields: FieldErrors = {};
+  const scene = listedWord(body.scene, BANNER_SCENES, "scene", fields);
+  if (scene === null) return { ok: false, fields };
+  return { ok: true, value: scene as BannerScene };
+}
+
+/** An UpdateMeRequest: the account's character, or null to stand in as a shadow again. */
+export function validateUpdateMeInput(body: unknown): Validation<BannerCharacter | null> {
+  if (!isRecord(body)) return { ok: false, fields: { body: "Send a JSON object." } };
+
+  if (body.character === null) return { ok: true, value: null };
+  if (body.character === undefined) {
+    return {
+      ok: false,
+      fields: { character: "Send a character, or null to stand in as a shadow." },
+    };
   }
 
-  const ids: string[] = [];
-  value.forEach((entry, index) => {
-    const field = `showcaseCommanderCardIds[${index}]`;
-    const id = text(entry);
-    if (id === null || id.length === 0) {
-      fields[field] = "Use a Scryfall card id.";
-      return;
-    }
-    if (ids.includes(id)) {
-      fields[field] = "Each commander can appear only once.";
-      return;
-    }
-    ids.push(id);
-  });
-  return ids;
+  const fields: FieldErrors = {};
+  const character = listedWord(body.character, BANNER_CHARACTERS, "character", fields);
+  if (character === null) return { ok: false, fields };
+  return { ok: true, value: character as BannerCharacter };
 }
 
 function validatePlayerList(value: unknown): { players: PlayerDraft[]; fields: FieldErrors } {
@@ -432,47 +445,13 @@ export function validateUpdatePlayerInput(body: unknown): Validation<UpdatePlaye
     }
   }
 
-  if (body.bannerScene !== undefined) {
-    if (body.bannerScene === null) {
-      value.bannerScene = null;
-    } else if (
-      typeof body.bannerScene !== "string" ||
-      !(BANNER_SCENES as readonly string[]).includes(body.bannerScene)
-    ) {
-      fields.bannerScene = `Use one of: ${BANNER_SCENES.join(", ")}.`;
-    } else {
-      value.bannerScene = body.bannerScene as BannerScene;
-    }
-  }
-
-  if (body.bannerCharacter !== undefined) {
-    if (body.bannerCharacter === null) {
-      value.bannerCharacter = null;
-    } else if (
-      typeof body.bannerCharacter !== "string" ||
-      !(BANNER_CHARACTERS as readonly string[]).includes(body.bannerCharacter)
-    ) {
-      fields.bannerCharacter = `Use one of: ${BANNER_CHARACTERS.join(", ")}.`;
-    } else {
-      value.bannerCharacter = body.bannerCharacter as BannerCharacter;
-    }
-  }
-
-  if (body.showcaseCommanderCardIds !== undefined) {
-    value.showcaseCommanderCardIds = showcaseCardIds(body.showcaseCommanderCardIds, fields);
-  }
-
   if (
     body.name === undefined &&
     body.commanderCardId === undefined &&
     body.tagline === undefined &&
-    body.accent === undefined &&
-    body.bannerScene === undefined &&
-    body.bannerCharacter === undefined &&
-    body.showcaseCommanderCardIds === undefined
+    body.accent === undefined
   ) {
-    fields.body =
-      "Send a new name, commander, tagline, accent, banner scene, banner character or showcase commanders.";
+    fields.body = "Send a new name, commander, tagline or accent.";
   }
 
   if (Object.keys(fields).length > 0) return { ok: false, fields };
@@ -557,6 +536,24 @@ export function validatePodUpdateInput(body: unknown): Validation<PodUpdateDraft
 }
 
 const POD_ROLES: readonly PodRole[] = ["owner", "recorder", "member"];
+
+/**
+ * The IGN in a LinkPlayerByIgnRequest. The rules are the shared ones in
+ * shared/ign.ts, the same helper the sign-up form uses.
+ */
+export function validateLinkIgnInput(body: unknown): Validation<string> {
+  if (!isRecord(body)) return { ok: false, fields: { body: "Send a JSON object." } };
+
+  const ign = text(body.ign);
+  if (ign === null || ign.length === 0) {
+    return { ok: false, fields: { ign: "Enter the account's IGN." } };
+  }
+
+  const problem = ignProblem(ign);
+  if (problem) return { ok: false, fields: { ign: problem } };
+
+  return { ok: true, value: ign };
+}
 
 /** The role in a MemberRoleRequest. */
 export function validateMemberRoleInput(body: unknown): Validation<PodRole> {

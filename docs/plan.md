@@ -60,27 +60,26 @@ are in `PRODUCT.md`, the look is in `DESIGN.md`, and the trophies are in
 - Customizing the pod page: the owner chooses an accent color and a background
   pattern.
 - Customizing the player's page: the player adds a line and chooses an accent.
-- A banner at the top of every player page, and one per pod on My profile: a
-  scene chosen from seven drawn places, the player's character chosen from a
-  roster of eight, and up to three showcase commanders who stand in the banner
-  and lead the commanders list. Until the player chooses, a shadow with a
-  question mark stands in as the character, the scene follows the colors of
-  the leading commander, and the most-played commanders stand in the banner.
-  The earlier pinned commander became the first of the showcase list.
+- A banner with a scene, a character and showcase commanders for each
+  player. This was replaced by the pod banner and the account's character
+  (see "One profile and the pod banner" below).
 - Pixel-art commanders with a gentle idle animation, generated from each
-  commander's name and colors.
+  commander's name and colors. These were later switched off everywhere and
+  then removed, when commanders came to be shown by name.
 - More interface sounds, using the sound switch from Phase 3.
 
 Ability symbols, such as flying or trample, wait until the flavor tags grow,
 which is where they would be used.
 
-Still to add in this phase:
+Added on the evening of 16 December 2026:
 
-- A floating outline pill: a small, always-reachable outline of the sections of
+- The floating outline pill: a small, always-reachable outline of the sections of
   a long page, such as the pod page, a player's page or the settings, so the
   visitor can jump to a section without scrolling back to the top.
 
 ## Phase 6: Player identity and progression
+
+Status: built on 16 and 17 December 2026.
 
 - **Signing up:** the visitor chooses a display name and an IGN, short for
   in-game name, along with email and password. "Display name" replaces "name"
@@ -92,13 +91,16 @@ Still to add in this phase:
 - **Experience:** a player's trophy points are their experience.
 - **Levels:** experience raises a numeric level, shown beside the player's name
   on the standings, the player's page and the previews.
+- **Pace and scope:** 100 points of experience make one level. A person's experience
+  is the trophy points of every name they have claimed, in every pod, so the level is
+  one per person across all of their pods. A name that nobody has claimed shows no level.
 - **Titles:** every ten levels bring a new title, and the title uses the
-  vocabulary of the game. Proposed ladder, to be confirmed:
+  vocabulary of the game. The ladder was confirmed by the owner on 16 December 2026:
   - Levels 1 to 9: Precon Pilot
   - Levels 10 to 19: Netdecker
-  - Levels 20 to 29: EDHRec Strategist
-  - Levels 30 to 39: Theory Crafter
-  - Level 40 and up: to be decided
+  - Levels 20 to 29: EDHRec Gamer
+  - Levels 30 to 39: Scryfall Doomscroller
+  - Level 40 and up: not decided yet. These levels keep the last title until more are decided.
 - **Existing accounts:** an account made before the IGN existed is asked to
   choose a display name and an IGN the next time it signs in.
 
@@ -162,7 +164,7 @@ The owner's decisions on the brief's open questions:
   left out.
 - The changes to `DESIGN.md` listed in section 13 of the brief are approved.
 - Decisions of the evening of 16 December 2026, which replace the lines above and parts of `docs/pod-screen-brief.md` and `docs/achievements.md`:
-  - Commanders are listed by name. Hovering a name shows Scryfall's picture of the card, and pressing it opens the card's page on Scryfall. The pixel sprites and the set symbols are switched off; only the player banner still draws sprites.
+  - Commanders are listed by name. Hovering a name shows Scryfall's picture of the card, and pressing it opens the card's page on Scryfall. The pixel sprites and the set symbols are switched off; only the player banner still draws sprites. (The sprites were later removed from the banner too; see "One profile and the pod banner".)
   - Players are ranked by the Wilson score of their win rate. The section is named Leaderboard, and the board of pods is named Pods.
   - A pod's points are its own trophies plus the trophies its players earned in that pod, and the board of pods ranks by that number.
   - The three rarest trophies the pod has earned stand beside its name, followed by a badge for its other trophies that leads to the trophy room.
@@ -173,7 +175,43 @@ The owner's decisions on the brief's open questions:
 
 ## Phase 8: Waiting-room mini-games
 
+Status: postponed by the owner on 16 December 2026.
+
 - A Magic version of One in a Krillion, with its own trophies.
+
+## One profile and the pod banner
+
+Status: built.
+
+My profile is the only profile page, and every pod has one banner.
+
+- **The account's character:** an account chooses one character from the
+  roster of eight, and only the account can change it. It is stored on the
+  account, not on a roster name, and it stands for the account in the banner
+  of every pod the account has a name in.
+- **The pod banner:** the scene a pod is set in, with every name on its roster
+  standing side by side. A claimed name stands as its account's character; an
+  unclaimed name, or one whose account has chosen no character, stands as a
+  shadow with a question mark. Any member of the pod, or the owner key, may
+  change the scene from the pod page, and a pod starts in Blind Eternities.
+  Commanders are no longer drawn in the banner.
+- **The cover:** the banner is the pod page's cover, spanning the full width
+  at the top of the page under the top bar. It also opens each of the pod's
+  player pages and stands above each pod on My profile.
+- **My profile:** the account's character, with the note that a character
+  creation tool is coming; one row per pod with that pod's banner, the
+  account's place in the pod and the name it claimed there; and the account's
+  record over every pod together and in each pod.
+- **Lines and accents:** the line and accent of a claimed name are changed
+  from that pod's row on My profile. The player page is read-only for
+  everyone.
+- **Removed:** the showcase commanders, the per-player banner settings and
+  the commander sprite generator.
+
+Still to add:
+
+- A character creation tool, so an account can draw its own character
+  instead of choosing one of the eight.
 
 ## Phase 9: Site administration
 
@@ -190,6 +228,10 @@ Only a site administrator may use this phase. Who that is has to be decided
 before it is built.
 
 ## Later
+
+- The fix for the double award of Boogeyman and Archenemy on a four-player
+  pod's first full-table win. The owner decided on 16 December 2026 that it will
+  be fixed in a separate project.
 
 - The remaining trophies from `docs/achievements.md`, including the two that
   are checked when a season ends.

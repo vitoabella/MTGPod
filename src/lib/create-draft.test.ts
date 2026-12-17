@@ -12,6 +12,7 @@ const CREATED: CreatePodResponse = {
     isPrivate: false,
     seasonIds: ["2026-09", "2026-05"],
     skin: { accent: "gold", pattern: "grid" },
+    banner: { scene: "void" },
   },
   ownerToken: "owner-token-123",
 };

@@ -34,6 +34,8 @@ export const pods = pgTable("pods", {
   accent: text("accent").$type<PodAccent>().notNull().default("gold"),
   /** The pod page's background, one of POD_PATTERNS. */
   pattern: text("pattern").$type<PodPattern>().notNull().default("grid"),
+  /** The scene the pod's banner is set in, one of BANNER_SCENES. Blind Eternities until a member picks another. */
+  bannerScene: text("banner_scene").$type<BannerScene>().notNull().default("void"),
   /** SHA-256 hex of the owner key. The key itself is never stored. */
   ownerKeyHash: text("owner_key_hash").notNull(),
   /** When trophies first began counting for this pod. Null until they are worked out. */
@@ -47,6 +49,10 @@ export const pods = pgTable("pods", {
   check(
     "pods_pattern_valid",
     sql`${table.pattern} in ('grid', 'scanlines', 'stars', 'plain')`,
+  ),
+  check(
+    "pods_banner_scene_valid",
+    sql`${table.bannerScene} in ('void', 'plains', 'island', 'swamp', 'mountain', 'forest', 'city')`,
   ),
 ]);
 
@@ -64,22 +70,16 @@ export const players = pgTable(
     accent: text("accent").$type<PodAccent>(),
     /** The commander the player usually plays, as a Scryfall card id. */
     commanderCardId: text("commander_card_id"),
-    /** The scene of the player's banner, or null to follow the lead commander's colors. */
-    bannerScene: text("banner_scene").$type<BannerScene>(),
-    /** The player's character in the banner, or null for the blank slate. */
-    bannerCharacter: text("banner_character").$type<BannerCharacter>(),
-    /**
-     * The commanders shown in the player's banner and at the top of their page,
-     * as Scryfall card ids in the player's order. At most
-     * LIMITS.showcaseCommanders of them.
-     */
-    showcaseCommanderCardIds: text("showcase_commander_card_ids")
-      .array()
-      .notNull()
-      .default(sql`'{}'::text[]`),
     /** The account that claimed this name, if any. */
     accountId: text("account_id"),
     claimedAt: timestamp("claimed_at", { withTimezone: true }),
+    /**
+     * The points this name counts for now, kept up to date when the pod's
+     * trophies are worked out: a step counts while the pod's games still
+     * support it. An account's experience is the sum of these figures over the
+     * names it has claimed, in every pod, in one grouped query.
+     */
+    points: integer("points").notNull().default(0),
     /** SHA-256 hex of the personal link token; cleared when the name is claimed. */
     claimTokenHash: text("claim_token_hash"),
     claimTokenCreatedAt: timestamp("claim_token_created_at", { withTimezone: true }),
@@ -97,18 +97,27 @@ export const players = pgTable(
       "players_accent_valid",
       sql`${table.accent} is null or ${table.accent} in ('gold', 'white', 'blue', 'black', 'red', 'green')`,
     ),
+    check("players_points_not_negative", sql`${table.points} >= 0`),
+  ],
+);
+
+/**
+ * What an account keeps beyond what Better Auth owns: its character, which
+ * stands for it in the banner of every pod it has a name in. Only the account
+ * itself may change it. There is a row for each account that has chosen one.
+ */
+export const accountProfiles = pgTable(
+  "account_profiles",
+  {
+    userId: text("user_id").primaryKey(),
+    /** The account's character, one of BANNER_CHARACTERS. */
+    character: text("character").$type<BannerCharacter>().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
     check(
-      "players_banner_scene_valid",
-      sql`${table.bannerScene} is null or ${table.bannerScene} in ('void', 'plains', 'island', 'swamp', 'mountain', 'forest', 'city')`,
-    ),
-    check(
-      "players_banner_character_valid",
-      sql`${table.bannerCharacter} is null or ${table.bannerCharacter} in ('planeswalker', 'wizard', 'knight', 'goblin', 'elf', 'vampire', 'zombie', 'rogue')`,
-    ),
-    // LIMITS.showcaseCommanders, which is 3.
-    check(
-      "players_showcase_commanders_max",
-      sql`cardinality(${table.showcaseCommanderCardIds}) <= 3`,
+      "account_profiles_character_valid",
+      sql`${table.character} in ('planeswalker', 'wizard', 'knight', 'goblin', 'elf', 'vampire', 'zombie', 'rogue')`,
     ),
   ],
 );
@@ -267,3 +276,4 @@ export type GameRow = typeof games.$inferSelect;
 export type GamePlayerRow = typeof gamePlayers.$inferSelect;
 export type PodMemberRow = typeof podMembers.$inferSelect;
 export type TrophyAwardRow = typeof trophyAwards.$inferSelect;
+export type AccountProfileRow = typeof accountProfiles.$inferSelect;

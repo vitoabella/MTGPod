@@ -535,19 +535,6 @@ export const SCENES: readonly SceneDefinition[] = [VOID, PLAINS, ISLAND, SWAMP, 
 
 export const SCENES_BY_ID: ReadonlyMap<BannerScene, SceneDefinition> = new Map(SCENES.map((scene) => [scene.id, scene]));
 
-/** The scene a banner falls back to: the land of the lead commander's first color, or the dark when there is none. */
-const LAND_OF_COLOR: Readonly<Record<string, BannerScene>> = {
-  W: "plains",
-  U: "island",
-  B: "swamp",
-  R: "mountain",
-  G: "forest",
-};
-
-export function sceneForLead(color: string | undefined): BannerScene {
-  return (color && LAND_OF_COLOR[color]) || "void";
-}
-
 /** Draws a scene's environment, without figures, into a new pen. */
 export function drawScene(scene: SceneDefinition, width: number, height: number): Pen {
   const pen = new Pen(width, height);

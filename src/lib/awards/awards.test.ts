@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import type { PlayerSummary, TrophyAwardEvent } from "@shared/api";
-import { EMPTY_BANNER } from "@shared/api";
 import { BUILT_TROPHIES, trophyById, type TrophyCategory } from "@shared/trophies";
 
 import { BADGE_SPECS, badgeFor, badgeSpecFor, badgeStepCount } from "./badges";
@@ -29,7 +28,7 @@ const CATEGORIES: TrophyCategory[] = [
 ];
 
 function player(id: string, name: string): PlayerSummary {
-  return { id, name, commander: null, claimed: false, tagline: null, accent: null, banner: EMPTY_BANNER };
+  return { id, name, commander: null, claimed: false, tagline: null, accent: null, character: null, progress: null };
 }
 
 function award(overrides: Partial<TrophyAwardEvent> = {}): TrophyAwardEvent {

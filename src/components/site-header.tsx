@@ -64,6 +64,7 @@ function HeaderAccount() {
         className="max-w-[12rem] truncate text-[13px] font-bold uppercase tracking-[0.08em] text-foreground"
         title={session.user.name}
       >
+        <span className="sr-only">Display name: </span>
         {session.user.name}
       </span>
       <Link to="/me" className={NAV_LINK}>

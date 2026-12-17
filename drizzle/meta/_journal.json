@@ -78,6 +78,20 @@
       "when": 1797447579550,
       "tag": "0010_clever_bishop",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797451185645,
+      "tag": "0011_dizzy_wasp",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797452409598,
+      "tag": "0012_condemned_deathbird",
+      "breakpoints": true
     }
   ]
 }

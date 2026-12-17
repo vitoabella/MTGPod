@@ -10,10 +10,12 @@ import { Hint } from "@/components/hint";
 import { PixelSelect } from "@/components/pixel-select";
 import { PixelTooltip } from "@/components/pixel-tooltip";
 import { PlayerPreviewProvider } from "@/components/player-preview";
+import { PodBanner } from "@/components/pod-banner";
 import { PodRecord } from "@/components/pod-record";
 import { PodTrophyBadges } from "@/components/pod-trophy-badges";
 import { PodStats } from "@/components/pod-stats";
 import { SeasonCountdown } from "@/components/season-countdown";
+import { SectionPill } from "@/components/section-pill";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { Standings } from "@/components/standings";
 import { TrophyCase } from "@/components/trophy-case";
@@ -34,11 +36,14 @@ import {
 } from "@/lib/game-history-view";
 import { gameCountLabel, isAllTime, seasonByIdOrNull, seasonIdForDate, seasonOptions } from "@/lib/season-view";
 import { podSkinOf, podSkinStyle } from "@/lib/pod-skin";
+import { podBannerFigures } from "@/lib/pod-banner-view";
 import { sortGamesNewestFirst } from "@/lib/pod-view";
 import { playTap } from "@/lib/sound";
 import { STANDINGS_NAME, standingsCaption } from "@/lib/standings-view";
+import { POD_PAGE_SECTIONS } from "@/lib/section-pill";
 import { gameAwardEvent, replayAward } from "@/lib/trophy-view";
 import { useDocumentTitle } from "@/lib/use-document-title";
+import { useReducedMotion } from "@/lib/use-reduced-motion";
 import type { TrophyAwardEvent } from "@shared/api";
 import { filterGames, sortGames } from "@shared/game-history";
 import {
@@ -57,6 +62,8 @@ export function DemoPage() {
   const [extraSeasonId, setExtraSeasonId] = useState<string | null>(null);
   const [unseenGameIds, setUnseenGameIds] = useState<ReadonlySet<string>>(() => new Set([DEMO_UNSEEN_GAME_ID]));
   const [awardsToPlay, setAwardsToPlay] = useState<TrophyAwardEvent[]>([]);
+  const reducedMotion = useReducedMotion();
+  const figures = useMemo(() => podBannerFigures(DEMO_PLAYERS, DEMO_SKIN), []);
 
   useDocumentTitle("Thursday Night Pod · demo · MTGPod");
 
@@ -207,7 +214,21 @@ export function DemoPage() {
         }
       />
 
-      <div className="mx-auto w-full max-w-6xl px-4 md:px-6">
+      <SectionPill sections={POD_PAGE_SECTIONS} />
+
+      {/* The demo pod's cover, the same banner a real pod shows. */}
+      <div className="mx-auto w-full max-w-6xl">
+        <PodBanner
+          scene={DEMO_POD.banner.scene}
+          figures={figures}
+          animate={!reducedMotion}
+          shape="cover"
+          name={DEMO_POD.name}
+          className="border-b-2 border-border"
+        />
+      </div>
+
+      <div className="mx-auto w-full max-w-6xl pl-4 pr-13 md:pl-6 md:pr-13 min-[1240px]:pr-6">
         <Breadcrumbs items={[{ label: "Home", to: "/" }, { label: "Demo pod" }]} className="pt-2" />
 
         <div className="mt-3 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
@@ -261,7 +282,7 @@ export function DemoPage() {
 
       <main
         id="content"
-        className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 pb-10 pt-6 md:gap-10 md:px-6"
+        className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 pb-10 pl-4 pr-13 pt-6 md:gap-10 md:pl-6 md:pr-13 min-[1240px]:pr-6"
       >
         <PlayerPreviewProvider
           cacheKey="demo"

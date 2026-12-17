@@ -17,61 +17,99 @@ async function podWithRoster() {
 }
 
 describe("the in-memory store's players", () => {
-  it("starts every new player with an empty banner", async () => {
-    const { store, pod, players } = await podWithRoster();
-
-    expect(players[0]).toMatchObject({
-      bannerScene: null,
-      bannerCharacter: null,
-      showcaseCommanderCardIds: [],
-    });
-
-    const added = await store.addPlayer(pod.id, { name: "Ben", commanderCardId: null });
-    expect(added).toMatchObject({
-      bannerScene: null,
-      bannerCharacter: null,
-      showcaseCommanderCardIds: [],
-    });
-  });
-
-  it("changes only the banner fields it is given", async () => {
+  it("changes only the fields it is given, and keeps each player apart", async () => {
     const { store, pod } = await podWithRoster();
     const ben = await store.addPlayer(pod.id, { name: "Ben", commanderCardId: null });
 
     const dressed = await store.updatePlayer(pod.id, ben.id, {
-      bannerScene: "forest",
-      bannerCharacter: "elf",
-      showcaseCommanderCardIds: ["card-a", "card-b"],
+      tagline: "Here for the goblins",
+      accent: "red",
     });
-    expect(dressed).toMatchObject({
-      bannerScene: "forest",
-      bannerCharacter: "elf",
-      showcaseCommanderCardIds: ["card-a", "card-b"],
-    });
+    expect(dressed).toMatchObject({ tagline: "Here for the goblins", accent: "red" });
 
     // A missing field changes nothing.
-    const tagged = await store.updatePlayer(pod.id, ben.id, { tagline: "Still here" });
-    expect(tagged).toMatchObject({
-      tagline: "Still here",
-      bannerScene: "forest",
-      bannerCharacter: "elf",
-      showcaseCommanderCardIds: ["card-a", "card-b"],
-    });
+    const renamed = await store.updatePlayer(pod.id, ben.id, { name: "Benny" });
+    expect(renamed).toMatchObject({ name: "Benny", tagline: "Here for the goblins", accent: "red" });
 
-    const cleared = await store.updatePlayer(pod.id, ben.id, {
-      bannerScene: null,
-      bannerCharacter: null,
-      showcaseCommanderCardIds: [],
-    });
-    expect(cleared).toMatchObject({
-      bannerScene: null,
-      bannerCharacter: null,
-      showcaseCommanderCardIds: [],
-    });
+    const cleared = await store.updatePlayer(pod.id, ben.id, { tagline: null, accent: null });
+    expect(cleared).toMatchObject({ tagline: null, accent: null });
+
+    // Another player in the pod keeps their own details.
+    const ana = (await store.listPlayers(pod.id)).find((player) => player.name === "Ana");
+    expect(ana).toMatchObject({ tagline: null, accent: null });
   });
 
-  it("keeps each player's banner apart and refuses a player of another pod", async () => {
+  it("refuses a player of another pod", async () => {
     const { store, pod } = await podWithRoster();
+    const ben = await store.addPlayer(pod.id, { name: "Ben", commanderCardId: null });
+
+    expect(await store.updatePlayer("another-pod", ben.id, { accent: "blue" })).toBeNull();
+    expect((await store.findPlayer(pod.id, ben.id))?.accent).toBeNull();
+  });
+});
+
+describe("the in-memory store's account characters", () => {
+  it("keeps one character per account, whatever pods the account has a name in", async () => {
+    const store = createMemoryStore();
+    const at = new Date(2026, 11, 16, 12);
+    const later = new Date(2026, 11, 16, 13);
+    const first = await store.createPod({
+      slug: "tuesday-pod",
+      name: "Tuesday Pod",
+      tagline: null,
+      isPrivate: false,
+      ownerKeyHash: "hash",
+      players: [{ name: "Ana", commanderCardId: null }, { name: "Ben", commanderCardId: null }],
+    });
+    const second = await store.createPod({
+      slug: "other-pod",
+      name: "Other Pod",
+      tagline: null,
+      isPrivate: false,
+      ownerKeyHash: "other-hash",
+      players: [{ name: "Ana", commanderCardId: null }],
+    });
+    const ben = first.players[1];
+    if (!ben) throw new Error("missing Ben");
+    await store.claimPlayer(first.pod.id, ben.id, "user-ben", at);
+    await store.claimPlayer(second.pod.id, second.players[0]!.id, "user-ben", at);
+
+    // An account that has chosen nothing has no saved character.
+    expect(await store.findAccountProfile("user-ben")).toBeNull();
+    expect(await store.accountCharacters(["user-ben", "user-ana"])).toEqual(new Map());
+
+    const saved = await store.setAccountCharacter("user-ben", "goblin", at);
+    expect(saved).toEqual({ userId: "user-ben", character: "goblin", updatedAt: at });
+    expect(await store.findAccountProfile("user-ben")).toEqual(saved);
+    expect(await store.accountCharacters(["user-ben", "user-ana"])).toEqual(new Map([["user-ben", "goblin"]]));
+
+    // A new choice replaces the old one.
+    expect(await store.setAccountCharacter("user-ben", "elf", later)).toMatchObject({
+      character: "elf",
+      updatedAt: later,
+    });
+    expect(await store.accountCharacters(["user-ben", "user-ben"])).toEqual(new Map([["user-ben", "elf"]]));
+
+    // Null removes the choice, so the shadow stands in again.
+    expect(await store.setAccountCharacter("user-ben", null, later)).toBeNull();
+    expect(await store.findAccountProfile("user-ben")).toBeNull();
+    expect((await store.accountCharacters(["user-ben"])).size).toBe(0);
+    expect(await store.accountCharacters([])).toEqual(new Map());
+  });
+});
+
+describe("the in-memory store's pod banners", () => {
+  it("starts every pod in Blind Eternities and changes the scene it is given", async () => {
+    const { store, pod } = await podWithRoster();
+    expect(pod.bannerScene).toBe("void");
+
+    const changed = await store.updatePod(pod.id, { bannerScene: "city" });
+    expect(changed).toMatchObject({ name: "Tuesday Pod", accent: "gold", pattern: "grid", bannerScene: "city" });
+
+    // A change to something else leaves the scene alone.
+    const renamed = await store.updatePod(pod.id, { name: "Wednesday Pod" });
+    expect(renamed).toMatchObject({ name: "Wednesday Pod", bannerScene: "city" });
+
     const other = await store.createPod({
       slug: "other-pod",
       name: "Other Pod",
@@ -80,15 +118,8 @@ describe("the in-memory store's players", () => {
       ownerKeyHash: "other-hash",
       players: [{ name: "Cyd", commanderCardId: null }],
     });
-    const ben = await store.addPlayer(pod.id, { name: "Ben", commanderCardId: null });
-
-    await store.updatePlayer(pod.id, ben.id, { showcaseCommanderCardIds: ["card-a"] });
-    const roster = await store.listPlayers(pod.id);
-    expect(roster.map((player) => player.showcaseCommanderCardIds)).toEqual([[], ["card-a"]]);
-    expect((await store.listPlayers(other.pod.id))[0]?.showcaseCommanderCardIds).toEqual([]);
-
-    expect(await store.updatePlayer(other.pod.id, ben.id, { bannerScene: "city" })).toBeNull();
-    expect((await store.findPlayer(pod.id, ben.id))?.bannerScene).toBeNull();
+    expect(other.pod.bannerScene).toBe("void");
+    expect(await store.updatePod("missing-pod", { bannerScene: "city" })).toBeNull();
   });
 });
 

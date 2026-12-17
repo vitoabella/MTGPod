@@ -11,7 +11,7 @@ import {
   rarityText,
   topWinRateText,
 } from "./pod-record-view";
-import { EMPTY_BANNER, type GameRecord, type PlayerSummary } from "@shared/api";
+import type { GameRecord, PlayerSummary } from "@shared/api";
 import { computePodOverview } from "@shared/stats";
 
 const SAM: PlayerSummary = {
@@ -21,7 +21,8 @@ const SAM: PlayerSummary = {
   claimed: false,
   tagline: null,
   accent: null,
-  banner: EMPTY_BANNER,
+  character: null,
+  progress: null,
 };
 
 const ALEX: PlayerSummary = {
@@ -31,7 +32,8 @@ const ALEX: PlayerSummary = {
   claimed: false,
   tagline: null,
   accent: null,
-  banner: EMPTY_BANNER,
+  character: null,
+  progress: null,
 };
 
 const PLAYERS = [SAM, ALEX];

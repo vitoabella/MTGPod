@@ -3,7 +3,8 @@
  * runs through the same components as a real pod and always looks the same.
  */
 import type { CommanderCard, GameAward, GameRecord, ManaColor, PlayerSummary, PodSummary } from "@shared/api";
-import { DEFAULT_POD_SKIN, EMPTY_BANNER } from "@shared/api";
+import { DEFAULT_POD_SKIN } from "@shared/api";
+import { progressFor } from "@shared/level";
 import { computeDemoTrophies } from "@/lib/demo-trophies";
 
 function card(
@@ -36,6 +37,7 @@ export const DEMO_POD: PodSummary = {
   isPrivate: false,
   seasonIds: ["2026-09", "2026-05", "2026-01", "2025-09", "2025-05", "2025-01"],
   skin: DEFAULT_POD_SKIN,
+  banner: { scene: "city" },
 };
 
 // The sample cards carry the address of their page on scryfall.com, so the demo
@@ -140,7 +142,10 @@ const ZUR = card(
   "https://scryfall.com/card/csp/135/zur-the-enchanter?utm_source=api",
 );
 
-export const DEMO_PLAYERS: PlayerSummary[] = [
+// A character belongs to an account, so only a claimed name can stand in the
+// banner as one. Jordan has claimed nothing and stands as a shadow.
+// The levels arrive below, once the sample trophies have been worked out.
+const DEMO_ROSTER: PlayerSummary[] = [
   {
     id: "alex",
     name: "Alex",
@@ -148,16 +153,18 @@ export const DEMO_PLAYERS: PlayerSummary[] = [
     claimed: true,
     tagline: "The family that drains together stays together.",
     accent: "red",
-    banner: { scene: "swamp", character: "vampire", commanders: [EDGAR, KENRITH] },
+    character: "vampire",
+    progress: null,
   },
   {
     id: "sam",
     name: "Sam",
     commander: KRENKO,
-    claimed: false,
+    claimed: true,
     tagline: null,
     accent: null,
-    banner: { scene: "city", character: "goblin", commanders: [KRENKO] },
+    character: "goblin",
+    progress: null,
   },
   {
     id: "priya",
@@ -166,29 +173,49 @@ export const DEMO_PLAYERS: PlayerSummary[] = [
     claimed: true,
     tagline: "Counters are a love language.",
     accent: "green",
-    banner: { scene: "island", character: "wizard", commanders: [ATRAXA, ZUR, OMNATH] },
+    character: "wizard",
+    progress: null,
   },
-  // Jordan has chosen nothing: the blank slate stands in, and the scene and commanders follow the games.
-  { id: "jordan", name: "Jordan", commander: TALRAND, claimed: false, tagline: null, accent: null, banner: EMPTY_BANNER },
+  {
+    id: "jordan",
+    name: "Jordan",
+    commander: TALRAND,
+    claimed: false,
+    tagline: null,
+    accent: null,
+    character: null,
+    progress: null,
+  },
   {
     id: "maya",
     name: "Maya",
     commander: MEREN,
-    claimed: false,
+    claimed: true,
     tagline: null,
     accent: null,
-    banner: { scene: "forest", character: "zombie", commanders: [MEREN] },
+    character: "zombie",
+    progress: null,
   },
   {
     id: "theo",
     name: "Theo",
     commander: RHYS,
-    claimed: false,
+    claimed: true,
     tagline: null,
     accent: null,
-    banner: { scene: "plains", character: "knight", commanders: [RHYS] },
+    character: "knight",
+    progress: null,
   },
 ];
+
+/** Sample handles for the demo's accounts. Jordan has claimed nothing, so has none. */
+const DEMO_IGNS: Record<string, string> = {
+  alex: "alex_v",
+  sam: "goblin_sam",
+  priya: "priya_r",
+  maya: "meren_maya",
+  theo: "rhys_theo",
+};
 
 const COMMANDERS: Record<string, CommanderCard> = {
   alex: EDGAR,
@@ -479,7 +506,22 @@ const DEMO_GAME_SEEDS: GameRecord[] = [
 ];
 
 /** The trophies the demo's own games support, with the games that completed each step. */
-export const DEMO_TROPHY_DATA = computeDemoTrophies(DEMO_PLAYERS, DEMO_GAME_SEEDS);
+export const DEMO_TROPHY_DATA = computeDemoTrophies(DEMO_ROSTER, DEMO_GAME_SEEDS);
+
+/**
+ * The demo's roster with each claimed name's level, title and experience, from
+ * the sample trophy points its games support. Jordan carries none, because
+ * nobody has claimed the name.
+ */
+export const DEMO_PLAYERS: PlayerSummary[] = DEMO_ROSTER.map((player) => ({
+  ...player,
+  progress: player.claimed
+    ? progressFor(
+        DEMO_TROPHY_DATA.response.points.players[player.id] ?? 0,
+        DEMO_IGNS[player.id] ?? null,
+      )
+    : null,
+}));
 
 /** The same games with the badges the trophy rules put on them. */
 export const DEMO_GAMES: GameRecord[] = DEMO_GAME_SEEDS.map((game) => ({

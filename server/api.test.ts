@@ -9,7 +9,8 @@ import type {
   CommanderSearchResponse,
   CreatePodResponse,
   GameListResponse,
-  MePodsResponse,
+  MeCharacterResponse,
+  MeResponse,
   MemberListResponse,
   PlayerListResponse,
   PlayerResponse,
@@ -25,6 +26,7 @@ import type {
 import { LIMITS } from "../shared/api";
 import type { Accounts } from "./accounts";
 import { createApp } from "./app";
+import { levelFor, progressFor, titleFor } from "../shared/level";
 import { ScryfallUnavailableError, type ScryfallClient } from "./scryfall";
 import { createMemoryStore } from "./store-memory";
 import { hashOwnerKey } from "./owner-key";
@@ -104,6 +106,9 @@ const USERS = {
   cara: { id: "user-cara", email: "cara@example.com", name: "Cara" },
 } satisfies Record<string, SessionUser>;
 
+/** The IGN each test account has chosen, in the casing its person typed it. */
+const IGNS: Record<string, string> = { alice: "alice", bob: "Bobby", cara: "cara-99" };
+
 /** Reads a test-only header, so tests never touch Better Auth or a database. */
 function fakeAccounts(): Accounts {
   return {
@@ -123,6 +128,23 @@ function fakeAccounts(): Accounts {
     async userByEmail(email) {
       const wanted = email.trim().toLowerCase();
       return Object.values(USERS).find((user) => user.email.toLowerCase() === wanted) ?? null;
+    },
+    async userByIgn(ign) {
+      const wanted = ign.trim().toLowerCase();
+      return (
+        Object.values(USERS).find(
+          (user) => (IGNS[user.name.toLowerCase()] ?? "").toLowerCase() === wanted,
+        ) ?? null
+      );
+    },
+    async igns(ids) {
+      const wanted = new Set(ids);
+      const found = new Map<string, string>();
+      for (const user of Object.values(USERS)) {
+        const ign = IGNS[user.name.toLowerCase()];
+        if (ign && wanted.has(user.id)) found.set(user.id, ign);
+      }
+      return found;
     },
   };
 }
@@ -1441,6 +1463,179 @@ describe("claiming a name", () => {
   });
 });
 
+describe("linking a name by IGN", () => {
+  it("claims the name for the account whose IGN it is, and joins the pod", async () => {
+    const { app } = setup();
+    const created = await createPod(app);
+    const slug = created.pod.slug;
+    const key = owner(created.ownerToken);
+    const players = (await roster(app, slug)).players;
+    const ben = players.find((player) => player.name === "Ben");
+    const cyd = players.find((player) => player.name === "Cyd");
+    if (!ben || !cyd) throw new Error("missing the roster");
+    const url = `/api/pods/${slug}/players/${ben.id}/link`;
+
+    // Only the pod's owner may link a name this way.
+    const anonymous = await post(app, url, { ign: "bobby" });
+    expect(anonymous.status).toBe(401);
+    expect((await asJson<ApiError>(anonymous)).code).toBe("owner_key_required");
+
+    const signedInStranger = await post(app, url, { ign: "bobby" }, asUser("alice"));
+    expect(signedInStranger.status).toBe(403);
+    expect((await asJson<ApiError>(signedInStranger)).code).toBe("not_allowed");
+
+    // An IGN no account has is named plainly, beside the field.
+    const unknown = await post(app, url, { ign: "nobody-here" }, key);
+    expect(unknown.status).toBe(404);
+    const unknownError = await asJson<ApiError>(unknown);
+    expect(unknownError.fields).toHaveProperty("ign");
+    expect(unknownError.error).toMatch(/No account has that IGN/);
+
+    // An IGN that breaks the shared rules is refused before any lookup.
+    const malformed = await post(app, url, { ign: "no spaces here" }, key);
+    expect(malformed.status).toBe(400);
+    expect((await asJson<ApiError>(malformed)).fields).toHaveProperty("ign");
+
+    // The lookup ignores case, and the answer carries the account's handle.
+    const linked = await post(app, url, { ign: "BOBBY" }, key);
+    expect(linked.status).toBe(200);
+    const claimed = (await asJson<PlayerResponse>(linked)).player;
+    expect(claimed).toMatchObject({ id: ben.id, name: "Ben", claimed: true });
+    expect(claimed.progress?.ign).toBe("Bobby");
+
+    // The account joins the pod as a member, exactly as a personal link would make it.
+    expect(await accessAs(app, slug, "bob")).toEqual(
+      fullAccess({ role: "member", user: USERS.bob, playerId: ben.id }),
+    );
+
+    // Asking again changes nothing.
+    const again = await post(app, url, { ign: "bobby" }, key);
+    expect(again.status).toBe(200);
+    expect((await asJson<PlayerResponse>(again)).player.claimed).toBe(true);
+
+    // A name that is already claimed stays with its account.
+    const taken = await post(app, url, { ign: "alice" }, key);
+    expect(taken.status).toBe(409);
+    expect((await asJson<ApiError>(taken)).error).toMatch(/already been claimed/);
+
+    // And one account holds one name in a pod.
+    const secondName = await post(app, `/api/pods/${slug}/players/${cyd.id}/link`, { ign: "bobby" }, key);
+    expect(secondName.status).toBe(409);
+    expect((await asJson<ApiError>(secondName)).error).toMatch(/another name/);
+
+    // The roster now says the name is claimed.
+    const rosterNow = await roster(app, slug);
+    expect(rosterNow.players.find((player) => player.id === ben.id)?.claimed).toBe(true);
+  });
+});
+
+describe("levels and experience", () => {
+  it("carries a claimed name's level, title and experience from every pod it has a name in", async () => {
+    const { app } = setup();
+    const first = await createPod(app);
+    const second = await createPod(app, { name: "Second Pod" });
+
+    // One game in each pod, won by Ana, so her name earns a player trophy there.
+    for (const created of [first, second]) {
+      const players = (await roster(app, created.pod.slug)).players;
+      const ana = players.find((player) => player.name === "Ana");
+      await post(
+        app,
+        `/api/pods/${created.pod.slug}/games`,
+        gameBody(players, { winnerId: ana?.id }),
+        owner(created.ownerToken),
+      );
+    }
+
+    // Alice claims Ana in both pods, by IGN in each.
+    const anaOf = async (slug: string) =>
+      (await roster(app, slug)).players.find((player) => player.name === "Ana");
+    const firstAna = await anaOf(first.pod.slug);
+    const secondAna = await anaOf(second.pod.slug);
+    if (!firstAna || !secondAna) throw new Error("missing Ana");
+
+    for (const [slug, player, token] of [
+      [first.pod.slug, firstAna, first.ownerToken],
+      [second.pod.slug, secondAna, second.ownerToken],
+    ] as const) {
+      const response = await post(
+        app,
+        `/api/pods/${slug}/players/${player.id}/link`,
+        { ign: "alice" },
+        owner(token),
+      );
+      expect(response.status).toBe(200);
+    }
+
+    const pointsIn = async (slug: string, playerId: string) => {
+      const body = await asJson<PodTrophiesResponse>(
+        await request(app, `/api/pods/${slug}/trophies`),
+      );
+      return body.points.players[playerId] ?? 0;
+    };
+    const firstPoints = await pointsIn(first.pod.slug, firstAna.id);
+    const secondPoints = await pointsIn(second.pod.slug, secondAna.id);
+    expect(firstPoints).toBeGreaterThan(0);
+    expect(secondPoints).toBeGreaterThan(0);
+    const experience = firstPoints + secondPoints;
+
+    // The standings carry the level beside the name, and an unclaimed name carries none.
+    const stats = await asJson<StatsResponse>(
+      await request(app, `/api/pods/${first.pod.slug}/stats?season=all`),
+    );
+    const row = stats.standings.find((entry) => entry.player.id === firstAna.id);
+    expect(row?.player.progress).toEqual(progressFor(experience, "alice"));
+    expect(row?.player.progress?.level).toBe(levelFor(experience));
+    expect(row?.player.progress?.title).toBe(titleFor(levelFor(experience)));
+    const unclaimed = stats.standings.find((entry) => entry.player.name === "Ben");
+    expect(unclaimed?.player.progress).toBeNull();
+
+    // The player's page carries the same facts, with no extra request.
+    const page = await asJson<PlayerStatsResponse>(
+      await request(app, `/api/pods/${first.pod.slug}/players/${firstAna.id}/stats`),
+    );
+    expect(page.stats.player.progress).toEqual(progressFor(experience, "alice"));
+
+    // The whole roster carries it too, and the profile's own figure is the same sum.
+    const list = await roster(app, first.pod.slug);
+    expect(list.players.find((player) => player.id === firstAna.id)?.progress?.points).toBe(experience);
+    const me = await asJson<MeResponse>(await request(app, "/api/me", { headers: asUser("alice") }));
+    expect(me.ign).toBe("alice");
+    expect(me.experience).toBe(experience);
+  });
+
+  it("keeps a name's level after its account is unlinked, and gives it back on a new claim", async () => {
+    const { app } = setup();
+    const created = await createPod(app);
+    const players = (await roster(app, created.pod.slug)).players;
+    const ana = players.find((player) => player.name === "Ana");
+    if (!ana) throw new Error("missing Ana");
+    await post(
+      app,
+      `/api/pods/${created.pod.slug}/games`,
+      gameBody(players, { winnerId: ana.id }),
+      owner(created.ownerToken),
+    );
+
+    await post(
+      app,
+      `/api/pods/${created.pod.slug}/players/${ana.id}/link`,
+      { ign: "alice" },
+      owner(created.ownerToken),
+    );
+    const claimed = await roster(app, created.pod.slug);
+    expect(claimed.players.find((player) => player.id === ana.id)?.progress).not.toBeNull();
+
+    // Unlinking takes the level away from the name, without touching its points.
+    await request(app, `/api/pods/${created.pod.slug}/players/${ana.id}/claim-link`, {
+      method: "DELETE",
+      headers: owner(created.ownerToken),
+    });
+    const unlinked = await roster(app, created.pod.slug);
+    expect(unlinked.players.find((player) => player.id === ana.id)?.progress).toBeNull();
+  });
+});
+
 describe("members", () => {
   it("lists members newest first, fills their account details, and guards roles", async () => {
     const { app } = setup();
@@ -1537,8 +1732,8 @@ describe("members", () => {
   });
 });
 
-describe("my pods", () => {
-  it("lists membership and claimed pods, newest first", async () => {
+describe("my profile", () => {
+  it("lists membership and claimed pods, newest first, with each roster", async () => {
     const { app } = setup();
     const first = await createPod(app);
     const second = await createPod(app, { name: "Second Pod" });
@@ -1564,21 +1759,221 @@ describe("my pods", () => {
     });
     expect(removed.status).toBe(204);
 
-    const anonymous = await request(app, "/api/me/pods");
+    const anonymous = await request(app, "/api/me");
     expect(anonymous.status).toBe(401);
     expect((await asJson<ApiError>(anonymous)).code).toBe("sign_in_required");
 
-    const response = await request(app, "/api/me/pods", { headers: asUser("alice") });
+    const response = await request(app, "/api/me", { headers: asUser("alice") });
     expect(response.status).toBe(200);
-    const body = await asJson<MePodsResponse>(response);
+    const body = await asJson<MeResponse>(response);
+    expect(body.user).toEqual(USERS.alice);
+    expect(body.character).toBeNull();
     expect(body.pods.map((entry) => entry.pod.slug)).toEqual([second.pod.slug, first.pod.slug]);
     expect(body.pods[0]?.role).toBeNull();
-    expect(body.pods[0]?.player).toMatchObject({ id: claimedPlayer.id, claimed: true });
-    expect(body.pods[1]?.role).toBe("owner");
-    expect(body.pods[1]?.player).toBeNull();
+    expect(body.pods[0]?.player).toMatchObject({ id: claimedPlayer.id, claimed: true, character: null });
+    // Each pod comes with its roster and its banner, so the profile can draw the banner.
+    expect(body.pods[0]?.players.map((player) => player.name)).toEqual(["Ana", "Ben", "Cyd"]);
+    expect(body.pods[0]?.pod.banner).toEqual({ scene: "void" });
+    // A claimed name with no games yet has an empty record; a pod with no name has none.
+    expect(body.pods[0]?.record).toEqual({ games: 0, wins: 0, rate: 0 });
+    expect(body.pods[1]).toMatchObject({ role: "owner", player: null, record: null });
+    expect(body.totals).toEqual({ games: 0, wins: 0, rate: 0 });
 
-    const empty = await request(app, "/api/me/pods", { headers: asUser("cara") });
-    expect(await asJson<MePodsResponse>(empty)).toEqual({ pods: [] });
+    const empty = await request(app, "/api/me", { headers: asUser("cara") });
+    expect(await asJson<MeResponse>(empty)).toEqual({
+      user: USERS.cara,
+      ign: "cara-99",
+      experience: 0,
+      character: null,
+      totals: { games: 0, wins: 0, rate: 0 },
+      pods: [],
+    });
+  });
+
+  it("counts the claimed name's record in each pod, and over every pod together", async () => {
+    const { app } = setup();
+    const first = await createPod(app);
+    const second = await createPod(app, { name: "Second Pod" });
+
+    // Alice claims Ana in both pods.
+    for (const created of [first, second]) {
+      const ana = (await roster(app, created.pod.slug)).players[0];
+      if (!ana) throw new Error("missing Ana");
+      const token = await makeClaimLink(app, created.pod.slug, ana.id, owner(created.ownerToken));
+      const claimed = await post(app, `/api/pods/${created.pod.slug}/players/${ana.id}/claim`, {}, {
+        ...asUser("alice"),
+        ...claimHeader(token),
+      });
+      expect(claimed.status).toBe(200);
+    }
+
+    // Two games in the first pod, one of them won by Ana; one game, won, in the second.
+    const firstPlayers = (await roster(app, first.pod.slug)).players;
+    await post(app, `/api/pods/${first.pod.slug}/games`, gameBody(firstPlayers), owner(first.ownerToken));
+    await post(
+      app,
+      `/api/pods/${first.pod.slug}/games`,
+      gameBody(firstPlayers, { playedOn: "2026-11-09", winnerId: firstPlayers[1]?.id }),
+      owner(first.ownerToken),
+    );
+    const secondPlayers = (await roster(app, second.pod.slug)).players;
+    await post(app, `/api/pods/${second.pod.slug}/games`, gameBody(secondPlayers), owner(second.ownerToken));
+
+    const body = await asJson<MeResponse>(await request(app, "/api/me", { headers: asUser("alice") }));
+    const recordIn = Object.fromEntries(body.pods.map((entry) => [entry.pod.slug, entry.record]));
+    expect(recordIn[first.pod.slug]).toEqual({ games: 2, wins: 1, rate: 0.5 });
+    expect(recordIn[second.pod.slug]).toEqual({ games: 1, wins: 1, rate: 1 });
+    expect(body.totals).toEqual({ games: 3, wins: 2, rate: 2 / 3 });
+  });
+
+  it("lets only the signed-in account choose its own character", async () => {
+    const { app } = setup();
+
+    const anonymous = await patch(app, "/api/me", { character: "goblin" });
+    expect(anonymous.status).toBe(401);
+    expect((await asJson<ApiError>(anonymous)).code).toBe("sign_in_required");
+
+    const set = await patch(app, "/api/me", { character: "goblin" }, asUser("alice"));
+    expect(set.status).toBe(200);
+    expect(await asJson<MeCharacterResponse>(set)).toEqual({ character: "goblin" });
+    expect(
+      (await asJson<MeResponse>(await request(app, "/api/me", { headers: asUser("alice") }))).character,
+    ).toBe("goblin");
+
+    // Another account's character is its own.
+    expect(
+      (await asJson<MeResponse>(await request(app, "/api/me", { headers: asUser("bob") }))).character,
+    ).toBeNull();
+
+    // A new choice replaces the old one.
+    const again = await patch(app, "/api/me", { character: "elf" }, asUser("alice"));
+    expect(await asJson<MeCharacterResponse>(again)).toEqual({ character: "elf" });
+
+    for (const [body, field] of [
+      [{ character: "dragon" }, "character"],
+      [{ character: 7 }, "character"],
+      [{}, "character"],
+    ] as const) {
+      const response = await patch(app, "/api/me", body, asUser("alice"));
+      expect(response.status).toBe(400);
+      expect((await asJson<ApiError>(response)).fields).toHaveProperty(field);
+    }
+    const notAnObject = await patch(app, "/api/me", "goblin", asUser("alice"));
+    expect(notAnObject.status).toBe(400);
+    expect((await asJson<ApiError>(notAnObject)).fields).toHaveProperty("body");
+
+    // A refused request left the character as it was.
+    expect(
+      (await asJson<MeResponse>(await request(app, "/api/me", { headers: asUser("alice") }))).character,
+    ).toBe("elf");
+
+    // Null returns to the shadow with a question mark.
+    const cleared = await patch(app, "/api/me", { character: null }, asUser("alice"));
+    expect(cleared.status).toBe(200);
+    expect(await asJson<MeCharacterResponse>(cleared)).toEqual({ character: null });
+    expect(
+      (await asJson<MeResponse>(await request(app, "/api/me", { headers: asUser("alice") }))).character,
+    ).toBeNull();
+  });
+
+  it("stands a claimed name in its pod as its account's character, and an unclaimed name as no one", async () => {
+    const { app } = setup();
+    const created = await createPod(app);
+    const slug = created.pod.slug;
+    const players = (await roster(app, slug)).players;
+    const ben = players[1];
+    if (!ben) throw new Error("missing Ben");
+
+    // Before anyone has a character, every name is a shadow.
+    expect(players.map((player) => player.character)).toEqual([null, null, null]);
+
+    const token = await makeClaimLink(app, slug, ben.id, owner(created.ownerToken));
+    await post(app, `/api/pods/${slug}/players/${ben.id}/claim`, {}, {
+      ...asUser("bob"),
+      ...claimHeader(token),
+    });
+    expect((await asJson<MeResponse>(await request(app, "/api/me", { headers: asUser("bob") }))).character).toBeNull();
+    expect((await roster(app, slug)).players.map((player) => player.character)).toEqual([null, null, null]);
+
+    await patch(app, "/api/me", { character: "goblin" }, asUser("bob"));
+
+    // The roster, the player's page and the profile all show Ben as Bob's character.
+    expect((await roster(app, slug)).players.map((player) => player.character)).toEqual([null, "goblin", null]);
+    const stats = await asJson<PlayerStatsResponse>(await request(app, `/api/pods/${slug}/players/${ben.id}/stats`));
+    expect(stats.stats.player).toMatchObject({ name: "Ben", claimed: true, character: "goblin" });
+    const profile = await asJson<MeResponse>(await request(app, "/api/me", { headers: asUser("bob") }));
+    expect(profile.pods[0]?.player).toMatchObject({ id: ben.id, character: "goblin" });
+    expect(profile.pods[0]?.players.map((player) => player.character)).toEqual([null, "goblin", null]);
+
+    // Another account's choice never reaches Ben.
+    await patch(app, "/api/me", { character: "elf" }, asUser("alice"));
+    expect((await roster(app, slug)).players.map((player) => player.character)).toEqual([null, "goblin", null]);
+
+    // Nobody may set a roster name's character in the pod: it belongs to the account.
+    const refused = await patch(app, `/api/pods/${slug}/players/${ben.id}`, { bannerCharacter: "knight" }, owner(created.ownerToken));
+    expect(refused.status).toBe(400);
+  });
+});
+
+describe("the pod's banner", () => {
+  it("starts in Blind Eternities, and lets a member or the owner key set its scene", async () => {
+    const { app } = setup();
+    const created = await createPod(app);
+    const slug = created.pod.slug;
+    const url = `/api/pods/${slug}/banner`;
+    expect(created.pod.banner).toEqual({ scene: "void" });
+
+    const anonymous = await patch(app, url, { scene: "city" });
+    expect(anonymous.status).toBe(401);
+    expect((await asJson<ApiError>(anonymous)).code).toBe("sign_in_required");
+
+    // A signed-in visitor who is not in the pod may not.
+    const stranger = await patch(app, url, { scene: "city" }, asUser("bob"));
+    expect(stranger.status).toBe(403);
+    expect((await asJson<ApiError>(stranger)).code).toBe("not_allowed");
+
+    // The owner key may.
+    const byKey = await patch(app, url, { scene: "city" }, owner(created.ownerToken));
+    expect(byKey.status).toBe(200);
+    expect((await asJson<PodResponse>(byKey)).pod.banner).toEqual({ scene: "city" });
+    expect((await asJson<PodResponse>(await request(app, `/api/pods/${slug}`))).pod.banner).toEqual({
+      scene: "city",
+    });
+
+    // A member may, with no role that lets them record, and may still not change the pod's details.
+    const cyd = (await roster(app, slug)).players[2];
+    if (!cyd) throw new Error("missing Cyd");
+    const token = await makeClaimLink(app, slug, cyd.id, owner(created.ownerToken));
+    const claimed = await post(app, `/api/pods/${slug}/players/${cyd.id}/claim`, {}, {
+      ...asUser("cara"),
+      ...claimHeader(token),
+    });
+    expect(claimed.status).toBe(200);
+    const byMember = await patch(app, url, { scene: "forest" }, asUser("cara"));
+    expect(byMember.status).toBe(200);
+    expect((await asJson<PodResponse>(byMember)).pod.banner).toEqual({ scene: "forest" });
+    const details = await patch(app, `/api/pods/${slug}`, { name: "Not theirs to change" }, asUser("cara"));
+    expect(details.status).toBe(403);
+
+    // The scene must be one of the drawn places.
+    for (const [body, field] of [
+      [{ scene: "desert" }, "scene"],
+      [{ scene: 7 }, "scene"],
+      [{ scene: null }, "scene"],
+      [{}, "scene"],
+    ] as const) {
+      const response = await patch(app, url, body, owner(created.ownerToken));
+      expect(response.status).toBe(400);
+      expect((await asJson<ApiError>(response)).fields).toHaveProperty(field);
+    }
+    const notAnObject = await patch(app, url, "city", owner(created.ownerToken));
+    expect(notAnObject.status).toBe(400);
+    expect((await asJson<ApiError>(notAnObject)).fields).toHaveProperty("body");
+
+    // A refused request left the scene as it was.
+    expect((await asJson<PodResponse>(await request(app, `/api/pods/${slug}`))).pod.banner).toEqual({
+      scene: "forest",
+    });
   });
 });
 
@@ -1738,7 +2133,7 @@ describe("the look of a pod", () => {
 });
 
 describe("the player's page details", () => {
-  it("sets and clears the line, accent and banner", async () => {
+  it("sets and clears the line and accent", async () => {
     const { app } = setup();
     const created = await createPod(app);
     const players = (await roster(app, created.pod.slug)).players;
@@ -1747,67 +2142,29 @@ describe("the player's page details", () => {
     const url = `/api/pods/${created.pod.slug}/players/${ben.id}`;
     const key = owner(created.ownerToken);
 
-    const set = await patch(
-      app,
-      url,
-      {
-        tagline: "  The goblin king  ",
-        accent: "blue",
-        bannerScene: "mountain",
-        bannerCharacter: "goblin",
-        showcaseCommanderCardIds: [krenko.id, atraxa.id, talrand.id],
-      },
-      key,
-    );
+    const set = await patch(app, url, { tagline: "  The goblin king  ", accent: "blue" }, key);
     expect(set.status).toBe(200);
-    const player = (await asJson<PlayerResponse>(set)).player;
-    expect(player).toMatchObject({
+    expect((await asJson<PlayerResponse>(set)).player).toMatchObject({
       tagline: "The goblin king",
       accent: "blue",
-      banner: { scene: "mountain", character: "goblin" },
     });
-    // The showcase commanders come back as full cards.
-    expect(player.banner.commanders).toEqual([krenko, atraxa, talrand]);
 
-    // The player's page carries the banner.
-    const stats = await asJson<PlayerStatsResponse>(
-      await request(app, `/api/pods/${created.pod.slug}/players/${ben.id}/stats`),
-    );
-    expect(stats.stats.player).toMatchObject({
-      tagline: "The goblin king",
-      accent: "blue",
-      banner: { scene: "mountain", character: "goblin" },
-    });
-    expect(stats.stats.player.banner.commanders).toEqual([krenko, atraxa, talrand]);
+    // The player's page carries them.
+    const stats = await asJson<PlayerStatsResponse>(await request(app, `${url}/stats`));
+    expect(stats.stats.player).toMatchObject({ tagline: "The goblin king", accent: "blue" });
 
     // So does the pod's players list.
     const listed = (await roster(app, created.pod.slug)).players.find(
       (entry) => entry.id === ben.id,
     );
-    expect(listed?.banner).toEqual({
-      scene: "mountain",
-      character: "goblin",
-      commanders: [krenko, atraxa, talrand],
-    });
+    expect(listed).toMatchObject({ tagline: "The goblin king", accent: "blue" });
 
-    const cleared = await patch(
-      app,
-      url,
-      {
-        tagline: "",
-        accent: null,
-        bannerScene: null,
-        bannerCharacter: null,
-        showcaseCommanderCardIds: [],
-      },
-      key,
-    );
+    const cleared = await patch(app, url, { tagline: "", accent: null }, key);
     expect(cleared.status).toBe(200);
     expect((await asJson<PlayerResponse>(cleared)).player).toEqual({
       ...ben,
       tagline: null,
       accent: null,
-      banner: { scene: null, character: null, commanders: [] },
     });
 
     const nulled = await patch(app, url, { tagline: null }, key);
@@ -1815,36 +2172,7 @@ describe("the player's page details", () => {
     expect((await asJson<PlayerResponse>(nulled)).player.tagline).toBeNull();
   });
 
-  it("keeps the showcase commanders in the player's order", async () => {
-    const { app } = setup();
-    const created = await createPod(app);
-    const players = (await roster(app, created.pod.slug)).players;
-    const ben = players[1];
-    if (!ben) throw new Error("missing Ben");
-    const url = `/api/pods/${created.pod.slug}/players/${ben.id}`;
-    const key = owner(created.ownerToken);
-    const order = [talrand.id, krenko.id, atraxa.id];
-
-    const set = await patch(app, url, { showcaseCommanderCardIds: order }, key);
-    expect(set.status).toBe(200);
-    expect(
-      (await asJson<PlayerResponse>(set)).player.banner.commanders.map((card) => card.id),
-    ).toEqual(order);
-
-    const listed = (await roster(app, created.pod.slug)).players.find(
-      (entry) => entry.id === ben.id,
-    );
-    expect(listed?.banner.commanders.map((card) => card.id)).toEqual(order);
-
-    // A later change to another field leaves the list alone.
-    const tagged = await patch(app, url, { tagline: "Still here" }, key);
-    expect(tagged.status).toBe(200);
-    expect(
-      (await asJson<PlayerResponse>(tagged)).player.banner.commanders.map((card) => card.id),
-    ).toEqual(order);
-  });
-
-  it("refuses a banner field that is not allowed", async () => {
+  it("refuses a field that is not allowed, and the banner fields a roster name no longer has", async () => {
     const { app } = setup();
     const created = await createPod(app);
     const players = (await roster(app, created.pod.slug)).players;
@@ -1855,15 +2183,6 @@ describe("the player's page details", () => {
     for (const [body, field] of [
       [{ tagline: "x".repeat(121) }, "tagline"],
       [{ accent: "purple" }, "accent"],
-      [{ bannerScene: "desert" }, "bannerScene"],
-      [{ bannerScene: 7 }, "bannerScene"],
-      [{ bannerCharacter: "dragon" }, "bannerCharacter"],
-      [{ bannerCharacter: false }, "bannerCharacter"],
-      [{ showcaseCommanderCardIds: [krenko.id, atraxa.id, talrand.id, "cmd-fourth"] }, "showcaseCommanderCardIds"],
-      [{ showcaseCommanderCardIds: [krenko.id, krenko.id] }, "showcaseCommanderCardIds[1]"],
-      [{ showcaseCommanderCardIds: krenko.id }, "showcaseCommanderCardIds"],
-      [{ showcaseCommanderCardIds: [krenko.id, "   "] }, "showcaseCommanderCardIds[1]"],
-      [{ showcaseCommanderCardIds: ["not-a-card"] }, "showcaseCommanderCardIds"],
       [{ commanderCardId: "not-a-card" }, "commanderCardId"],
     ] as const) {
       const response = await patch(app, url, body, key);
@@ -1873,20 +2192,31 @@ describe("the player's page details", () => {
       expect(error.fields).toHaveProperty(field);
     }
 
-    // A body with no known field names the whole set of things it could change.
+    // The banner's scene belongs to the pod and the character to the account,
+    // so neither can be set on a roster name, not even by the owner.
+    for (const body of [
+      { bannerScene: "city" },
+      { bannerCharacter: "goblin" },
+      { showcaseCommanderCardIds: [krenko.id] },
+    ]) {
+      const response = await patch(app, url, body, key);
+      expect(response.status).toBe(400);
+      expect((await asJson<ApiError>(response)).fields).toHaveProperty("body");
+    }
+
+    // A body with no known field names the things it could change.
     const empty = await patch(app, url, {}, key);
     expect(empty.status).toBe(400);
     const emptyError = await asJson<ApiError>(empty);
     expect(emptyError.fields).toHaveProperty("body");
-    expect(emptyError.fields?.body).toContain("banner scene");
-    expect(emptyError.fields?.body).toContain("banner character");
-    expect(emptyError.fields?.body).toContain("showcase commanders");
+    expect(emptyError.fields?.body).toContain("tagline");
+    expect(emptyError.fields?.body).toContain("accent");
 
-    // A refused request left the banner as it was.
+    // A refused request changed nothing.
     const after = (await roster(app, created.pod.slug)).players.find(
       (entry) => entry.id === ben?.id,
     );
-    expect(after?.banner).toEqual({ scene: null, character: null, commanders: [] });
+    expect(after).toMatchObject({ tagline: null, accent: null, character: null });
   });
 
   it("lets the claimed account dress its name but not rename it without a role", async () => {
@@ -1912,23 +2242,14 @@ describe("the player's page details", () => {
     const styled = await patch(
       app,
       url,
-      {
-        tagline: "Bob's line",
-        accent: "green",
-        bannerScene: "city",
-        bannerCharacter: "rogue",
-        showcaseCommanderCardIds: [talrand.id, krenko.id],
-      },
+      { tagline: "Bob's line", accent: "green" },
       asUser("bob"),
     );
     expect(styled.status).toBe(200);
-    const styledPlayer = (await asJson<PlayerResponse>(styled)).player;
-    expect(styledPlayer).toMatchObject({
+    expect((await asJson<PlayerResponse>(styled)).player).toMatchObject({
       tagline: "Bob's line",
       accent: "green",
-      banner: { scene: "city", character: "rogue" },
     });
-    expect(styledPlayer.banner.commanders.map((card) => card.id)).toEqual([talrand.id, krenko.id]);
 
     const rename = await patch(app, url, { name: "Bobby" }, asUser("bob"));
     expect(rename.status).toBe(403);

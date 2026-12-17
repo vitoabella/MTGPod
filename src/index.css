@@ -440,17 +440,17 @@ dialog::backdrop {
   vertical-align: -0.1em;
 }
 
-/* A commander sprite idles in whole cells: it bobs one cell and blinks, both
-   stepped frame by frame so the pixels never smear. */
-.commander-bob {
-  animation: commander-bob 1.8s steps(1, end) infinite;
+/* A figure in a pod's banner idles in whole cells: it bobs one cell and
+   blinks, both stepped frame by frame so the pixels never smear. */
+.figure-bob {
+  animation: figure-bob 1.8s steps(1, end) infinite;
 }
 
-.commander-blink {
-  animation: commander-blink 5.2s steps(1, end) infinite;
+.figure-blink {
+  animation: figure-blink 5.2s steps(1, end) infinite;
 }
 
-@keyframes commander-bob {
+@keyframes figure-bob {
   0%,
   49.99% {
     transform: translateY(0);
@@ -467,7 +467,7 @@ dialog::backdrop {
   }
 }
 
-@keyframes commander-blink {
+@keyframes figure-blink {
   0%,
   91.99% {
     opacity: 1;
@@ -485,8 +485,8 @@ dialog::backdrop {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .commander-bob,
-  .commander-blink {
+  .figure-bob,
+  .figure-blink {
     animation: none;
   }
 }

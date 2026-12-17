@@ -22,7 +22,7 @@ import {
   writeSeasonParam,
   type HistoryChoices,
 } from "./game-history-view";
-import { EMPTY_BANNER, LIMITS, type GameRecord, type PlayerSummary } from "@shared/api";
+import { LIMITS, type GameRecord, type PlayerSummary } from "@shared/api";
 
 const SEASONS = ["2026-09", "2026-05", "2026-01"];
 
@@ -192,7 +192,8 @@ const SAM: PlayerSummary = {
   claimed: false,
   tagline: null,
   accent: null,
-  banner: EMPTY_BANNER,
+  character: null,
+  progress: null,
 };
 
 const ALEX: PlayerSummary = {
@@ -202,7 +203,8 @@ const ALEX: PlayerSummary = {
   claimed: false,
   tagline: null,
   accent: null,
-  banner: EMPTY_BANNER,
+  character: null,
+  progress: null,
 };
 
 const HISTORY_PLAYERS = [SAM, ALEX];
