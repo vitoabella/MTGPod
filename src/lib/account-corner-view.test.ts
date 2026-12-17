@@ -75,12 +75,11 @@ describe("the My Pods dropdown", () => {
 });
 
 describe("the account menu", () => {
-  it("leads to My profile", () => {
-    expect(ACCOUNT_MENU_LINKS).toEqual([{ label: "My profile", to: "/me" }]);
-  });
-
-  it("does not draw Settings until its page exists", () => {
-    expect(ACCOUNT_MENU_LINKS.some((link) => link.label === "Settings")).toBe(false);
+  it("leads to My profile and then to Settings", () => {
+    expect(ACCOUNT_MENU_LINKS).toEqual([
+      { label: "My profile", to: "/me" },
+      { label: "Settings", to: "/me/settings" },
+    ]);
     expect(ACCOUNT_SETTINGS_PATH).toBe("/me/settings");
   });
 });

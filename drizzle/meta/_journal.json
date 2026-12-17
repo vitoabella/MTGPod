@@ -120,6 +120,13 @@
       "when": 1797538645065,
       "tag": "0016_natural_golden_guardian",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797546105288,
+      "tag": "0017_loose_molten_man",
+      "breakpoints": true
     }
   ]
 }

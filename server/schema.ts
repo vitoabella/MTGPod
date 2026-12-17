@@ -22,7 +22,16 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-import type { BannerScene, CardArt, CardBody, CardHair, CardSkin, PodAccent, PodPattern } from "../shared/api";
+import type {
+  BannerScene,
+  CardArt,
+  CardBody,
+  CardHair,
+  CardSkin,
+  PodAccent,
+  PodPattern,
+  StatsVisibility,
+} from "../shared/api";
 import { LIMITS } from "../shared/api";
 
 export const pods = pgTable("pods", {
@@ -131,6 +140,26 @@ export const accountNames = pgTable(
     check(
       "account_names_account_id_lower_length",
       sql`char_length(${table.accountIdLower}) between 1 and 81`,
+    ),
+  ],
+);
+
+/**
+ * An account's settings. There is a row for each account that has changed
+ * one of them; until then the defaults stand in.
+ */
+export const accountSettings = pgTable(
+  "account_settings",
+  {
+    userId: text("user_id").primaryKey(),
+    /** Who may see the account's extended stats on its public profile. */
+    statsVisibility: text("stats_visibility").$type<StatsVisibility>().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      "account_settings_stats_visibility_valid",
+      sql`${table.statsVisibility} in ('everyone', 'pods', 'private')`,
     ),
   ],
 );

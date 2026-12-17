@@ -9,6 +9,7 @@ import {
   IDEMPOTENCY_HEADER,
   OWNER_KEY_HEADER,
   type AccountIdCheckResponse,
+  type AccountSettings,
   type ApiError,
   type ApiErrorCode,
   type AddMemberRequest,
@@ -29,6 +30,7 @@ import {
   type MemberResponse,
   type MemberRoleRequest,
   type MyIdentityResponse,
+  type MySettingsResponse,
   type PlayerCard,
   type PlayerInput,
   type PlayerListResponse,
@@ -44,6 +46,9 @@ import {
   type PublicProfileResponse,
   type SaveGameRequest,
   type SaveGameResponse,
+  type StatsVisibility,
+  type UpdateMySettingsRequest,
+  type UpdateMySettingsResponse,
   type UpdatePlayerRequest,
   type UpdateIdentityRequest,
   type UpdateIdentityResponse,
@@ -520,6 +525,24 @@ export const api = {
       body: { displayName, hashtag } satisfies UpdateIdentityRequest,
       signal,
     });
+  },
+
+  /** The signed-in account's settings, with the default for any it has not changed. */
+  getMySettings(signal?: AbortSignal): Promise<MySettingsResponse> {
+    return request<MySettingsResponse>(API.mySettings(), { signal });
+  },
+
+  /** Sets who may see the signed-in account's extended stats on its public profile. */
+  async updateMyStatsVisibility(
+    statsVisibility: StatsVisibility,
+    signal?: AbortSignal,
+  ): Promise<AccountSettings> {
+    const answer = await request<UpdateMySettingsResponse>(API.mySettings(), {
+      method: "PATCH",
+      body: { statsVisibility } satisfies UpdateMySettingsRequest,
+      signal,
+    });
+    return answer.settings;
   },
 
   /** Whether an account ID is free, asked by the sign-up form as the visitor types. */

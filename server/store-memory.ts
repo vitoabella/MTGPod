@@ -8,6 +8,7 @@ import {
   type GameInput,
   type Store,
   type StoredAccountCard,
+  type StoredAccountSettings,
   type StoredAward,
   type StoredGame,
   type StoredMember,
@@ -36,6 +37,7 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
   const memberRows = new Map<string, StoredMember>();
   const awardRows = new Map<string, StoredAward>();
   const accountCardRows = new Map<string, StoredAccountCard>();
+  const accountSettingRows = new Map<string, StoredAccountSettings>();
 
   const memberKey = (podId: string, userId: string) => `${podId}:${userId}`;
   const awardKey = (podId: string, trophyId: string, ownerKey: string) =>
@@ -144,6 +146,16 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
     async setAccountCard(userId, card, updatedAt) {
       const saved: StoredAccountCard = { userId, card, updatedAt };
       accountCardRows.set(userId, saved);
+      return saved;
+    },
+
+    async findAccountSettings(userId) {
+      return accountSettingRows.get(userId) ?? null;
+    },
+
+    async setAccountStatsVisibility(userId, visibility, updatedAt) {
+      const saved: StoredAccountSettings = { userId, statsVisibility: visibility, updatedAt };
+      accountSettingRows.set(userId, saved);
       return saved;
     },
 

@@ -21,7 +21,7 @@ export function PublicProfileView({
   /** False under reduced motion, which stops the banners' figures. */
   animate?: boolean;
 }) {
-  const { identity, progress, totals, pods } = profile;
+  const { identity, progress, totals, pods, extendedStats } = profile;
   const count = `${pods.length} ${pods.length === 1 ? "pod" : "pods"}`;
 
   return (
@@ -33,14 +33,23 @@ export function PublicProfileView({
       </div>
 
       {/* The quick figures stand beside the card, as they do on My profile; each pod's own record follows under Pods. */}
-      <div className="mt-6 grid items-start gap-6 md:grid-cols-[20.5rem_minmax(0,1fr)] lg:gap-10">
-        <section aria-label="Player card" className="mx-auto w-full min-w-0 max-w-82">
-          <PlayerCard view={publicProfilePlayerCard(profile)} scale={cardScaleFor(324)} className="mx-auto" />
+      {extendedStats ? (
+        <div className="mt-6 grid items-start gap-6 md:grid-cols-[20.5rem_minmax(0,1fr)] lg:gap-10">
+          <section aria-label="Player card" className="mx-auto w-full min-w-0 max-w-82">
+            <PlayerCard view={publicProfilePlayerCard(profile)} scale={cardScaleFor(324)} className="mx-auto" />
+          </section>
+          <section aria-label="Games, wins and trophies over every pod" className="min-w-0">
+            <AccountTotals totals={totals} trophies={progress.trophies} showRate={false} />
+          </section>
+        </div>
+      ) : (
+        // The account keeps its extended stats from this visitor, so the card stands alone.
+        <section aria-label="Player card" className="mt-6">
+          <div className="mx-auto w-full max-w-82">
+            <PlayerCard view={publicProfilePlayerCard(profile)} scale={cardScaleFor(324)} className="mx-auto" />
+          </div>
         </section>
-        <section aria-label="Games, wins and trophies over every pod" className="min-w-0">
-          <AccountTotals totals={totals} trophies={progress.trophies} showRate={false} />
-        </section>
-      </div>
+      )}
 
       <section aria-labelledby="public-pods-heading" className="mt-10">
         <SectionHeading id="public-pods-heading" actions={<span className="text-[15px] text-ink-soft">{count}</span>}>

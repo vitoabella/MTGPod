@@ -13,6 +13,13 @@ import { DEMO_GAMES, DEMO_PLAYERS, DEMO_POD } from "@/lib/demo";
 
 const DEMO_PROFILES = new Map<string, PublicProfile>();
 
+/**
+ * The demo account that keeps its extended stats to itself, so the demo shows
+ * a profile with them and one without. Its visitor is never signed in, so
+ * "only me" and "my pods" read the same here.
+ */
+const DEMO_PRIVATE_STATS = new Set(["theo#rhys"]);
+
 for (const player of DEMO_PLAYERS) {
   const progress = player.progress;
   if (!progress?.accountId) continue;
@@ -22,16 +29,20 @@ for (const player of DEMO_PLAYERS) {
   // The demo pod is the only pod these accounts have a name in, so the record
   // of a lifetime and the record in the pod are the same.
   const record = recordOf(computePlayerOverview(player, DEMO_PLAYERS, DEMO_GAMES));
-  DEMO_PROFILES.set(normalizeAccountId(progress.accountId), {
+  const accountId = progress.accountId;
+  const hidden = DEMO_PRIVATE_STATS.has(normalizeAccountId(accountId));
+  DEMO_PROFILES.set(normalizeAccountId(accountId), {
     identity: {
       displayName: parts.displayName,
       hashtag: parts.hashtag,
-      accountId: progress.accountId,
+      accountId,
     },
     progress,
     card: player.card ?? DEFAULT_PLAYER_CARD,
     totals: record,
-    pods: [{ pod: DEMO_POD, player, players: DEMO_PLAYERS, record }],
+    extendedStats: !hidden,
+    // As the API does for a visitor who may not see them, the pod comes without its record.
+    pods: [{ pod: DEMO_POD, player, players: DEMO_PLAYERS, record: hidden ? null : record }],
   });
 }
 

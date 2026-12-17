@@ -106,6 +106,10 @@ Status: built on 16 and 17 December 2026.
   space is kept as an underscore, so `Vito#the_Powerful` is what is stored and `Vito#the Powerful` is
   what is shown, on the player card, in the editor, in the pod settings and in the field that links a
   name by account ID. The sentence that explained the two names under the username line is gone.
+- **Changed on 18 December 2026:** the avatar's menu has Settings, a page at `/me/settings`. Its first
+  setting says who may see the extended stats on the account's public profile, which are its record
+  in each pod and its win rate: everyone (the default), the players in the account's pods, or only
+  the account. The figures on the player card are always shown.
 - **Titles:** every ten levels bring a new title, and the title uses the
   vocabulary of the game. The ladder was confirmed by the owner on 16 December 2026:
   - Levels 1 to 9: Precon Pilot

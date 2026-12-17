@@ -9,12 +9,14 @@ import type {
   PodAccent,
   PodPattern,
   PodRole,
+  StatsVisibility,
   TrophyRarity,
 } from "../shared/api";
 import { BUILT_TROPHIES, type TrophyOwner } from "../shared/trophies";
 import type { Database } from "./db";
 import {
   accountCards,
+  accountSettings,
   commanders,
   gamePlayers,
   games,
@@ -98,6 +100,13 @@ export type StoredPlayer = {
 export type StoredAccountCard = {
   userId: string;
   card: PlayerCard;
+  updatedAt: Date;
+};
+
+/** An account's settings. There is one for each account that has changed a setting. */
+export type StoredAccountSettings = {
+  userId: string;
+  statsVisibility: StatsVisibility;
   updatedAt: Date;
 };
 
@@ -202,6 +211,14 @@ export interface Store {
   accountCards(userIds: readonly string[]): Promise<Map<string, PlayerCard>>;
   /** Saves the account's player card. It is always saved as a whole. */
   setAccountCard(userId: string, card: PlayerCard, updatedAt: Date): Promise<StoredAccountCard>;
+  /** The account's settings, or null while every one of them is still the default. */
+  findAccountSettings(userId: string): Promise<StoredAccountSettings | null>;
+  /** Sets who may see the account's extended stats. */
+  setAccountStatsVisibility(
+    userId: string,
+    visibility: StatsVisibility,
+    updatedAt: Date,
+  ): Promise<StoredAccountSettings>;
 
   findMember(podId: string, userId: string): Promise<StoredMember | null>;
   listMembers(podId: string): Promise<StoredMember[]>;
@@ -585,6 +602,28 @@ export function createStore(db: Database): Store {
         .returning();
       if (!row) throw new Error("The player card was not saved.");
       return toStoredAccountCard(row);
+    },
+
+    async findAccountSettings(userId) {
+      const [row] = await db
+        .select()
+        .from(accountSettings)
+        .where(eq(accountSettings.userId, userId))
+        .limit(1);
+      return row ?? null;
+    },
+
+    async setAccountStatsVisibility(userId, visibility, updatedAt) {
+      const [row] = await db
+        .insert(accountSettings)
+        .values({ userId, statsVisibility: visibility, updatedAt })
+        .onConflictDoUpdate({
+          target: [accountSettings.userId],
+          set: { statsVisibility: visibility, updatedAt },
+        })
+        .returning();
+      if (!row) throw new Error("The settings were not saved.");
+      return row;
     },
 
     async markTrophiesStarted(podId, at) {

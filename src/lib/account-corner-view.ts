@@ -18,10 +18,8 @@ export const PROFILE_PODS_PATH = `/me#${PROFILE_PODS_ANCHOR}`;
 export const CREATE_POD_PATH = "/create";
 
 /**
- * Where the account's Settings page will live. It is not a page yet, so the
- * menu does not draw an item for it: when the page exists, add
- * `{ label: "Settings", to: ACCOUNT_SETTINGS_PATH }` to `ACCOUNT_MENU_LINKS`
- * below and register that address in `src/App.tsx`.
+ * Where the account's Settings page lives: its privacy settings, starting
+ * with who may see its extended stats.
  */
 export const ACCOUNT_SETTINGS_PATH = "/me/settings";
 
@@ -31,11 +29,13 @@ export type AccountMenuLink = {
 };
 
 /**
- * The account menu's page links, in the order they stand. Settings waits here
- * as `ACCOUNT_SETTINGS_PATH` until its page exists; an item that leads nowhere
- * is not drawn.
+ * The account menu's page links, in the order they stand: My profile, then
+ * Settings, then the Sign out action the corner draws after them.
  */
-export const ACCOUNT_MENU_LINKS: readonly AccountMenuLink[] = [{ label: "My profile", to: "/me" }];
+export const ACCOUNT_MENU_LINKS: readonly AccountMenuLink[] = [
+  { label: "My profile", to: "/me" },
+  { label: "Settings", to: ACCOUNT_SETTINGS_PATH },
+];
 
 export type PodBarAction = {
   kind: "pods" | "create";

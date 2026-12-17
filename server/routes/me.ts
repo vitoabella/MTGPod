@@ -5,14 +5,16 @@ import type {
   MeCardResponse,
   MeResponse,
   MyIdentityResponse,
+  MySettingsResponse,
   PodMembership,
   SessionUser,
   UpdateIdentityResponse,
+  UpdateMySettingsResponse,
 } from "../../shared/api";
-import { DEFAULT_PLAYER_CARD } from "../../shared/api";
+import { DEFAULT_PLAYER_CARD, DEFAULT_STATS_VISIBILITY } from "../../shared/api";
 import { accountIdFor, normalizeAccountId } from "../../shared/account-name";
 import { combineRecords, computePlayerOverview, recordOf } from "../../shared/stats";
-import { validateIdentityInput, validateUpdateMeInput } from "../validation";
+import { validateIdentityInput, validateSettingsInput, validateUpdateMeInput } from "../validation";
 import {
   accountCardsFor,
   accountProgressFor,
@@ -158,6 +160,35 @@ export function createMeRoutes(deps: RouteDeps) {
     const body: UpdateIdentityResponse = {
       identity: result.identity,
       user: { ...user, name: result.identity.displayName },
+    };
+    return c.json(body);
+  });
+
+  /**
+   * The signed-in account's settings. GET answers them as they stand, with
+   * the default for any the account has not changed; PATCH changes them.
+   */
+  app.get("/me/settings", async (c) => {
+    const user = await deps.accounts.sessionUser(c.req.raw.headers);
+    if (!user) return signInRequired(c);
+
+    const saved = await store.findAccountSettings(user.id);
+    const body: MySettingsResponse = {
+      settings: { statsVisibility: saved?.statsVisibility ?? DEFAULT_STATS_VISIBILITY },
+    };
+    return c.json(body);
+  });
+
+  app.patch("/me/settings", async (c) => {
+    const user = await deps.accounts.sessionUser(c.req.raw.headers);
+    if (!user) return signInRequired(c);
+
+    const draft = validateSettingsInput(await readJson(c));
+    if (!draft.ok) return invalid(c, draft.fields);
+
+    const saved = await store.setAccountStatsVisibility(user.id, draft.value, now());
+    const body: UpdateMySettingsResponse = {
+      settings: { statsVisibility: saved.statsVisibility },
     };
     return c.json(body);
   });

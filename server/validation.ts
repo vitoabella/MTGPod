@@ -13,12 +13,14 @@ import {
   ONE_SIDEDNESS_MIN,
   POD_ACCENTS,
   POD_PATTERNS,
+  STATS_VISIBILITIES,
   type BannerScene,
   type ManaColor,
   type PodAccent,
   type PodPattern,
   type PodRole,
   type PlayerCard,
+  type StatsVisibility,
 } from "../shared/api";
 import {
   accountIdProblem,
@@ -612,6 +614,18 @@ export function validateIdentityInput(body: unknown): Validation<IdentityDraft> 
   if (Object.keys(fields).length > 0) return { ok: false, fields };
 
   return { ok: true, value: { displayName, hashtag } };
+}
+
+/** Who may see the signed-in account's extended stats, in an UpdateSettingsRequest. */
+export function validateSettingsInput(body: unknown): Validation<StatsVisibility> {
+  if (!isRecord(body)) return { ok: false, fields: { body: "Send a JSON object." } };
+
+  const visibility = body.statsVisibility;
+  if (typeof visibility !== "string" || !(STATS_VISIBILITIES as readonly string[]).includes(visibility)) {
+    return { ok: false, fields: { statsVisibility: "Choose who may see your extended stats." } };
+  }
+
+  return { ok: true, value: visibility as StatsVisibility };
 }
 
 /** The role in a MemberRoleRequest. */

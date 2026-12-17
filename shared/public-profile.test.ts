@@ -2,11 +2,33 @@ import { describe, expect, it } from "vitest";
 
 import { normalizeAccountId } from "./account-name";
 import {
+  extendedStatsVisibleFor,
   publicProfileParts,
   publicProfilePartsFromPath,
   publicProfilePath,
   publicProfilePathForAccountId,
 } from "./public-profile";
+
+describe("who may see an account's extended stats", () => {
+  it("is everyone until the account chooses otherwise", () => {
+    expect(extendedStatsVisibleFor("everyone", null)).toBe(true);
+    expect(extendedStatsVisibleFor("everyone", { isSelf: false, sharesPod: false })).toBe(true);
+  });
+
+  it("is nobody but the account itself at Only me", () => {
+    expect(extendedStatsVisibleFor("private", { isSelf: true, sharesPod: false })).toBe(true);
+    expect(extendedStatsVisibleFor("private", { isSelf: false, sharesPod: true })).toBe(false);
+    expect(extendedStatsVisibleFor("private", { isSelf: false, sharesPod: false })).toBe(false);
+    expect(extendedStatsVisibleFor("private", null)).toBe(false);
+  });
+
+  it("adds the accounts that play in one of its pods at My pods", () => {
+    expect(extendedStatsVisibleFor("pods", { isSelf: true, sharesPod: false })).toBe(true);
+    expect(extendedStatsVisibleFor("pods", { isSelf: false, sharesPod: true })).toBe(true);
+    expect(extendedStatsVisibleFor("pods", { isSelf: false, sharesPod: false })).toBe(false);
+    expect(extendedStatsVisibleFor("pods", null)).toBe(false);
+  });
+});
 
 describe("a public profile's address", () => {
   it("is the display name and the hashtag name, each encoded", () => {

@@ -3,6 +3,7 @@ import { BrowserRouter, Route, Routes, useLocation, useNavigate } from "react-ro
 
 import { adoptClaimTokenFromLocation } from "@/lib/claim-token";
 import { RequireIdentity } from "@/components/identity-gate";
+import { AccountSettingsPage } from "@/pages/account-settings-page";
 import { ClaimPage } from "@/pages/claim-page";
 import { CreatePodPage } from "@/pages/create-pod";
 import { DemoPage } from "@/pages/demo-page";
@@ -90,6 +91,14 @@ function App() {
         />
         {/* The preview of a Google sign-in, for a visitor who is not signed in: it sits beside the guard, not behind it. */}
         <Route path="/me/preview" element={<ProfilePreviewPage />} />
+        <Route
+          path="/me/settings"
+          element={
+            <RequireIdentity>
+              <AccountSettingsPage />
+            </RequireIdentity>
+          }
+        />
         <Route path="/p/:slug/settings" element={<PodSettingsPage />} />
         <Route path="/p/:slug/stats" element={<PodStatsPage />} />
         <Route

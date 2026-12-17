@@ -13,6 +13,7 @@ import type {
   PlayerProgress,
   PlayerSummary,
   PodSummary,
+  StatsVisibility,
 } from "./api";
 import { splitAccountId } from "./account-name";
 import type { PlayerRecord } from "./stats";
@@ -72,7 +73,9 @@ export type ProfilePod = {
   record: PlayerRecord | null;
 };
 
-/** Everything a public profile page shows about one account. It carries no email and nothing private. */
+/**
+ * Everything a public profile page shows about one account. It carries no email and nothing private.
+ */
 export type PublicProfile = {
   identity: AccountIdentity;
   /** The level, title and lifetime facts: the same figures a claimed name carries. */
@@ -81,8 +84,29 @@ export type PublicProfile = {
   card: PlayerCard;
   /** The account's record over every pod it has a name in, counted together. */
   totals: PlayerRecord;
+  /**
+   * True when this visitor may see the extended stats: the record in each pod.
+   * When it is false the API sends no record with the pods, and the page shows
+   * the card and the pods alone.
+   */
+  extendedStats: boolean;
   /** Newest pod first, one entry for each pod the account has a name in. */
   pods: ProfilePod[];
 };
+
+/** The visitor reading a public profile: nobody, or a signed-in account and whether it plays in one of the profile's pods. */
+export type ProfileViewer = { isSelf: boolean; sharesPod: boolean } | null;
+
+/**
+ * Whether the visitor may see an account's extended stats. Everyone may until
+ * the account says otherwise; then only the account itself, and, while the
+ * choice is `pods`, the accounts that play in one of its pods.
+ */
+export function extendedStatsVisibleFor(setting: StatsVisibility, viewer: ProfileViewer): boolean {
+  if (setting === "everyone") return true;
+  if (!viewer) return false;
+  if (viewer.isSelf) return true;
+  return setting === "pods" && viewer.sharesPod;
+}
 
 export type PublicProfileResponse = { profile: PublicProfile };

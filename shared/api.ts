@@ -728,6 +728,43 @@ export type MyIdentityResponse = {
   identity: AccountIdentity | null;
 };
 
+/**
+ * Who may see the extended stats on an account's public profile: its record in
+ * each pod and its win rate. The player card's own figures (its wins, games
+ * and trophies) are always shown, as a pod's standings already show them.
+ */
+export const STATS_VISIBILITIES = ["everyone", "pods", "private"] as const;
+
+export type StatsVisibility = (typeof STATS_VISIBILITIES)[number];
+
+/** What an account's settings are until the account changes them. */
+export const DEFAULT_STATS_VISIBILITY: StatsVisibility = "everyone";
+
+/** The signed-in account's settings. */
+export type AccountSettings = {
+  /**
+   * Who may see the account's extended stats: `everyone`; `pods`, only the
+   * accounts that play in one of its pods; or `private`, only the account
+   * itself.
+   */
+  statsVisibility: StatsVisibility;
+};
+
+/** The signed-in account's settings. */
+export type MySettingsResponse = {
+  settings: AccountSettings;
+};
+
+/** A change to the signed-in account's settings. */
+export type UpdateMySettingsRequest = {
+  statsVisibility: StatsVisibility;
+};
+
+/** The account's settings after a change. */
+export type UpdateMySettingsResponse = {
+  settings: AccountSettings;
+};
+
 /** Whether an ID is still free, asked by the sign-up form as the visitor types. */
 export type AccountIdCheckResponse = {
   /** The ID as the form would make it, trimmed. */
@@ -876,6 +913,12 @@ export const API = {
    * `UpdateIdentityResponse`.
    */
   myIdentity: () => `${API.me()}/identity`,
+  /**
+   * The signed-in account's settings: GET answers `MySettingsResponse`, and
+   * PATCH (`UpdateMySettingsRequest`) changes them and answers
+   * `UpdateMySettingsResponse`.
+   */
+  mySettings: () => `${API.me()}/settings`,
   /** Whether an ID is free, asked by the sign-up form (`AccountIdCheckResponse`). Public. */
   accountIdCheck: (displayName: string, hashtag: string) => {
     const params = new URLSearchParams({ displayName, hashtag });
