@@ -1,5 +1,7 @@
 # Design brief: the main pod screen, turned up
 
+Changed again on 17 December 2026: the owner asked for less text and more pictures, Magic's borders and frames, more pixel art drawn by one set of rules, the players' characters beside their names, and the top three commanders as framed card art. Those decisions are recorded in `docs/plan.md` under "The pod screen as cards, with the pod's own pixel art", and they replace what this brief says about the boards' look, the two figures beside the standings and the sizes of badges.
+
 Changed after the build, on the evening of 16 December 2026: the owner's later decisions are recorded in `docs/plan.md` under the phase "The main pod screen, turned up". They replace what this brief says about commander sprites and set symbols, the name "High scores", trophy switches, the "Still to earn" row, the density switch, how pod points are counted, highlighting a player's games, the text buttons of the owner strip and the flavor tags.
 
 Status: built. The plan is the phase "The main pod screen, turned up" in `docs/plan.md`, which records the owner's decisions on the open questions and what was left out.

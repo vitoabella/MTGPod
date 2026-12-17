@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -11,16 +12,15 @@ import {
 import { createPortal } from "react-dom";
 import { Link } from "react-router";
 
-import { TrophyBadge } from "@/components/awards/trophy-badge";
-import { CommanderLabel } from "@/components/commander-label";
-import { LevelTag } from "@/components/level-tag";
-import { RateBar } from "@/components/rate-bar";
+import { PlayerCard, cardHeight, cardScaleFor, cardScaleForHeight } from "@/components/player-card";
+import { PlayerFace } from "@/components/player-face";
 import { Button } from "@/components/ui/button";
 import { messageForError } from "@/lib/api";
-import { buildPlayerPreview } from "@/lib/player-preview-data";
 import { accentStyle, resolveAccent } from "@/lib/pod-skin";
+import { claimedPlayerCard, unclaimedPlayerCard } from "@/lib/player-card-view";
 import { cn } from "@/lib/utils";
 import type { PlayerSummary, PodAccent, PodTrophiesResponse } from "@shared/api";
+import { DEFAULT_POD_SKIN } from "@shared/api";
 import type { PlayerOverview } from "@shared/stats";
 
 type PreviewReason = "hover" | "focus" | "click";
@@ -42,7 +42,6 @@ type PlayerPreviewContextValue = {
   trophies: PodTrophiesResponse | null;
   podAccent: PodAccent;
   playerHref: (playerId: string) => string;
-  onShowOnlyGames?: (playerId: string) => void;
   active: ActivePreview | null;
   preview: PreviewRecord | null;
   open: (playerId: string, anchor: HTMLElement, reason: PreviewReason) => void;
@@ -57,7 +56,16 @@ type PlayerPreviewContextValue = {
 
 const PlayerPreviewContext = createContext<PlayerPreviewContextValue | null>(null);
 
-const LABEL = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft";
+/** The pod's accent, for a portrait of a player who has chosen none of their own. */
+export function usePodAccent(): PodAccent {
+  return useContext(PlayerPreviewContext)?.podAccent ?? DEFAULT_POD_SKIN.accent;
+}
+
+/** The panel's padding on every side, which the card's box loses. */
+const PANEL_PADDING = 12;
+
+/** The panel around its card: the padding, the row of actions under the card and the air between them. */
+const PANEL_CHROME = 2 * PANEL_PADDING + 12 + 2 + 12 + 40 + 12;
 
 type PlayerPreviewProviderProps = {
   cacheKey: string;
@@ -67,7 +75,6 @@ type PlayerPreviewProviderProps = {
   podAccent: PodAccent;
   playerHref: (playerId: string) => string;
   loadOverview: (playerId: string) => Promise<PlayerOverview>;
-  onShowOnlyGames?: (playerId: string) => void;
   children: ReactNode;
 };
 
@@ -79,7 +86,6 @@ export function PlayerPreviewProvider({
   podAccent,
   playerHref,
   loadOverview,
-  onShowOnlyGames,
   children,
 }: PlayerPreviewProviderProps) {
   const [active, setActive] = useState<ActivePreview | null>(null);
@@ -221,7 +227,6 @@ export function PlayerPreviewProvider({
         trophies,
         podAccent,
         playerHref,
-        onShowOnlyGames,
         active,
         preview,
         open,
@@ -237,8 +242,17 @@ export function PlayerPreviewProvider({
   );
 }
 
-/** A player name that opens the preview on hover, focus or click. */
-export function PlayerName({ playerId, className }: { playerId: string; className?: string }) {
+/** A player's name with their portrait, opening the preview on hover, focus or click. */
+export function PlayerName({
+  playerId,
+  className,
+  face = true,
+}: {
+  playerId: string;
+  className?: string;
+  /** False leaves the portrait out, for a name whose face already stands beside it. */
+  face?: boolean;
+}) {
   const context = useContext(PlayerPreviewContext);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const openTimer = useRef<number | null>(null);
@@ -256,6 +270,7 @@ export function PlayerName({ playerId, className }: { playerId: string; classNam
   if (!player) return <span className={className}>Unknown player</span>;
 
   const activeHere = previewContext.active?.playerId === playerId && previewContext.active.anchor === buttonRef.current;
+  const accent = resolveAccent(player.accent, previewContext.podAccent);
 
   function clearOpenTimer() {
     if (openTimer.current !== null) {
@@ -284,7 +299,10 @@ export function PlayerName({ playerId, className }: { playerId: string; classNam
         aria-haspopup="dialog"
         aria-expanded={activeHere}
         aria-controls={activeHere ? "player-preview" : undefined}
-        className={cn(className, "text-left hover:underline hover:underline-offset-4 focus-visible:underline")}
+        className={cn(
+          "inline-flex max-w-full items-center gap-2 text-left hover:underline hover:underline-offset-4 focus-visible:underline",
+          className,
+        )}
         onMouseEnter={() => scheduleOpen("hover")}
         onMouseLeave={leave}
         onFocus={() => {
@@ -304,7 +322,8 @@ export function PlayerName({ playerId, className }: { playerId: string; classNam
           previewContext.open(playerId, buttonRef.current!, "click");
         }}
       >
-        {player.name}
+        {face ? <PlayerFace player={player} accent={accent} /> : null}
+        <span className="min-w-0 break-words">{player.name}</span>
       </button>
       {activeHere ? <PlayerPreviewPanel active={previewContext.active!} /> : null}
     </>
@@ -317,6 +336,8 @@ function PlayerPreviewPanel({ active }: { active: ActivePreview }) {
   const [placement, setPlacement] = useState<{
     left: number;
     width: number;
+    /** Pixels per cell of the card's art: the largest whose whole card fits the taller side. */
+    scale: number;
     top?: number;
     bottom?: number;
     maxHeight: number;
@@ -328,10 +349,17 @@ function PlayerPreviewPanel({ active }: { active: ActivePreview }) {
     const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
     const spaceBelow = window.innerHeight - rect.bottom - 8;
     const spaceAbove = rect.top - 8;
-    const above = spaceBelow < 280 && spaceAbove > spaceBelow;
+    // The card takes the larger of the two sides, in the largest size that fits it.
+    const scale = Math.min(
+      cardScaleFor(width - 2 * PANEL_PADDING),
+      cardScaleForHeight(Math.max(spaceBelow, spaceAbove) - PANEL_CHROME),
+    );
+    const needed = cardHeight(scale) + PANEL_CHROME;
+    const above = spaceBelow < needed && spaceAbove > spaceBelow;
     setPlacement({
       left,
       width,
+      scale,
       ...(above
         ? { bottom: window.innerHeight - rect.top + 8, maxHeight: Math.max(140, spaceAbove) }
         : { top: rect.bottom + 8, maxHeight: Math.max(140, spaceBelow) }),
@@ -357,12 +385,29 @@ function PlayerPreviewPanel({ active }: { active: ActivePreview }) {
     }
   }, [active.playerId, active.reason]);
 
-  if (!context) return null;
-  const player = context.players.find((candidate) => candidate.id === active.playerId);
-  if (!player || typeof document === "undefined") return null;
+  const player = context?.players.find((candidate) => candidate.id === active.playerId) ?? null;
+  const record = context?.preview?.playerId === active.playerId ? context.preview : null;
+  const accent = player ? resolveAccent(player.accent, context?.podAccent ?? DEFAULT_POD_SKIN.accent) : DEFAULT_POD_SKIN.accent;
+  const trophies = context?.trophies ?? null;
+  const claimed = useMemo(() => (player ? claimedPlayerCard(player, accent) : null), [player, accent]);
+  const view = useMemo(() => {
+    if (claimed) return claimed;
+    if (!player) return null;
+    // A name still to be claimed has a card drawn from what this pod alone knows about it.
+    const earned =
+      trophies?.awards.filter((award) => award.owner === "player" && award.playerId === player.id).length ?? 0;
+    const points = trophies?.points.players[player.id] ?? 0;
+    const overview = record?.status === "ready" ? record.overview : null;
+    return unclaimedPlayerCard(
+      player,
+      overview ? { games: overview.games, wins: overview.wins, rate: overview.rate } : null,
+      earned,
+      points,
+      accent,
+    );
+  }, [claimed, trophies, player, record, accent]);
 
-  const record = context.preview?.playerId === active.playerId ? context.preview : null;
-  const data = record?.status === "ready" ? buildPlayerPreview(player, record.overview, context.trophies) : null;
+  if (!context || !player || !view || typeof document === "undefined") return null;
 
   const panel = (
     <div
@@ -373,8 +418,10 @@ function PlayerPreviewPanel({ active }: { active: ActivePreview }) {
       aria-label={`${player.name} preview`}
       tabIndex={-1}
       style={{
-        ...(placement ?? { left: 0, top: 0, width: 0, visibility: "hidden" as const }),
-        ...accentStyle(resolveAccent(player.accent, context.podAccent)),
+        ...(placement
+          ? { left: placement.left, top: placement.top, bottom: placement.bottom, width: placement.width, maxHeight: placement.maxHeight }
+          : { left: 0, top: 0, width: 0, visibility: "hidden" as const }),
+        ...accentStyle(accent),
       }}
       className="fixed z-50 overflow-y-auto border-2 border-foreground bg-card p-3 text-card-foreground outline-none"
       onMouseEnter={context.cancelClose}
@@ -384,138 +431,32 @@ function PlayerPreviewPanel({ active }: { active: ActivePreview }) {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) context.scheduleClose();
       }}
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className={LABEL}>Player</p>
-          <div className="mt-0.5 flex flex-wrap items-center gap-2">
-            <p className="break-words font-display text-3xl leading-none">{player.name}</p>
-            <LevelTag progress={player.progress} />
-            {player.claimed ? (
-              <span className="border border-border px-1.5 py-0.5 text-[13px] font-bold uppercase tracking-[0.06em] text-ink-soft">
-                Claimed
-              </span>
-            ) : null}
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={() => context.closeAndFocus(active.anchor)}
-          className="min-h-8 border-2 border-border px-1.5 text-[13px] font-bold uppercase tracking-[0.06em] text-ink-soft hover:border-foreground hover:text-foreground"
-        >
-          Close
-        </button>
-      </div>
-
-      <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] text-ink-soft">
-        <CommanderLabel
-          card={player.commander}
-          size={26}
-          showManaCost
-          className="min-w-0"
-          nameClassName="text-ink-soft"
-        />
-      </p>
+      <PlayerCard view={view} scale={placement?.scale ?? 5} className="mx-auto" />
 
       {record?.status === "loading" ? (
-        <p className="mt-3 text-[15px] text-ink-soft">Loading the record…</p>
+        <p role="status" className="mt-2 text-center text-[13px] text-ink-faint">
+          Loading the record…
+        </p>
       ) : record?.status === "error" ? (
-        <p className="mt-3 border-2 border-destructive px-2 py-1.5 text-[13px] leading-snug text-destructive">
+        <p role="alert" className="mt-2 border-2 border-destructive px-2 py-1.5 text-[13px] leading-snug text-destructive">
           {record.error}
         </p>
-      ) : data ? (
-        <>
-          <div className="mt-3 grid grid-cols-3 gap-2">
-            <div className="border-2 border-border p-2">
-              <p className={LABEL}>Games</p>
-              <p className="mt-0.5 font-display text-3xl leading-none">{data.games}</p>
-            </div>
-            <div className="border-2 border-border p-2">
-              <p className={LABEL}>Wins</p>
-              <p className="mt-0.5 font-display text-3xl leading-none">{data.wins}</p>
-            </div>
-            <div className="border-2 border-border p-2">
-              <p className={LABEL}>Win rate</p>
-              <p className="mt-0.5 text-[15px] text-ink-soft">{Math.round(data.rate * 100)}%</p>
-              <RateBar value={data.rate} className="mt-1" />
-            </div>
-          </div>
-
-          <section aria-labelledby="preview-commanders" className="mt-3">
-            <h3 id="preview-commanders" className={LABEL}>
-              Most successful commanders
-            </h3>
-            {data.commanders.length === 0 ? (
-              <p className="mt-1 text-[13px] text-ink-faint">No commanders recorded yet.</p>
-            ) : (
-              <ul className="mt-1 space-y-1">
-                {data.commanders.map((line) => (
-                  <li
-                    key={line.commander.id}
-                    className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] text-ink-soft"
-                  >
-                    <CommanderLabel
-                      card={line.commander}
-                      size={22}
-                      showPips
-                      className="min-w-0 flex-1"
-                      nameClassName="text-[15px] text-ink-soft"
-                    />
-                    <span className="text-ink-faint">
-                      {line.wins} {line.wins === 1 ? "win" : "wins"} in {line.games}{" "}
-                      {line.games === 1 ? "game" : "games"}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-
-          <section aria-labelledby="preview-trophies" className="mt-3 border-t-2 border-border pt-2">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h3 id="preview-trophies" className={LABEL}>
-                Trophy points
-              </h3>
-              <span className="font-display text-2xl leading-none">{data.points.toLocaleString("en-US")}</span>
-            </div>
-            {data.trophies.length === 0 ? (
-              <p className="mt-1 text-[13px] text-ink-faint">No player trophies yet.</p>
-            ) : (
-              <ul className="mt-1.5 flex flex-wrap gap-1.5">
-                {data.trophies.map((trophy) => (
-                  <li
-                    key={trophy.trophyId}
-                    title={`${trophy.definition.name} · ${trophy.tierLabel}`}
-                    className="flex items-center gap-1.5 border-2 border-border px-1.5 py-0.5 text-[13px] text-ink-soft"
-                  >
-                    <TrophyBadge trophyId={trophy.trophyId} tier={trophy.tier} size={16} />
-                    <span className="max-w-[11rem] truncate">{trophy.definition.name}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        </>
       ) : null}
 
-      <div className="sticky bottom-0 -mx-3 -mb-3 mt-3 flex flex-wrap gap-2 border-t-2 border-border bg-card px-3 pb-3 pt-3">
+      <div className="sticky bottom-0 -mx-3 -mb-3 mt-3 flex flex-wrap justify-end gap-2 border-t-2 border-border bg-card px-3 pb-3 pt-3">
+        <Button
+          variant="pixel-outline"
+          size="lg"
+          className="h-11 px-3 md:h-10"
+          onClick={() => context.closeAndFocus(active.anchor)}
+        >
+          Close
+        </Button>
         <Button variant="pixel-outline" size="lg" className="h-11 px-3 md:h-10" asChild>
           <Link to={context.playerHref(player.id)} onClick={context.close}>
             Open player page
           </Link>
         </Button>
-        {context.onShowOnlyGames && data ? (
-          <Button
-            variant="pixel-outline"
-            size="lg"
-            className="h-11 px-3 md:h-10"
-            onClick={() => {
-              context.onShowOnlyGames?.(player.id);
-              context.close();
-            }}
-          >
-            Show only {player.name}&rsquo;s games
-          </Button>
-        ) : null}
       </div>
     </div>
   );

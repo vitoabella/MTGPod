@@ -213,6 +213,55 @@ Still to add:
 - A character creation tool, so an account can draw its own character
   instead of choosing one of the eight.
 
+## The pod screen as cards, with the pod's own pixel art
+
+Status: built. Decided by the owner on 17 December 2026.
+
+The pod's main page shows less text and more pictures, takes Magic's borders
+and frames as its own, and draws all of its pixel art by one set of rules.
+
+- **Cards:** every board of the pod page is framed like a Magic card, drawn in
+  cells: an ink outline, a lit and a shaded step, the pod's accent, and the
+  section's name in a bar across the top with a one-color emblem at its right.
+- **Top commanders:** the three commanders with the most wins (this season, or
+  every season on All time) stand on a podium. Each is its card's art, as
+  Scryfall crops it without frame or text, in a pixel frame that follows the
+  commander's colors. The wins and the portraits of the players who won with
+  it stand under the art. The art opens the commander's card on hover and
+  Scryfall on press.
+- **The art address:** a commander keeps the address of Scryfall's art crop
+  (`artUrl`, the `art_url` column) beside the whole card's picture. A card
+  cached before the art was kept is fetched again the next time it is shown.
+- **Most paired:** the two players' characters stand side by side in a corner
+  of the pod's own scene, facing each other, with their games together beside
+  them.
+- **Portraits:** every player's name on the pod page stands beside a 16 by 16
+  portrait of their character: the standings, the game history, the pod record,
+  the top commanders and the preview. A name nobody has claimed shows a
+  silhouette with a question mark.
+- **Glyphs:** the pod record's cells, the plaques and the game rows are opened
+  by 12 by 12 pixel glyphs. A trophy's own motif is used where it is the
+  natural picture.
+- **One palette:** all pixel art, the banner scenes included, draws from the
+  Cabinet 64 in `src/lib/pixel/palette.ts`. A test fails on any other color.
+- **One pixel:** badges, portraits, glyphs and frames are shown at 2 CSS px a
+  cell; the pod's own trophies on their shelf at 4; the banner and the
+  most-paired stage at a whole number of pixels a cell, never a fraction. The
+  banner picks the whole-pixel size that comes closest to its shape.
+- **The developer's pixel sheet:** `/dev/pixels`, left out of production
+  builds, shows the palette and every portrait, character, glyph, frame and
+  scene at the size it ships at.
+
+Left as they were, for the owner to decide:
+
+- Whether the player page, the statistics page and My profile take the card
+  frame and the name bars too. They keep the plain board and the ruled
+  heading for now.
+- Whether the three keys of the owner strip keep the Icons8 pictures or are
+  drawn in the app's own hand.
+- Whether a win count belongs under a top commander's art. It stands there
+  now, and never on the art.
+
 ## Phase 9: Site administration
 
 - **Site configuration:** settings for the whole site, instead of one pod.

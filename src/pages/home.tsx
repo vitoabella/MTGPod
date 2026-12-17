@@ -2,15 +2,43 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 
 import { SiteFooter, SiteHeader } from "@/components/site-header";
+import { LoadingPanel } from "@/components/status-panels";
 import { Button } from "@/components/ui/button";
+import { useSession } from "@/lib/auth-client";
 import { saveOwnerKey, readOwnerToken } from "@/lib/owner-key";
 import { parsePodReference, podPath } from "@/lib/pod-view";
 import { useDocumentTitle } from "@/lib/use-document-title";
+import { LeaderboardPage } from "@/pages/leaderboard-page";
 import { currentSeason } from "@shared/season";
 
 const LABEL = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft";
 
+/**
+ * Home. What stands here depends on who is asking: a visitor who is not signed
+ * in gets the front door, which says what MTGPod keeps and opens a pod by its
+ * link; an account gets the Pods board, the page its games feed. The front door
+ * is never shown to an account, not even for the moment the question takes, so
+ * to an account the board is simply what home is.
+ */
 export function HomePage() {
+  const { data: session, isPending } = useSession();
+
+  if (isPending) {
+    return (
+      <div className="flex min-h-dvh flex-col bg-background text-foreground">
+        <SiteHeader />
+        <main id="content" className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 md:px-6">
+          <LoadingPanel label="Opening MTGPod" note="Checking whether you are signed in." />
+        </main>
+      </div>
+    );
+  }
+
+  return session?.user ? <LeaderboardPage /> : <FrontDoor />;
+}
+
+/** The front door, for a visitor: what MTGPod keeps, a way to start a pod, and a way to open one by its link. */
+function FrontDoor() {
   const navigate = useNavigate();
   const [reference, setReference] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -37,13 +65,7 @@ export function HomePage() {
 
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground">
-      <SiteHeader
-        action={
-          <Button variant="pixel-outline" size="lg" className="h-11 px-3 md:h-10" asChild>
-            <Link to="/demo">Demo pod</Link>
-          </Button>
-        }
-      />
+      <SiteHeader demo />
 
       <main id="content" className="mx-auto w-full max-w-6xl flex-1 px-4 py-10 md:px-6 md:py-16">
         <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-14">

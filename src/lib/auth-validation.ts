@@ -8,7 +8,11 @@ import { LIMITS } from "@shared/api";
 export type AuthField = "name" | "email" | "password" | "ign";
 export type AuthErrors = Partial<Record<AuthField | "form", string>>;
 
-export const DEFAULT_NEXT = "/me";
+/**
+ * Where an account goes when it has nowhere in particular to return to: home,
+ * which is the Pods board for an account that is signed in.
+ */
+export const DEFAULT_NEXT = "/";
 
 /** The page that asks an account without an IGN to choose one. */
 export const WELCOME_PATH = "/welcome";
@@ -41,7 +45,7 @@ export function validateDisplayName(value: string): string | undefined {
 
 /**
  * Where to go after signing in. Only same-site app paths are allowed, and the
- * auth pages themselves fall back to My profile so a redirect cannot loop.
+ * auth pages themselves fall back to home so a redirect cannot loop.
  */
 export function safeNextPath(value: string | null | undefined): string {
   if (!value) return DEFAULT_NEXT;

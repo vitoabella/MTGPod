@@ -3,6 +3,7 @@ import { Link } from "react-router";
 
 import { Button } from "@/components/ui/button";
 import { SiteHeader } from "@/components/site-header";
+import { VisitorOnly } from "@/components/visitor-only";
 import { useDocumentTitle } from "@/lib/use-document-title";
 
 const LABEL = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft";
@@ -56,6 +57,12 @@ export function MissingScreen({
 }) {
   useDocumentTitle(`${title} · MTGPod`);
 
+  const demo = (
+    <Button variant="pixel-outline" size="lg" className="h-11 px-4 md:h-10" asChild>
+      <Link to="/demo">See the demo pod</Link>
+    </Button>
+  );
+
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground">
       <SiteHeader account={account} />
@@ -64,11 +71,10 @@ export function MissingScreen({
         <div className="mt-4 max-w-prose space-y-3 text-base text-ink-soft">{children}</div>
         <div className="mt-6 flex flex-wrap gap-3">
           <Button variant="pixel" size="lg" className="h-11 px-4 md:h-10" asChild>
-            <Link to="/">Back to the front door</Link>
+            <Link to="/">Back to home</Link>
           </Button>
-          <Button variant="pixel-outline" size="lg" className="h-11 px-4 md:h-10" asChild>
-            <Link to="/demo">See the demo pod</Link>
-          </Button>
+          {/* The demo is a visitor's way in; the demo's own screens, which ask no session, always offer it. */}
+          {account ? <VisitorOnly>{demo}</VisitorOnly> : demo}
         </div>
       </main>
     </div>

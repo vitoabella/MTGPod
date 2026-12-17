@@ -1,6 +1,6 @@
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 
-import { Button } from "@/components/ui/button";
+import { PixelTooltip } from "@/components/pixel-tooltip";
 import {
   armAudio,
   isSoundEnabled,
@@ -9,11 +9,20 @@ import {
   subscribeSound,
   unlockAudio,
 } from "@/lib/sound";
+import { cn } from "@/lib/utils";
 
-/** A little pixel speaker, crossed out while sound is off. */
+/**
+ * The sound key: one square of air with a pixel speaker in it, crossed out
+ * while sound is off. It has no box around it, so its name lives on the card
+ * that opens on hover and keyboard focus, and in its name for a screen reader.
+ */
+const KEY =
+  "flex h-11 w-11 shrink-0 items-center justify-center text-ink-soft transition-colors hover:text-foreground focus-visible:text-foreground md:h-10 md:w-10";
+
+/** A little pixel speaker, crossed out while sound is off. Drawn on a 12-cell grid at two pixels a cell. */
 function SpeakerIcon({ on }: { on: boolean }) {
   return (
-    <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" shapeRendering="crispEdges">
+    <svg viewBox="0 0 12 12" width="24" height="24" aria-hidden="true" shapeRendering="crispEdges">
       <rect x="1" y="4" width="2" height="4" fill="currentColor" />
       <rect x="3" y="2" width="2" height="8" fill="currentColor" />
       {on ? (
@@ -36,35 +45,57 @@ function SpeakerIcon({ on }: { on: boolean }) {
 
 /**
  * The sound switch: shows whether sound is on, flips it, and keeps the choice
- * in localStorage. It stops its click from reaching a screen that treats a
+ * in localStorage. It stops its press from reaching a screen that treats a
  * click as "next".
+ *
+ * With a mouse or the keyboard the click flips the switch. A finger has no
+ * hover to read the card with, so the press itself flips the switch, as a
+ * marker of the section outline moves the page, and the card follows with the
+ * new state; the click that ends the same tap is left alone.
  */
 export function SoundToggle({ className }: { className?: string }) {
   const on = useSyncExternalStore(subscribeSound, isSoundEnabled, () => true);
+  const lastPointer = useRef<string | null>(null);
 
   useEffect(() => {
     armAudio();
   }, []);
 
+  function flip() {
+    armAudio();
+    const next = !on;
+    setSoundEnabled(next);
+    if (next) {
+      unlockAudio();
+      playTap();
+    }
+  }
+
   return (
-    <Button
-      type="button"
-      variant="pixel-outline"
-      aria-pressed={on}
-      className={className}
-      onClick={(event) => {
-        event.stopPropagation();
-        armAudio();
-        const next = !on;
-        setSoundEnabled(next);
-        if (next) {
-          unlockAudio();
-          playTap();
-        }
-      }}
-    >
-      <SpeakerIcon on={on} />
-      {on ? "Sound on" : "Sound off"}
-    </Button>
+    <PixelTooltip label="Sound" content={on ? "Sound on" : "Sound off"} cardClassName="left-auto right-0">
+      <button
+        type="button"
+        aria-label="Sound"
+        aria-pressed={on}
+        onPointerDown={(event) => {
+          lastPointer.current = event.pointerType;
+        }}
+        onPointerUp={(event) => {
+          if (event.pointerType !== "mouse") flip();
+        }}
+        // The keyboard flips the switch on its own click, whatever pointer touched it last.
+        onKeyDown={() => {
+          lastPointer.current = null;
+        }}
+        onClick={(event) => {
+          event.stopPropagation();
+          if (lastPointer.current !== null && lastPointer.current !== "mouse") return;
+          flip();
+        }}
+        className={cn(KEY, className)}
+      >
+        <SpeakerIcon on={on} />
+      </button>
+    </PixelTooltip>
   );
 }

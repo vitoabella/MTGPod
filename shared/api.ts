@@ -21,6 +21,12 @@ export type CommanderCard = {
   /** Address of Scryfall's small image of the whole card. */
   imageUrl: string | null;
   /**
+   * Address of Scryfall's crop of the card's art alone: no frame and no text.
+   * Null for a card cached before the art was kept (it is fetched again the
+   * next time it is shown) or for a card Scryfall has no picture of.
+   */
+  artUrl: string | null;
+  /**
    * The address of the card's page on scryfall.com, as Scryfall gives it. Null
    * for a card cached before the address was kept; such a card shows its name
    * without a link until it is fetched again.
@@ -54,46 +60,75 @@ export type PodSkin = {
 
 export const DEFAULT_POD_SKIN: PodSkin = { accent: "gold", pattern: "grid" };
 
-/**
- * The scenes a pod's banner can be set in: five lands, a city at night and
- * the quiet dark a pod starts in.
- */
-export type BannerScene = "void" | "plains" | "island" | "swamp" | "mountain" | "forest" | "city";
+/** Five lands, a city at night and the quiet dark the cabinet starts in. */
+const PLACES = ["void", "plains", "island", "swamp", "mountain", "forest", "city"] as const;
 
-export const BANNER_SCENES: readonly BannerScene[] = [
-  "void",
-  "plains",
-  "island",
-  "swamp",
-  "mountain",
-  "forest",
-  "city",
-];
+/** The scenes a pod's banner can be set in: five lands, a city at night and the quiet dark a pod starts in. */
+export type BannerScene = (typeof PLACES)[number];
+
+export const BANNER_SCENES: readonly BannerScene[] = [...PLACES];
 
 /** The scene every pod starts with, until one of its members picks another. */
 export const DEFAULT_BANNER_SCENE: BannerScene = "void";
 
-/** The characters an account may choose as its own, each a creature type of the game. */
-export type BannerCharacter =
-  | "planeswalker"
-  | "wizard"
-  | "knight"
-  | "goblin"
-  | "elf"
-  | "vampire"
-  | "zombie"
-  | "rogue";
+/** The bodies a player card's character is built on. */
+export type CardBody = "slim" | "sturdy" | "broad" | "short";
 
-export const BANNER_CHARACTERS: readonly BannerCharacter[] = [
-  "planeswalker",
-  "wizard",
-  "knight",
-  "goblin",
-  "elf",
-  "vampire",
-  "zombie",
-  "rogue",
+export const CARD_BODIES: readonly CardBody[] = ["slim", "sturdy", "broad", "short"];
+
+/** The hair a player card's character wears. */
+export type CardHair = "short" | "long" | "spiky" | "bald" | "bun" | "curly";
+
+export const CARD_HAIRS: readonly CardHair[] = ["short", "long", "spiky", "bald", "bun", "curly"];
+
+/** The skin a player card's character is painted in: four human tones and colors from the game's creatures. */
+export type CardSkin = "pale" | "light" | "tan" | "brown" | "green" | "sage" | "blue" | "violet" | "ember" | "stone";
+
+export const CARD_SKINS: readonly CardSkin[] = [
+  "pale",
+  "light",
+  "tan",
+  "brown",
+  "green",
+  "sage",
+  "blue",
+  "violet",
+  "ember",
+  "stone",
 ];
+
+/** The art behind the character on a player card: the same places a banner can be set in. */
+export type CardArt = (typeof PLACES)[number];
+
+export const CARD_ARTS: readonly CardArt[] = [...PLACES];
+
+/**
+ * A player card: the pixel-art Magic card front that stands for an account
+ * wherever its name appears. Its character is built from a body, a hair and
+ * a skin, and stands as the main figure of its art. The card's other facts
+ * (its title, cost, type and stats) follow from the account and are never
+ * chosen here.
+ */
+export type PlayerCard = {
+  body: CardBody;
+  hair: CardHair;
+  skin: CardSkin;
+  art: CardArt;
+  /** The mana colors of its cost, in the order W, U, B, R, G. Empty for a colorless card. */
+  colors: ManaColor[];
+  /** Its flavor text, at most `LIMITS.cardFlavor` characters. Null leaves the text box empty. */
+  flavor: string | null;
+};
+
+/** The card an account carries until it saves one of its own. */
+export const DEFAULT_PLAYER_CARD: PlayerCard = {
+  body: "sturdy",
+  hair: "short",
+  skin: "light",
+  art: "void",
+  colors: [],
+  flavor: null,
+};
 
 /**
  * How a pod's banner is dressed: the scene its members stand in. Who stands
@@ -132,6 +167,8 @@ export const LIMITS = {
   playerName: 40,
   /** Longest line a player may show on their page. */
   playerTagline: 120,
+  /** Longest flavor text a player card may print. */
+  cardFlavor: 120,
   /** Most players a pod may have on its roster, and so most figures in its banner. */
   playersPerPod: 16,
   /** Fewest and most players at one table. */
@@ -206,6 +243,13 @@ export type PlayerProgress = {
   title: string;
   /** How many more points the next level needs. */
   toNextLevel: number;
+  /** The account's display name: the title of its player card. */
+  displayName: string;
+  /** The account's record over every pod it has a name in: the stats on its player card. */
+  games: number;
+  wins: number;
+  /** How many trophies the account has earned over every pod. */
+  trophies: number;
 };
 
 export type PlayerSummary = {
@@ -220,12 +264,12 @@ export type PlayerSummary = {
   /** The accent the player chose for their page, or null for the pod's accent. */
   accent: PodAccent | null;
   /**
-   * The character of the account that claimed this name, which stands for
-   * them in the pod's banner. Null when nobody has claimed the name, or the
-   * account has chosen no character yet: a shadow with a question mark stands
-   * there instead.
+   * The player card of the account that claimed this name. Until the account
+   * saves a card it is the default one, and its character stands in the pod's
+   * banner. Null when nobody has claimed the name: a shadow with a question
+   * mark stands there instead, and the card is the Unclaimed one.
    */
-  character: BannerCharacter | null;
+  card: PlayerCard | null;
   /**
    * The level, title and experience of the account that claimed this name. Null
    * when nobody has claimed it: an unclaimed name carries no level.
@@ -511,9 +555,9 @@ export type UpdatePodBannerRequest = {
   scene: BannerScene;
 };
 
-/** The signed-in account's own character. Null returns to the shadow with a question mark. */
+/** The signed-in account's player card. Every part is sent, and all of them are saved together. */
 export type UpdateMeRequest = {
-  character: BannerCharacter | null;
+  card: PlayerCard;
 };
 
 /**
@@ -627,17 +671,19 @@ export type MeResponse = {
    * account has claimed, counted the way the trophy room counts them.
    */
   experience: number;
-  /** The account's character. Null is the shadow with a question mark. */
-  character: BannerCharacter | null;
+  /** The account's player card: the one it saved, or the default card until it does. */
+  card: PlayerCard;
+  /** How many trophies the account has earned over every pod, which its player card counts. */
+  trophies: number;
   /** The account's record over every pod it has a name in, counted together. */
   totals: PlayerRecord;
   /** Newest pod first, whether the account joined it or only claimed a name there. */
   pods: PodMembership[];
 };
 
-/** The account's character, after it was changed. */
-export type MeCharacterResponse = {
-  character: BannerCharacter | null;
+/** The account's player card, after it was saved. */
+export type MeCardResponse = {
+  card: PlayerCard;
 };
 
 export type ApiErrorCode =
@@ -758,7 +804,7 @@ export const API = {
   member: (slug: string, userId: string) => `${API.members(slug)}/${encodeURIComponent(userId)}`,
   /**
    * The signed-in visitor's profile: GET answers `MeResponse`, and PATCH
-   * (`UpdateMeRequest`) sets the account's character and answers `MeCharacterResponse`.
+   * (`UpdateMeRequest`) saves the account's player card and answers `MeCardResponse`.
    */
   me: () => "/api/me",
   /** The pod's trophies (`PodTrophiesResponse`). */

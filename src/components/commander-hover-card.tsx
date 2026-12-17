@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type RefCallback } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefCallback } from "react";
 
 import { ManaCost } from "@/components/mana-cost";
 import { ScryfallCredit } from "@/components/scryfall-credit";
@@ -80,6 +80,13 @@ type CommanderNameProps = {
    * link is the way on. True by default.
    */
   link?: boolean;
+  /**
+   * What stands in place of the name and opens the card: a commander's framed
+   * art. It is named with the card's name for screen readers.
+   */
+  children?: ReactNode;
+  /** The classes of the trigger when it holds children rather than the name. */
+  triggerClassName?: string;
 };
 
 /**
@@ -91,8 +98,18 @@ type CommanderNameProps = {
  *
  * The name is a link only when the card has a Scryfall address. A card cached
  * without one shows a name that is not a link.
+ *
+ * With `children`, the same behavior hangs on a picture of the commander (its
+ * framed art) instead of its name.
  */
-export function CommanderName({ card, className, nameClassName, link = true }: CommanderNameProps) {
+export function CommanderName({
+  card,
+  className,
+  nameClassName,
+  link = true,
+  children,
+  triggerClassName,
+}: CommanderNameProps) {
   const panelId = useId();
   const wrapperRef = useRef<HTMLSpanElement>(null);
   const panelRef = useRef<HTMLSpanElement>(null);
@@ -195,9 +212,10 @@ export function CommanderName({ card, className, nameClassName, link = true }: C
           target="_blank"
           rel="noopener noreferrer"
           aria-describedby={open ? panelId : undefined}
-          className={nameClasses}
+          aria-label={children ? card.name : undefined}
+          className={children ? cn("block", triggerClassName) : nameClasses}
         >
-          {card.name}
+          {children ?? card.name}
         </a>
       ) : (
         <span
@@ -205,9 +223,10 @@ export function CommanderName({ card, className, nameClassName, link = true }: C
           // A name that is not a link is still reachable, so the card opens by keyboard.
           tabIndex={link ? undefined : 0}
           aria-describedby={open ? panelId : undefined}
-          className={nameClasses}
+          aria-label={children ? card.name : undefined}
+          className={children ? cn("block", triggerClassName) : nameClasses}
         >
-          {card.name}
+          {children ?? card.name}
         </span>
       )}
 

@@ -29,6 +29,12 @@ const DevTrophyGalleryPage = import.meta.env.DEV
   ? lazy(() => import("@/pages/dev-trophy-gallery"))
   : null;
 
+/** The pixel sheet is a developer tool too: the palette and every sprite at the size it ships at. */
+const DevPixelSheetPage = import.meta.env.DEV ? lazy(() => import("@/pages/dev-pixel-sheet")) : null;
+
+/** The board gallery is a developer tool as well: the tiered board and its climbs with sample pods. */
+const DevBoardGalleryPage = import.meta.env.DEV ? lazy(() => import("@/pages/dev-board-gallery")) : null;
+
 /** A tab that changes pod addresses starts at the top; in-page anchors stay put. */
 function ScrollToTop() {
   const { pathname, hash } = useLocation();
@@ -99,6 +105,26 @@ function App() {
             element={
               <Suspense fallback={null}>
                 <DevTrophyGalleryPage />
+              </Suspense>
+            }
+          />
+        )}
+        {DevPixelSheetPage && (
+          <Route
+            path="/dev/pixels"
+            element={
+              <Suspense fallback={null}>
+                <DevPixelSheetPage />
+              </Suspense>
+            }
+          />
+        )}
+        {DevBoardGalleryPage && (
+          <Route
+            path="/dev/board"
+            element={
+              <Suspense fallback={null}>
+                <DevBoardGalleryPage />
               </Suspense>
             }
           />

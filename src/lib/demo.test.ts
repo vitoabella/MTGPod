@@ -13,7 +13,7 @@ import { seasonIdForDate } from "./season-view";
 import { LIMITS } from "@shared/api";
 import { isBracket, nearestBracket } from "@shared/bracket";
 import { levelFor, titleFor } from "@shared/level";
-import { computePodOverview, computeStandings } from "@shared/stats";
+import { computePlayerOverview, computePodOverview, computeStandings } from "@shared/stats";
 import { BUILT_TROPHIES, trophyById } from "@shared/trophies";
 import { gameThatCompletedTier, supportedTier } from "@shared/trophy-rules";
 
@@ -77,11 +77,33 @@ describe("demo pod", () => {
   it("stands every claimed name as its account's character, and the unclaimed name as a shadow", () => {
     expect(DEMO_POD.banner.scene).toBe("city");
     for (const player of DEMO_PLAYERS) {
-      if (player.claimed) expect(player.character, player.name).not.toBeNull();
-      else expect(player.character, player.name).toBeNull();
+      if (player.claimed) expect(player.card, player.name).not.toBeNull();
+      else expect(player.card, player.name).toBeNull();
     }
-    // Six different characters, so the banner shows the range of the roster.
-    expect(new Set(DEMO_PLAYERS.map((player) => player.character)).size).toBe(DEMO_PLAYERS.length);
+    // Five different characters, so the banner shows the range of the parts.
+    const characters = DEMO_PLAYERS.flatMap((player) =>
+      player.card ? [`${player.card.body}:${player.card.hair}:${player.card.skin}`] : [],
+    );
+    expect(new Set(characters).size).toBe(5);
+  });
+
+  it("fills each claimed name's player card from the pod: its title, its record and its trophies", () => {
+    for (const player of DEMO_PLAYERS) {
+      const progress = player.progress;
+      if (!player.claimed || !progress || !player.card) {
+        expect(progress).toBeNull();
+        continue;
+      }
+      // The title is the account's display name, and the stats and trophies count this pod.
+      expect(progress.displayName).toBe(player.name);
+      const record = computePlayerOverview(player, DEMO_PLAYERS, DEMO_GAMES);
+      expect(progress.games).toBe(record.games);
+      expect(progress.wins).toBe(record.wins);
+      expect(progress.trophies).toBe(
+        DEMO_TROPHY_DATA.response.awards.filter((award) => award.owner === "player" && award.playerId === player.id).length,
+      );
+      expect(progress.trophies).toBeGreaterThan(0);
+    }
   });
 
   it("gives every commander a page on scryfall.com for its name to link to", () => {

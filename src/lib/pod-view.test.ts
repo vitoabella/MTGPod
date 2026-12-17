@@ -20,6 +20,7 @@ const commander: CommanderCard = {
   manaCost: "{2}{W}{U}{B}{G}",
   typeLine: "Legendary Creature — Phyrexian Angel Horror",
   imageUrl: "https://cards.scryfall.io/small/example.jpg",
+  artUrl: null,
   scryfallUri: null,
   artist: "Example Artist",
   setCode: "c16",
@@ -33,7 +34,7 @@ const player: PlayerSummary = {
   claimed: true,
   tagline: null,
   accent: null,
-  character: null,
+  card: null,
   progress: null,
 };
 
@@ -137,7 +138,7 @@ describe("game facts", () => {
 
   it("takes a player's colors from their usual commander", () => {
     expect(colorsForPlayer(player)).toEqual(["W", "U", "B", "G"]);
-    expect(colorsForPlayer({ id: "x", name: "X", commander: null, claimed: false, tagline: null, accent: null, character: null, progress: null })).toEqual([]);
+    expect(colorsForPlayer({ id: "x", name: "X", commander: null, claimed: false, tagline: null, accent: null, card: null, progress: null })).toEqual([]);
   });
 
   it("finds the commander a player used in a game", () => {

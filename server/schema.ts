@@ -22,7 +22,8 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-import type { BannerCharacter, BannerScene, PodAccent, PodPattern } from "../shared/api";
+import type { BannerScene, CardArt, CardBody, CardHair, CardSkin, PodAccent, PodPattern } from "../shared/api";
+import { LIMITS } from "../shared/api";
 
 export const pods = pgTable("pods", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -102,22 +103,43 @@ export const players = pgTable(
 );
 
 /**
- * What an account keeps beyond what Better Auth owns: its character, which
- * stands for it in the banner of every pod it has a name in. Only the account
- * itself may change it. There is a row for each account that has chosen one.
+ * The player card an account has saved: what stands for it wherever its name
+ * appears. Only the account itself may change it, and it is always saved as a
+ * whole. There is a row for each account that has saved a card; until then the
+ * default card stands in.
  */
-export const accountProfiles = pgTable(
-  "account_profiles",
+export const accountCards = pgTable(
+  "account_cards",
   {
     userId: text("user_id").primaryKey(),
-    /** The account's character, one of BANNER_CHARACTERS. */
-    character: text("character").$type<BannerCharacter>().notNull(),
+    body: text("body").$type<CardBody>().notNull(),
+    hair: text("hair").$type<CardHair>().notNull(),
+    skin: text("skin").$type<CardSkin>().notNull(),
+    art: text("art").$type<CardArt>().notNull(),
+    /** The mana colors of the card's cost as the letters WUBRG, in that order. Empty for a colorless card. */
+    colors: text("colors").notNull(),
+    flavor: text("flavor"),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
+    check("account_cards_body_valid", sql`${table.body} in ('slim', 'sturdy', 'broad', 'short')`),
     check(
-      "account_profiles_character_valid",
-      sql`${table.character} in ('planeswalker', 'wizard', 'knight', 'goblin', 'elf', 'vampire', 'zombie', 'rogue')`,
+      "account_cards_hair_valid",
+      sql`${table.hair} in ('short', 'long', 'spiky', 'bald', 'bun', 'curly')`,
+    ),
+    check(
+      "account_cards_skin_valid",
+      sql`${table.skin} in ('pale', 'light', 'tan', 'brown', 'green', 'sage', 'blue', 'violet', 'ember', 'stone')`,
+    ),
+    check(
+      "account_cards_art_valid",
+      sql`${table.art} in ('void', 'plains', 'island', 'swamp', 'mountain', 'forest', 'city')`,
+    ),
+    check("account_cards_colors_valid", sql`${table.colors} ~ '^[WUBRG]{0,5}$'`),
+    check(
+      "account_cards_flavor_length",
+      // The limit is written into the rule itself, not sent as a value: a rule is part of the table.
+      sql`${table.flavor} is null or char_length(${table.flavor}) <= ${sql.raw(String(LIMITS.cardFlavor))}`,
     ),
   ],
 );
@@ -150,6 +172,8 @@ export const commanders = pgTable("commanders", {
   typeLine: text("type_line"),
   /** Scryfall's "small" image of the whole card. */
   imageUrl: text("image_url"),
+  /** Scryfall's crop of the card's art alone, without the frame or any text. */
+  artUrl: text("art_url"),
   /** The address of the card's page on scryfall.com, as Scryfall gives it. */
   scryfallUri: text("scryfall_uri"),
   artist: text("artist"),
@@ -276,4 +300,4 @@ export type GameRow = typeof games.$inferSelect;
 export type GamePlayerRow = typeof gamePlayers.$inferSelect;
 export type PodMemberRow = typeof podMembers.$inferSelect;
 export type TrophyAwardRow = typeof trophyAwards.$inferSelect;
-export type AccountProfileRow = typeof accountProfiles.$inferSelect;
+export type AccountCardRow = typeof accountCards.$inferSelect;

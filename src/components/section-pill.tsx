@@ -2,7 +2,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { PixelTooltip } from "@/components/pixel-tooltip";
 import { accentStyle } from "@/lib/pod-skin";
-import { pageScrolls, sectionOnScreen, sectionScrollTop, type PageSection } from "@/lib/section-pill";
+import {
+  OUTLINE_GAP,
+  OUTLINE_LANE,
+  outlineClears,
+  outlineTop,
+  pageScrolls,
+  sectionOnScreen,
+  sectionScrollTop,
+  type PageSection,
+} from "@/lib/section-pill";
 import { useReducedMotion } from "@/lib/use-reduced-motion";
 import { cn } from "@/lib/utils";
 import type { PodAccent } from "@shared/api";
@@ -48,10 +57,15 @@ function useModalOpen(): boolean {
 /**
  * A small floating outline of a long page's sections: one square marker per
  * section, in the order they stand, with the section on screen filled in the
- * pod's accent. A marker carries its section's name on hover and focus, and
- * pressing it brings that section to the top and leaves keyboard focus on its
- * heading, so a keyboard visitor carries on from there. The page's address is
- * never touched.
+ * pod's accent. It hangs at the top right of the window, a step below the top
+ * bar, and stays there while the page scrolls. A marker carries its section's
+ * name on hover and focus, and pressing it brings that section to the top and
+ * leaves keyboard focus on its heading, so a keyboard visitor carries on from
+ * there. The page's address is never touched.
+ *
+ * A page marks the one part the outline must never sit on, its cover, with
+ * `data-section-pill-wait`. The outline waits until that part has passed the
+ * corner, so the roster on a pod's cover is never hidden by it.
  */
 export function SectionPill({ sections, accent }: SectionPillProps) {
   const reducedMotion = useReducedMotion();
@@ -59,6 +73,8 @@ export function SectionPill({ sections, accent }: SectionPillProps) {
   const [present, setPresent] = useState<readonly PageSection[]>([]);
   const [activeIndex, setActiveIndex] = useState(0);
   const [scrollable, setScrollable] = useState(false);
+  const [top, setTop] = useState(OUTLINE_GAP);
+  const [clear, setClear] = useState(false);
   const presentKey = useRef("");
 
   const measure = useCallback(() => {
@@ -82,11 +98,27 @@ export function SectionPill({ sections, accent }: SectionPillProps) {
 
     const longEnough = pageScrolls(document.documentElement.scrollHeight, window.innerHeight);
     setScrollable((current) => (current === longEnough ? current : longEnough));
+
+    // The outline hangs from the top bar's lower edge. The bar grows and shrinks
+    // with the window and with the account corner, so it is measured each time.
+    const bar = document.querySelector("[data-site-header]");
+    const nextTop = outlineTop(bar ? bar.getBoundingClientRect().bottom + window.scrollY : null);
+    setTop((current) => (current === nextTop ? current : nextTop));
+
+    // The cover is left alone until it has passed the corner. The lane is
+    // measured on the window without its scrollbar, which is what the outline
+    // is fixed to.
+    const cover = document.querySelector("[data-section-pill-wait]")?.getBoundingClientRect();
+    const nextClear = cover
+      ? outlineClears(cover.bottom, cover.right, nextTop, document.documentElement.clientWidth - OUTLINE_LANE)
+      : true;
+    setClear((current) => (current === nextClear ? current : nextClear));
   }, [sections]);
 
   // Measure on every scroll and whenever the page's height changes, which is
-  // how a board that is still loading joins the outline. Work is folded into
-  // one frame, so a long page scrolls as smoothly as it did without the pill.
+  // how a board that is still loading joins the outline, and whenever the top
+  // bar changes its height. Work is folded into one frame, so a long page
+  // scrolls as smoothly as it did without the pill.
   useEffect(() => {
     let frame = 0;
     const run = () => {
@@ -101,6 +133,8 @@ export function SectionPill({ sections, accent }: SectionPillProps) {
     window.addEventListener("resize", schedule);
     const observer = new ResizeObserver(schedule);
     observer.observe(document.documentElement);
+    const bar = document.querySelector("[data-site-header]");
+    if (bar) observer.observe(bar);
     schedule();
 
     return () => {
@@ -114,25 +148,25 @@ export function SectionPill({ sections, accent }: SectionPillProps) {
   function goTo(section: PageSection) {
     const heading = document.getElementById(section.id);
     if (!heading) return;
-    const top = heading.getBoundingClientRect().top + window.scrollY;
+    const headingTop = heading.getBoundingClientRect().top + window.scrollY;
     // A heading is not focusable by itself; -1 lets it take focus without
     // joining the tab order.
     if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
     heading.focus({ preventScroll: true });
     window.scrollTo({
-      top: sectionScrollTop(top),
+      top: sectionScrollTop(headingTop),
       behavior: reducedMotion ? "auto" : "smooth",
     });
   }
 
-  if (modalOpen || !scrollable || present.length === 0) return null;
+  if (modalOpen || !scrollable || !clear || present.length === 0) return null;
 
   return (
     <nav
       aria-label="Sections of this page"
       data-section-pill=""
-      style={accent ? accentStyle(accent) : undefined}
-      className="pointer-events-none fixed bottom-4 right-5 z-30 border-2 border-border bg-card p-0"
+      style={accent ? { ...accentStyle(accent), top } : { top }}
+      className="pointer-events-none fixed right-5 z-30 border-2 border-border bg-card p-0"
     >
       <ul className="flex flex-col items-center gap-0.5">
         {present.map((section, index) => {

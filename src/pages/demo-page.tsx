@@ -13,8 +13,9 @@ import { PlayerPreviewProvider } from "@/components/player-preview";
 import { PodBanner } from "@/components/pod-banner";
 import { PodRecord } from "@/components/pod-record";
 import { PodTrophyBadges } from "@/components/pod-trophy-badges";
-import { PodStats } from "@/components/pod-stats";
+import { MostPaired, TopCommanders } from "@/components/pod-stats";
 import { SeasonCountdown } from "@/components/season-countdown";
+import { SectionHeading } from "@/components/section-heading";
 import { SectionPill } from "@/components/section-pill";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { Standings } from "@/components/standings";
@@ -156,13 +157,6 @@ export function DemoPage() {
     setSearchParams((previous) => writeHistoryChoices(previous, DEFAULT_HISTORY_CHOICES), { replace: true });
   }, [setSearchParams]);
 
-  const showOnlyGames = useCallback(
-    (playerId: string) => {
-      changeHistory({ playerId });
-    },
-    [changeHistory],
-  );
-
   const loadOverview = useCallback(async (playerId: string) => {
     const player = DEMO_PLAYERS.find((candidate) => candidate.id === playerId);
     if (!player) throw new Error("No demo player at that address.");
@@ -216,8 +210,8 @@ export function DemoPage() {
 
       <SectionPill sections={POD_PAGE_SECTIONS} />
 
-      {/* The demo pod's cover, the same banner a real pod shows. */}
-      <div className="mx-auto w-full max-w-6xl">
+      {/* The demo pod's cover, the same banner a real pod shows. The outline waits for it to pass. */}
+      <div data-section-pill-wait="" className="mx-auto w-full max-w-6xl">
         <PodBanner
           scene={DEMO_POD.banner.scene}
           figures={figures}
@@ -291,12 +285,12 @@ export function DemoPage() {
           podAccent={DEMO_SKIN.accent}
           playerHref={demoPlayerHref}
           loadOverview={loadOverview}
-          onShowOnlyGames={showOnlyGames}
         >
           <Board>
             <PodRecord
               overview={overview}
               players={DEMO_PLAYERS}
+              podAccent={DEMO_SKIN.accent}
               place={DEMO_LEADERBOARD_PLACE}
               placeStatus="ready"
               statsHref="/demo/stats"
@@ -304,13 +298,17 @@ export function DemoPage() {
           </Board>
 
           <Board>
-            <div className="grid gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
-              <section id="standings" className="min-w-0">
+            <SectionHeading bar emblem="podium" id="standings-heading">
+              {STANDINGS_NAME}
+            </SectionHeading>
+            <div className="mt-4 grid gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
+              <section id="standings" aria-labelledby="standings-heading" className="min-w-0">
                 <Standings
                   standings={standings}
                   caption={standingsCaption(allTime)}
                   unseenPlayerIds={unseenPlayerIds}
                   flashPlayerId={null}
+                  podAccent={DEMO_SKIN.accent}
                 />
               </section>
 
@@ -318,15 +316,22 @@ export function DemoPage() {
                 id="stats"
                 className="min-w-0 border-t-2 border-border pt-6 lg:border-l-2 lg:border-t-0 lg:pl-8 lg:pt-0"
               >
-                <PodStats
-                  leader={commanders[0] ?? null}
-                  pair={pairs[0] ?? null}
+                <TopCommanders
+                  leaders={commanders.slice(0, 3)}
                   players={DEMO_PLAYERS}
-                  totalGames={seasonGames.length}
                   allTime={allTime}
+                  podAccent={DEMO_SKIN.accent}
                 />
               </aside>
             </div>
+            <MostPaired
+              pair={pairs[0] ?? null}
+              totalGames={seasonGames.length}
+              allTime={allTime}
+              scene={DEMO_POD.banner.scene}
+              animate={!reducedMotion}
+              podAccent={DEMO_SKIN.accent}
+            />
           </Board>
 
           <Board id="games" className="min-w-0">
@@ -369,6 +374,7 @@ export function DemoPage() {
             trophies={DEMO_TROPHY_DATA.response}
             players={DEMO_PLAYERS}
             playerHref={demoPlayerHref}
+            podAccent={DEMO_SKIN.accent}
             onReplay={(state) => setAwardsToPlay([replayAward(state, String(Date.now()))])}
           />
         </Board>

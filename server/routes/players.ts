@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import type { CommanderCard, PlayerListResponse, PlayerResponse, PlayerStatsResponse } from "../../shared/api";
 import { computePlayerOverview } from "../../shared/stats";
 import {
-  accountCharactersFor,
+  accountCardsFor,
   accountProgressFor,
   buildGameRecord,
   buildPlayerSummary,
@@ -36,10 +36,10 @@ export function createPlayerRoutes(deps: RouteDeps) {
 
     const roster = await store.listPlayers(pod.id);
     const cards = await commanderCards(deps.commanders, commanderIdsInPlayers(roster));
-    const characters = await accountCharactersFor(store, roster);
+    const savedCards = await accountCardsFor(store, roster);
     const progress = await accountProgressFor(store, deps.accounts, roster);
     const body: PlayerListResponse = {
-      players: roster.map((player) => buildPlayerSummary(player, cards, characters, progress)),
+      players: roster.map((player) => buildPlayerSummary(player, cards, savedCards, progress)),
     };
     return c.json(body);
   });
@@ -59,10 +59,10 @@ export function createPlayerRoutes(deps: RouteDeps) {
       ...commanderIdsInPlayers(roster),
       ...commanderIdsInGames(games),
     ]);
-    const characters = await accountCharactersFor(store, roster);
+    const savedCards = await accountCardsFor(store, roster);
     const progress = await accountProgressFor(store, deps.accounts, roster);
 
-    const players = roster.map((entry) => buildPlayerSummary(entry, cards, characters, progress));
+    const players = roster.map((entry) => buildPlayerSummary(entry, cards, savedCards, progress));
     const records = games.map((game) => buildGameRecord(game, cards));
     const summary = players.find((entry) => entry.id === player.id);
     if (!summary) return notFound(c);
@@ -156,9 +156,9 @@ export function createPlayerRoutes(deps: RouteDeps) {
     if (!player) return notFound(c);
 
     const cards = await commanderCards(deps.commanders, commanderIdsInPlayers([player]));
-    const characters = await accountCharactersFor(store, [player]);
+    const savedCards = await accountCardsFor(store, [player]);
     const progress = await accountProgressFor(store, deps.accounts, [player]);
-    const body: PlayerResponse = { player: buildPlayerSummary(player, cards, characters, progress) };
+    const body: PlayerResponse = { player: buildPlayerSummary(player, cards, savedCards, progress) };
     return c.json(body);
   });
 

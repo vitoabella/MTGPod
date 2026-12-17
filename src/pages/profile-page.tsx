@@ -1,9 +1,9 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 
-import { CharacterPicker } from "@/components/character-picker";
 import { AccentPicker } from "@/components/pod-skin-picker";
-import { PodBanner, CharacterThumbnail } from "@/components/pod-banner";
+import { PlayerCardEditor } from "@/components/player-card-editor";
+import { PodBanner } from "@/components/pod-banner";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { LevelTag } from "@/components/level-tag";
 import { RateBar } from "@/components/rate-bar";
@@ -34,13 +34,11 @@ import { playTap } from "@/lib/sound";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { useReducedMotion } from "@/lib/use-reduced-motion";
 import { cn } from "@/lib/utils";
-import type { BannerCharacter, MeResponse, PlayerSummary, PodMembership } from "@shared/api";
+import type { MeResponse, PlayerCard, PlayerSummary, PodMembership } from "@shared/api";
 import { LIMITS } from "@shared/api";
 import { progressFor } from "@shared/level";
-import { CHARACTERS_BY_ID } from "@/lib/banner/characters";
 
 type ProfileStatus = "loading" | "ready" | "signedOut" | "error";
-type CharacterStatus = "idle" | "saving" | "saved" | "error";
 
 const LABEL = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft";
 const FIELD =
@@ -48,7 +46,7 @@ const FIELD =
 const FIELD_ERROR = "border-2 border-destructive px-2 py-1.5 text-[13px] leading-snug text-destructive";
 const NUMERAL = "mt-1 font-display text-5xl leading-none";
 
-/** The accent the character choices are previewed in: the look the design starts with. */
+/** The accent the player card is previewed in: the look the design starts with. */
 const PREVIEW_ACCENT = "gold";
 
 export function ProfilePage() {
@@ -58,8 +56,6 @@ export function ProfilePage() {
   const [profile, setProfile] = useState<MeResponse | null>(null);
   const [pageError, setPageError] = useState("");
   const [reload, setReload] = useState(0);
-  const [characterStatus, setCharacterStatus] = useState<CharacterStatus>("idle");
-  const [characterError, setCharacterError] = useState("");
   /** The pod whose "Edit name" form is open. One is open at a time. */
   const [editingSlug, setEditingSlug] = useState<string | null>(null);
 
@@ -96,39 +92,26 @@ export function ProfilePage() {
     return () => controller.abort();
   }, [session?.user, isPending, reload]);
 
-  /** A character is saved as soon as it is chosen. */
-  async function chooseCharacter(character: BannerCharacter | null) {
-    if (!profile || characterStatus === "saving" || character === profile.character) return;
-    setCharacterStatus("saving");
-    setCharacterError("");
-    try {
-      await api.updateMyCharacter(character);
-      setProfile((current) =>
-        current
-          ? {
-              ...current,
-              character,
-              // Each pod's banner is drawn from its roster, so the claimed name in every pod takes the new character at once.
-              pods: current.pods.map((membership) =>
-                membership.player
-                  ? {
-                      ...membership,
-                      player: { ...membership.player, character },
-                      players: membership.players.map((entry) =>
-                        entry.id === membership.player?.id ? { ...entry, character } : entry,
-                      ),
-                    }
-                  : membership,
+  /**
+   * A saved card stands for the account in every pod it has a name in, so
+   * each banner takes its new character at once.
+   */
+  function cardSaved(card: PlayerCard) {
+    setProfile((current) =>
+      current
+        ? {
+            ...current,
+            card,
+            pods: current.pods.map((membership) => ({
+              ...membership,
+              player: membership.player ? { ...membership.player, card } : membership.player,
+              players: membership.players.map((entry) =>
+                entry.id === membership.player?.id ? { ...entry, card } : entry,
               ),
-            }
-          : current,
-      );
-      setCharacterStatus("saved");
-      playTap();
-    } catch (error) {
-      setCharacterError(messageForError(error));
-      setCharacterStatus("error");
-    }
+            })),
+          }
+      : current,
+    );
   }
 
   /** A saved name replaces the old one in its pod, on the page and in the pod's banner. */
@@ -161,7 +144,7 @@ export function ProfilePage() {
           <div className="mt-5 border-2 border-foreground p-5">
             <h2 className="font-display text-2xl leading-none md:text-3xl">Sign in to see your profile</h2>
             <p className="mt-2 max-w-prose text-[15px] leading-relaxed text-ink-soft">
-              An account keeps your character, the names you have claimed and the pods you belong to. Reading a pod,
+              An account keeps your player card, the names you have claimed and the pods you belong to. Reading a pod,
               its standings and its statistics needs no account.
             </p>
             <div className="mt-4 flex flex-wrap gap-3">
@@ -179,7 +162,7 @@ export function ProfilePage() {
           </p>
         </main>
         <SiteFooter>
-          <p>MTGPod · Accounts keep a character, claimed names and pod memberships.</p>
+          <p>MTGPod · Accounts keep a player card, claimed names and pod memberships.</p>
         </SiteFooter>
       </div>
     );
@@ -197,7 +180,7 @@ export function ProfilePage() {
               onRetry={() => setReload((current) => current + 1)}
             />
           ) : (
-            <LoadingPanel label="Loading your profile" note="Reading your character, your pods and your record." />
+            <LoadingPanel label="Loading your profile" note="Reading your player card, your pods and your record." />
           )}
         </main>
       </div>
@@ -205,9 +188,14 @@ export function ProfilePage() {
   }
 
   const name = profile.user.name;
-  const characterLabel = profile.character ? (CHARACTERS_BY_ID.get(profile.character)?.label ?? "Shadow") : "Shadow";
-  // The account's own level and title, over every pod it has a name in.
-  const progress = progressFor(profile.experience, profile.ign);
+  // The account's own level and title, over every pod it has a name in, with the other facts of its player card.
+  const progress = progressFor(profile.experience, {
+    ign: profile.ign,
+    displayName: name,
+    games: profile.totals.games,
+    wins: profile.totals.wins,
+    trophies: profile.trophies,
+  });
 
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground" style={accentStyle(PREVIEW_ACCENT)}>
@@ -251,47 +239,13 @@ export function ProfilePage() {
           </div>
         </dl>
 
-        <section aria-labelledby="profile-character-heading" className="mt-8">
-          <SectionHeading id="profile-character-heading">Your character</SectionHeading>
-          <div className="mt-4 grid gap-4 md:grid-cols-[10rem_minmax(0,1fr)]">
-            <div className="border-2 border-border bg-background p-3">
-              <CharacterThumbnail
-                character={profile.character}
-                accent={PREVIEW_ACCENT}
-                className="mx-auto h-56 w-auto"
-              />
-              <p className={cn(LABEL, "mt-2 text-center text-foreground")}>{characterLabel}</p>
-            </div>
-            <div className="min-w-0">
-              <p className="max-w-prose text-[15px] leading-relaxed text-ink-soft">
-                Your character stands for you in the banner of every pod you have a name in. Only you can change it.
-              </p>
-              <p className="mt-1 max-w-prose text-[13px] leading-snug text-ink-faint">
-                For now, choose one of the ready-made characters. A tool for creating your own character is coming.
-              </p>
-              <div className="mt-4">
-                <CharacterPicker
-                  idPrefix="profile-character"
-                  character={profile.character}
-                  accent={PREVIEW_ACCENT}
-                  disabled={characterStatus === "saving"}
-                  onChoose={(character) => void chooseCharacter(character)}
-                />
-              </div>
-              <p role="status" className="mt-2 text-[13px] text-ink-faint">
-                {characterStatus === "saving"
-                  ? "Saving…"
-                  : characterStatus === "saved"
-                    ? "Your character is saved."
-                    : null}
-              </p>
-              {characterStatus === "error" ? (
-                <p role="alert" className={cn(FIELD_ERROR, "mt-2")}>
-                  {characterError}
-                </p>
-              ) : null}
-            </div>
-          </div>
+        <section aria-labelledby="profile-card-heading" className="mt-8">
+          <SectionHeading id="profile-card-heading">Your player card</SectionHeading>
+          <p className="mt-2 max-w-prose text-[15px] leading-relaxed text-ink-soft">
+            Your player card opens whenever someone hovers or presses your name in a pod, and its character stands for
+            you in the banner of every pod you have a name in. Only you can change it.
+          </p>
+          <PlayerCardEditor profile={profile} accent={PREVIEW_ACCENT} onSaved={cardSaved} />
         </section>
 
         <section aria-labelledby="profile-pods-heading" className="mt-10">
@@ -316,9 +270,6 @@ export function ProfilePage() {
               <div className="mt-4 flex flex-wrap gap-3">
                 <Button variant="pixel" size="lg" className="h-11 px-4 md:h-10" asChild>
                   <Link to="/create">Create a pod</Link>
-                </Button>
-                <Button variant="pixel-outline" size="lg" className="h-11 px-4 md:h-10" asChild>
-                  <Link to="/demo">See the demo pod</Link>
                 </Button>
               </div>
             </div>
@@ -388,7 +339,7 @@ export function ProfilePage() {
       </main>
 
       <SiteFooter>
-        <p>MTGPod · {name}&rsquo;s character, pods and record.</p>
+        <p>MTGPod · {name}&rsquo;s player card, pods and record.</p>
       </SiteFooter>
     </div>
   );

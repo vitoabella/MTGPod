@@ -11,7 +11,7 @@ import { claimTokenMatches, generateClaimToken, hashClaimToken } from "../claim-
 import type { StoredPlayer } from "../store";
 import { validateLinkIgnInput } from "../validation";
 import {
-  accountCharactersFor,
+  accountCardsFor,
   accountProgressFor,
   buildPlayerSummary,
   commanderCards,
@@ -53,9 +53,9 @@ export function createClaimRoutes(deps: RouteDeps) {
 
   async function summaryOf(player: StoredPlayer) {
     const cards = await commanderCards(deps.commanders, commanderIdsInPlayers([player]));
-    const characters = await accountCharactersFor(deps.store, [player]);
+    const savedCards = await accountCardsFor(deps.store, [player]);
     const progress = await accountProgressFor(deps.store, deps.accounts, [player]);
-    return buildPlayerSummary(player, cards, characters, progress);
+    return buildPlayerSummary(player, cards, savedCards, progress);
   }
 
   app.get("/pods/:slug/players/:playerId/claim", async (c) => {

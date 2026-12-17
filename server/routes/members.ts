@@ -9,7 +9,7 @@ import type {
 } from "../../shared/api";
 import type { StoredMember } from "../store";
 import {
-  accountCharactersFor,
+  accountCardsFor,
   accountProgressFor,
   buildPlayerSummary,
   commanderCards,
@@ -44,9 +44,9 @@ export function createMemberRoutes(deps: RouteDeps) {
     let summary: PlayerSummary | null = null;
     if (player) {
       const cards = await commanderCards(deps.commanders, commanderIdsInPlayers([player]));
-      const characters = await accountCharactersFor(store, [player]);
+      const savedCards = await accountCardsFor(store, [player]);
       const progress = await accountProgressFor(store, deps.accounts, [player]);
-      summary = buildPlayerSummary(player, cards, characters, progress);
+      summary = buildPlayerSummary(player, cards, savedCards, progress);
     }
 
     return {

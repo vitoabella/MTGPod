@@ -1,9 +1,10 @@
 import {
+  DEFAULT_PLAYER_CARD,
   isFlavorTag,
-  type BannerCharacter,
   type CommanderCard,
   type GameAward,
   type GameRecord,
+  type PlayerCard,
   type PlayerProgress,
   type PlayerSummary,
   type PodSummary,
@@ -36,16 +37,16 @@ export async function buildPodSummary(store: Store, pod: StoredPod, now: Date): 
 }
 
 /**
- * A roster name as the web app shows it. `characters` holds the saved
- * character of each account that has chosen one: a claimed name stands in its
- * pod's banner as that character. `progress` holds the level, title and
- * experience of each account behind a claimed name; an unclaimed name carries
- * none of it.
+ * A roster name as the web app shows it. `cards` holds the saved player card
+ * of each account that has one: a claimed name carries that card, or the
+ * default one until its account saves a card. `progress` holds the level,
+ * title and experience of each account behind a claimed name; an unclaimed
+ * name carries no card of an account's and no progress.
  */
 export function buildPlayerSummary(
   player: StoredPlayer,
   cards: ReadonlyMap<string, CommanderCard>,
-  characters?: ReadonlyMap<string, BannerCharacter>,
+  savedCards?: ReadonlyMap<string, PlayerCard>,
   progress?: ReadonlyMap<string, PlayerProgress>,
 ): PlayerSummary {
   return {
@@ -55,33 +56,34 @@ export function buildPlayerSummary(
     claimed: player.accountId !== null,
     tagline: player.tagline,
     accent: player.accent,
-    // An unclaimed name has no account behind it, so the shadow stands in.
-    character:
-      player.accountId !== null && characters ? (characters.get(player.accountId) ?? null) : null,
+    card:
+      player.accountId !== null && savedCards
+        ? (savedCards.get(player.accountId) ?? DEFAULT_PLAYER_CARD)
+        : null,
     progress:
       player.accountId !== null && progress ? (progress.get(player.accountId) ?? null) : null,
   };
 }
 
-/** The saved character of every account with a claimed name among these roster names. */
-export async function accountCharactersFor(
-  store: Pick<Store, "accountCharacters">,
+/** The saved player card of every account with a claimed name among these roster names. */
+export async function accountCardsFor(
+  store: Pick<Store, "accountCards">,
   players: readonly StoredPlayer[],
-): Promise<Map<string, BannerCharacter>> {
-  return store.accountCharacters(
+): Promise<Map<string, PlayerCard>> {
+  return store.accountCards(
     players.flatMap((player) => (player.accountId === null ? [] : [player.accountId])),
   );
 }
 
 /**
  * The level, title and experience of every claimed name among these roster
- * names, by account id. It costs two lookups whatever the size of the roster:
- * the accounts' IGNs, and one grouped sum of the points of every name each
- * account has claimed in every pod.
+ * names, by account id, with the facts of each account's player card: its
+ * display name, its record and its trophies over every pod. It costs the same
+ * handful of grouped lookups whatever the size of the roster.
  */
 export async function accountProgressFor(
-  store: Pick<Store, "accountPoints">,
-  accounts: Pick<Accounts, "igns">,
+  store: Pick<Store, "accountPoints" | "accountRecords" | "accountTrophyCounts">,
+  accounts: Pick<Accounts, "igns" | "profiles">,
   players: readonly StoredPlayer[],
 ): Promise<Map<string, PlayerProgress>> {
   const accountIds = [
@@ -89,15 +91,24 @@ export async function accountProgressFor(
   ];
   if (accountIds.length === 0) return new Map();
 
-  const [points, igns] = await Promise.all([
+  const [points, records, trophies, igns, profiles] = await Promise.all([
     store.accountPoints(accountIds),
+    store.accountRecords(accountIds),
+    store.accountTrophyCounts(accountIds),
     accounts.igns(accountIds),
+    accounts.profiles(accountIds),
   ]);
 
   return new Map(
     accountIds.map((accountId) => [
       accountId,
-      progressFor(points.get(accountId) ?? 0, igns.get(accountId) ?? null),
+      progressFor(points.get(accountId) ?? 0, {
+        ign: igns.get(accountId) ?? null,
+        displayName: profiles.get(accountId)?.name ?? "",
+        games: records.get(accountId)?.games ?? 0,
+        wins: records.get(accountId)?.wins ?? 0,
+        trophies: trophies.get(accountId) ?? 0,
+      }),
     ]),
   );
 }

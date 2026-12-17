@@ -2,7 +2,7 @@
 version: 1
 slug: "src-components-player-profile-tsx"
 primary_target: "src/components/pod-banner.tsx"
-related_targets: ["src/components/player-profile.tsx","src/components/banner-scene-picker.tsx","src/components/character-picker.tsx","src/pages/profile-page.tsx"]
+related_targets: ["src/components/player-profile.tsx","src/components/banner-scene-picker.tsx","src/lib/pixel/avatar.ts","src/pages/profile-page.tsx"]
 ---
 
 # MTGPod · pod banner
@@ -33,7 +33,7 @@ The demo pod: a City scene with Alex, Priya, Sam, Maya and Theo as their charact
 - Official card images are never used or altered. Commanders are never drawn as sprites.
 - Figures stand still when the system asks for reduced motion.
 - The banner is a picture and takes no text.
-- A character belongs to an account and is never set from inside a pod.
+- A character is built from the body, hair and skin of the account's player card, belongs to that account, is never set from inside a pod, and takes the accent of its name in that pod.
 - The trophy case under the player page draws only the trophies earned in this pod, as 32px badges on the same shelf the pod page uses; no unearned trophy is shown.
 
 ## Direction
@@ -42,7 +42,7 @@ An extension of the pod page inside "The High-Score Cabinet".
 
 ## Open decisions
 
-None. The single pod banner, the account's character, the member-chosen scene and Blind Eternities as the starting scene were chosen with the user. A character creation tool is decided on and not built.
+None. The single pod banner, the account's character, the member-chosen scene and Blind Eternities as the starting scene were chosen with the user. The characters are assembled from the body, hair and skin of each account's player card, a tool built with the user on 17 December 2026; the eight ready-made characters were removed at the user's decision, and an account without a saved card stands as the default character.
 
 ## Direction contract
 

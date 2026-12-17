@@ -23,6 +23,7 @@ const card = (id: string, name: string): CommanderCard => ({
   manaCost: null,
   typeLine: null,
   imageUrl: null,
+  artUrl: null,
   scryfallUri: null,
   artist: null,
   setCode: null,
@@ -33,10 +34,10 @@ const KRENKO = card("krenko", "Krenko, Mob Boss");
 const ATRAXA = card("atraxa", "Atraxa, Praetors' Voice");
 const EDGAR = card("edgar", "Edgar Markov");
 
-const alex: PlayerSummary = { id: "alex", name: "Alex", commander: EDGAR, claimed: false, tagline: null, accent: null, character: null, progress: null };
-const sam: PlayerSummary = { id: "sam", name: "Sam", commander: KRENKO, claimed: true, tagline: null, accent: null, character: null, progress: null };
-const priya: PlayerSummary = { id: "priya", name: "Priya", commander: ATRAXA, claimed: false, tagline: null, accent: null, character: null, progress: null };
-const maya: PlayerSummary = { id: "maya", name: "Maya", commander: null, claimed: false, tagline: null, accent: null, character: null, progress: null };
+const alex: PlayerSummary = { id: "alex", name: "Alex", commander: EDGAR, claimed: false, tagline: null, accent: null, card: null, progress: null };
+const sam: PlayerSummary = { id: "sam", name: "Sam", commander: KRENKO, claimed: true, tagline: null, accent: null, card: null, progress: null };
+const priya: PlayerSummary = { id: "priya", name: "Priya", commander: ATRAXA, claimed: false, tagline: null, accent: null, card: null, progress: null };
+const maya: PlayerSummary = { id: "maya", name: "Maya", commander: null, claimed: false, tagline: null, accent: null, card: null, progress: null };
 const players = [alex, sam, priya, maya];
 
 function game(

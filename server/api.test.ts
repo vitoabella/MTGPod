@@ -9,7 +9,7 @@ import type {
   CommanderSearchResponse,
   CreatePodResponse,
   GameListResponse,
-  MeCharacterResponse,
+  MeCardResponse,
   MeResponse,
   MemberListResponse,
   PlayerListResponse,
@@ -23,7 +23,7 @@ import type {
   SessionUser,
   StatsResponse,
 } from "../shared/api";
-import { LIMITS } from "../shared/api";
+import { DEFAULT_PLAYER_CARD, LIMITS, type PlayerCard } from "../shared/api";
 import type { Accounts } from "./accounts";
 import { createApp } from "./app";
 import { levelFor, progressFor, titleFor } from "../shared/level";
@@ -42,6 +42,7 @@ const atraxa: CommanderCard = {
   manaCost: "{3}{W}{U}{B}{G}",
   typeLine: "Legendary Creature — Phyrexian Angel Horror",
   imageUrl: "https://cards.scryfall.io/small/front/a/b.jpg",
+  artUrl: "https://cards.scryfall.io/art_crop/front/a/b.jpg",
   scryfallUri: "https://scryfall.com/card/2x2/205/atraxa-praetors-voice",
   artist: "Anthony Palumbo",
   setCode: "2x2",
@@ -55,6 +56,7 @@ const krenko: CommanderCard = {
   manaCost: "{2}{R}{R}",
   typeLine: "Legendary Creature — Goblin Warrior",
   imageUrl: "https://cards.scryfall.io/small/front/c/d.jpg",
+  artUrl: "https://cards.scryfall.io/art_crop/front/c/d.jpg",
   scryfallUri: "https://scryfall.com/card/m13/138/krenko-mob-boss",
   artist: "Karl Kopinski",
   setCode: "m13",
@@ -68,6 +70,7 @@ const talrand: CommanderCard = {
   manaCost: "{2}{U}{U}",
   typeLine: "Legendary Creature — Merfolk Wizard",
   imageUrl: "https://cards.scryfall.io/small/front/t/a.jpg",
+  artUrl: "https://cards.scryfall.io/art_crop/front/t/a.jpg",
   scryfallUri: "https://scryfall.com/card/m13/72/talrand-sky-summoner",
   artist: "Svetlin Velinov",
   setCode: "m13",
@@ -1580,11 +1583,13 @@ describe("levels and experience", () => {
     const experience = firstPoints + secondPoints;
 
     // The standings carry the level beside the name, and an unclaimed name carries none.
+    // The same facts fill the card: Ana's two games and two wins over both pods, and the four player trophies they earned.
+    const account = { ign: "alice", displayName: "Alice", games: 2, wins: 2, trophies: 4 };
     const stats = await asJson<StatsResponse>(
       await request(app, `/api/pods/${first.pod.slug}/stats?season=all`),
     );
     const row = stats.standings.find((entry) => entry.player.id === firstAna.id);
-    expect(row?.player.progress).toEqual(progressFor(experience, "alice"));
+    expect(row?.player.progress).toEqual(progressFor(experience, account));
     expect(row?.player.progress?.level).toBe(levelFor(experience));
     expect(row?.player.progress?.title).toBe(titleFor(levelFor(experience)));
     const unclaimed = stats.standings.find((entry) => entry.player.name === "Ben");
@@ -1594,7 +1599,7 @@ describe("levels and experience", () => {
     const page = await asJson<PlayerStatsResponse>(
       await request(app, `/api/pods/${first.pod.slug}/players/${firstAna.id}/stats`),
     );
-    expect(page.stats.player.progress).toEqual(progressFor(experience, "alice"));
+    expect(page.stats.player.progress).toEqual(progressFor(experience, account));
 
     // The whole roster carries it too, and the profile's own figure is the same sum.
     const list = await roster(app, first.pod.slug);
@@ -1767,10 +1772,11 @@ describe("my profile", () => {
     expect(response.status).toBe(200);
     const body = await asJson<MeResponse>(response);
     expect(body.user).toEqual(USERS.alice);
-    expect(body.character).toBeNull();
+    // Until the account saves a card, it carries the default one.
+    expect(body.card).toEqual(DEFAULT_PLAYER_CARD);
     expect(body.pods.map((entry) => entry.pod.slug)).toEqual([second.pod.slug, first.pod.slug]);
     expect(body.pods[0]?.role).toBeNull();
-    expect(body.pods[0]?.player).toMatchObject({ id: claimedPlayer.id, claimed: true, character: null });
+    expect(body.pods[0]?.player).toMatchObject({ id: claimedPlayer.id, claimed: true, card: DEFAULT_PLAYER_CARD });
     // Each pod comes with its roster and its banner, so the profile can draw the banner.
     expect(body.pods[0]?.players.map((player) => player.name)).toEqual(["Ana", "Ben", "Cyd"]);
     expect(body.pods[0]?.pod.banner).toEqual({ scene: "void" });
@@ -1784,7 +1790,8 @@ describe("my profile", () => {
       user: USERS.cara,
       ign: "cara-99",
       experience: 0,
-      character: null,
+      card: DEFAULT_PLAYER_CARD,
+      trophies: 0,
       totals: { games: 0, wins: 0, rate: 0 },
       pods: [],
     });
@@ -1824,35 +1831,74 @@ describe("my profile", () => {
     expect(recordIn[first.pod.slug]).toEqual({ games: 2, wins: 1, rate: 0.5 });
     expect(recordIn[second.pod.slug]).toEqual({ games: 1, wins: 1, rate: 1 });
     expect(body.totals).toEqual({ games: 3, wins: 2, rate: 2 / 3 });
+
+    // The profile counts every trophy the account's names earned, in both pods, and nobody else's.
+    let earned = 0;
+    for (const [created, players] of [
+      [first, firstPlayers],
+      [second, secondPlayers],
+    ] as const) {
+      const trophies = await asJson<PodTrophiesResponse>(
+        await request(app, `/api/pods/${created.pod.slug}/trophies`),
+      );
+      // Ana, the first name on each roster, is the one Alice claimed there.
+      earned += trophies.awards.filter((award) => award.owner === "player" && award.playerId === players[0]?.id).length;
+    }
+    expect(earned).toBeGreaterThan(0);
+    expect(body.trophies).toBe(earned);
   });
 
-  it("lets only the signed-in account choose its own character", async () => {
+  it("lets only the signed-in account save its own player card, as a whole", async () => {
     const { app } = setup();
+    const card: PlayerCard = {
+      body: "slim",
+      hair: "spiky",
+      skin: "green",
+      art: "mountain",
+      colors: ["R", "G"],
+      flavor: "Krenko was merely a warm-up.",
+    };
 
-    const anonymous = await patch(app, "/api/me", { character: "goblin" });
+    const anonymous = await patch(app, "/api/me", { card });
     expect(anonymous.status).toBe(401);
     expect((await asJson<ApiError>(anonymous)).code).toBe("sign_in_required");
 
-    const set = await patch(app, "/api/me", { character: "goblin" }, asUser("alice"));
-    expect(set.status).toBe(200);
-    expect(await asJson<MeCharacterResponse>(set)).toEqual({ character: "goblin" });
-    expect(
-      (await asJson<MeResponse>(await request(app, "/api/me", { headers: asUser("alice") }))).character,
-    ).toBe("goblin");
+    const saved = await patch(app, "/api/me", { card }, asUser("alice"));
+    expect(saved.status).toBe(200);
+    expect(await asJson<MeCardResponse>(saved)).toEqual({ card });
+    expect((await asJson<MeResponse>(await request(app, "/api/me", { headers: asUser("alice") }))).card).toEqual(
+      card,
+    );
 
-    // Another account's character is its own.
-    expect(
-      (await asJson<MeResponse>(await request(app, "/api/me", { headers: asUser("bob") }))).character,
-    ).toBeNull();
+    // Another account's card stays the default until it saves its own.
+    expect((await asJson<MeResponse>(await request(app, "/api/me", { headers: asUser("bob") }))).card).toEqual(
+      DEFAULT_PLAYER_CARD,
+    );
 
-    // A new choice replaces the old one.
-    const again = await patch(app, "/api/me", { character: "elf" }, asUser("alice"));
-    expect(await asJson<MeCharacterResponse>(again)).toEqual({ character: "elf" });
+    // A new card replaces the old one, every part of it.
+    const again = await patch(app, "/api/me", { card: { ...card, hair: "bald", flavor: null } }, asUser("alice"));
+    expect(await asJson<MeCardResponse>(again)).toEqual({ card: { ...card, hair: "bald", flavor: null } });
+
+    // The mana colors come back once each and in the order of a cost; an empty flavor text is kept as null.
+    const ordered = await patch(
+      app,
+      "/api/me",
+      { card: { ...card, colors: ["G", "R", "G"], flavor: "   " } },
+      asUser("alice"),
+    );
+    expect(await asJson<MeCardResponse>(ordered)).toEqual({ card: { ...card, colors: ["R", "G"], flavor: null } });
 
     for (const [body, field] of [
-      [{ character: "dragon" }, "character"],
-      [{ character: 7 }, "character"],
-      [{}, "character"],
+      [{ card: { ...card, body: "giant" } }, "card.body"],
+      [{ card: { ...card, hair: 7 } }, "card.hair"],
+      [{ card: { ...card, skin: "gold" } }, "card.skin"],
+      [{ card: { ...card, art: "moon" } }, "card.art"],
+      [{ card: { ...card, colors: "R" } }, "card.colors"],
+      [{ card: { ...card, colors: ["R", "X"] } }, "card.colors"],
+      [{ card: { ...card, flavor: "x".repeat(LIMITS.cardFlavor + 1) } }, "card.flavor"],
+      [{ card: { ...card, flavor: 7 } }, "card.flavor"],
+      [{ character: "goblin" }, "card"],
+      [{ card: "goblin" }, "card"],
     ] as const) {
       const response = await patch(app, "/api/me", body, asUser("alice"));
       expect(response.status).toBe(400);
@@ -1862,55 +1908,53 @@ describe("my profile", () => {
     expect(notAnObject.status).toBe(400);
     expect((await asJson<ApiError>(notAnObject)).fields).toHaveProperty("body");
 
-    // A refused request left the character as it was.
-    expect(
-      (await asJson<MeResponse>(await request(app, "/api/me", { headers: asUser("alice") }))).character,
-    ).toBe("elf");
-
-    // Null returns to the shadow with a question mark.
-    const cleared = await patch(app, "/api/me", { character: null }, asUser("alice"));
-    expect(cleared.status).toBe(200);
-    expect(await asJson<MeCharacterResponse>(cleared)).toEqual({ character: null });
-    expect(
-      (await asJson<MeResponse>(await request(app, "/api/me", { headers: asUser("alice") }))).character,
-    ).toBeNull();
+    // A refused request left the card as it was.
+    expect((await asJson<MeResponse>(await request(app, "/api/me", { headers: asUser("alice") }))).card).toEqual({
+      ...card,
+      flavor: null,
+    });
   });
 
-  it("stands a claimed name in its pod as its account's character, and an unclaimed name as no one", async () => {
+  it("carries a claimed name's card into its pod, and leaves an unclaimed name without one", async () => {
     const { app } = setup();
     const created = await createPod(app);
     const slug = created.pod.slug;
     const players = (await roster(app, slug)).players;
     const ben = players[1];
     if (!ben) throw new Error("missing Ben");
+    const card: PlayerCard = { ...DEFAULT_PLAYER_CARD, skin: "violet", colors: ["U", "B"] };
 
-    // Before anyone has a character, every name is a shadow.
-    expect(players.map((player) => player.character)).toEqual([null, null, null]);
+    // Nobody has claimed a name, so no name carries a card.
+    expect(players.map((player) => player.card)).toEqual([null, null, null]);
 
     const token = await makeClaimLink(app, slug, ben.id, owner(created.ownerToken));
     await post(app, `/api/pods/${slug}/players/${ben.id}/claim`, {}, {
       ...asUser("bob"),
       ...claimHeader(token),
     });
-    expect((await asJson<MeResponse>(await request(app, "/api/me", { headers: asUser("bob") }))).character).toBeNull();
-    expect((await roster(app, slug)).players.map((player) => player.character)).toEqual([null, null, null]);
+    // A claimed name carries the default card until its account saves one.
+    expect((await roster(app, slug)).players.map((player) => player.card)).toEqual([
+      null,
+      DEFAULT_PLAYER_CARD,
+      null,
+    ]);
 
-    await patch(app, "/api/me", { character: "goblin" }, asUser("bob"));
+    await patch(app, "/api/me", { card }, asUser("bob"));
 
-    // The roster, the player's page and the profile all show Ben as Bob's character.
-    expect((await roster(app, slug)).players.map((player) => player.character)).toEqual([null, "goblin", null]);
+    // The roster, the player's page and the profile all show Ben with Bob's card.
+    expect((await roster(app, slug)).players.map((player) => player.card)).toEqual([null, card, null]);
     const stats = await asJson<PlayerStatsResponse>(await request(app, `/api/pods/${slug}/players/${ben.id}/stats`));
-    expect(stats.stats.player).toMatchObject({ name: "Ben", claimed: true, character: "goblin" });
+    expect(stats.stats.player).toMatchObject({ name: "Ben", claimed: true, card });
     const profile = await asJson<MeResponse>(await request(app, "/api/me", { headers: asUser("bob") }));
-    expect(profile.pods[0]?.player).toMatchObject({ id: ben.id, character: "goblin" });
-    expect(profile.pods[0]?.players.map((player) => player.character)).toEqual([null, "goblin", null]);
+    expect(profile.pods[0]?.player).toMatchObject({ id: ben.id, card });
+    expect(profile.pods[0]?.players.map((player) => player.card)).toEqual([null, card, null]);
 
-    // Another account's choice never reaches Ben.
-    await patch(app, "/api/me", { character: "elf" }, asUser("alice"));
-    expect((await roster(app, slug)).players.map((player) => player.character)).toEqual([null, "goblin", null]);
+    // Another account's card never reaches Ben.
+    await patch(app, "/api/me", { card: { ...card, skin: "sage" } }, asUser("alice"));
+    expect((await roster(app, slug)).players.map((player) => player.card)).toEqual([null, card, null]);
 
-    // Nobody may set a roster name's character in the pod: it belongs to the account.
-    const refused = await patch(app, `/api/pods/${slug}/players/${ben.id}`, { bannerCharacter: "knight" }, owner(created.ownerToken));
+    // Nobody may set a roster name's card in the pod: it belongs to the account.
+    const refused = await patch(app, `/api/pods/${slug}/players/${ben.id}`, { card }, owner(created.ownerToken));
     expect(refused.status).toBe(400);
   });
 });
@@ -2087,6 +2131,32 @@ describe("commander sets and pages", () => {
     const players = await roster(app, created.pod.slug);
     expect(players.players[0]?.commander?.imageUrl).toBe(atraxa.imageUrl);
     expect(players.players[0]?.commander?.scryfallUri).toBe(atraxa.scryfallUri);
+    expect(players.players[0]?.commander?.artUrl).toBe(atraxa.artUrl);
+  });
+
+  it("catches up a cache row that has a picture but no art, and leaves a card without pictures alone", async () => {
+    const { app, store, scryfall } = setup();
+    const fake = scryfall as FakeScryfall;
+    const created = await createPod(app);
+
+    // A row cached before the art was kept: it has the whole card's picture.
+    await store.saveCommander({ ...atraxa, artUrl: null });
+    const lookupsBefore = fake.lookups.length;
+
+    const after = await roster(app, created.pod.slug);
+    expect(after.players[0]?.commander?.artUrl).toBe(atraxa.artUrl);
+    expect(fake.lookups.length).toBe(lookupsBefore + 1);
+
+    // The row is up to date now, so it is not fetched again.
+    await roster(app, created.pod.slug);
+    expect(fake.lookups.length).toBe(lookupsBefore + 1);
+
+    // A card Scryfall has no picture of is complete as it is.
+    await store.saveCommander({ ...krenko, imageUrl: null, artUrl: null });
+    const secondLookups = fake.lookups.length;
+    const rosterAgain = await roster(app, created.pod.slug);
+    expect(rosterAgain.players[1]?.commander?.artUrl).toBeNull();
+    expect(fake.lookups.length).toBe(secondLookups);
   });
 });
 
@@ -2192,11 +2262,11 @@ describe("the player's page details", () => {
       expect(error.fields).toHaveProperty(field);
     }
 
-    // The banner's scene belongs to the pod and the character to the account,
+    // The banner's scene belongs to the pod and the player card to the account,
     // so neither can be set on a roster name, not even by the owner.
     for (const body of [
       { bannerScene: "city" },
-      { bannerCharacter: "goblin" },
+      { card: DEFAULT_PLAYER_CARD },
       { showcaseCommanderCardIds: [krenko.id] },
     ]) {
       const response = await patch(app, url, body, key);
@@ -2216,7 +2286,7 @@ describe("the player's page details", () => {
     const after = (await roster(app, created.pod.slug)).players.find(
       (entry) => entry.id === ben?.id,
     );
-    expect(after).toMatchObject({ tagline: null, accent: null, character: null });
+    expect(after).toMatchObject({ tagline: null, accent: null, card: null });
   });
 
   it("lets the claimed account dress its name but not rename it without a role", async () => {

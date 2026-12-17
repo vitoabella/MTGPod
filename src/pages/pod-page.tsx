@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useParams, useSearchParams } from "react-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate, useParams, useSearchParams } from "react-router";
 
 import { AddPlayerDialog } from "@/components/add-player-dialog";
 import { AwardScreen } from "@/components/awards/award-screen";
@@ -17,9 +17,10 @@ import { PodBanner } from "@/components/pod-banner";
 import { PodRecord } from "@/components/pod-record";
 import { PodTrophyBadges } from "@/components/pod-trophy-badges";
 import { PlayerPreviewProvider } from "@/components/player-preview";
-import { PodStats } from "@/components/pod-stats";
+import { MostPaired, TopCommanders } from "@/components/pod-stats";
 import { RecordGameDialog } from "@/components/record-game-dialog";
 import { SeasonCountdown } from "@/components/season-countdown";
+import { SectionHeading } from "@/components/section-heading";
 import { SectionPill } from "@/components/section-pill";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { Standings } from "@/components/standings";
@@ -27,6 +28,7 @@ import { TrophyCase } from "@/components/trophy-case";
 import { ErrorPanel, LoadingPanel, MissingScreen } from "@/components/status-panels";
 import { Button } from "@/components/ui/button";
 import { api, isApiRequestError, messageForError } from "@/lib/api";
+import { boardMovement, preferMovement, type BoardMovement } from "@/lib/board-movement";
 import { playerPagePath } from "@/lib/claim-token";
 import {
   DEFAULT_HISTORY_CHOICES,
@@ -115,6 +117,7 @@ export function PodPage() {
   const params = useParams<{ slug: string }>();
   const slug = params.slug ?? "";
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
 
   const [ownerKey, setOwnerKey] = useState<string | null>(() => {
     if (slug) adoptFragment(slug);
@@ -152,6 +155,9 @@ export function PodPage() {
   const [trophyError, setTrophyError] = useState("");
   const [trophyReload, setTrophyReload] = useState(0);
   const [awardsToPlay, setAwardsToPlay] = useState<TrophyAwardEvent[]>([]);
+  /** The climb the last award hands over to, once the board has been read after a save. */
+  const [pendingClimb, setPendingClimb] = useState<BoardMovement | null>(null);
+  const pendingClimbRef = useRef<Promise<BoardMovement | null> | null>(null);
 
   const [overview, setOverview] = useState<PodOverviewResponse["overview"] | null>(null);
   const [overviewStatus, setOverviewStatus] = useState<"loading" | "ready" | "error">("loading");
@@ -223,13 +229,6 @@ export function PodPage() {
     playTap();
     setSearchParams((previous) => writeHistoryChoices(previous, DEFAULT_HISTORY_CHOICES), { replace: true });
   }, [setSearchParams]);
-
-  const showOnlyGames = useCallback(
-    (playerId: string) => {
-      changeHistory({ playerId });
-    },
-    [changeHistory],
-  );
 
   const loadOverview = useCallback(
     (playerId: string): Promise<PlayerOverview> =>
@@ -475,7 +474,8 @@ export function PodPage() {
   );
 
   const topPair = stats?.pairs[0] ?? null;
-  const leader = stats?.commanders[0] ?? null;
+  // The three commanders with the most wins stand on the podium beside the standings.
+  const topCommanders = stats?.commanders.slice(0, 3) ?? [];
   // The standings and the two figures beside them cover one season, or every season for All time.
   const allTime = isAllTime(seasonId);
 
@@ -563,7 +563,19 @@ export function PodPage() {
     }
   }
 
+  /** Both boards as they stand now. A board that cannot be read is null, and the climb simply does not follow. */
+  async function readBoards(): Promise<{ all: LeaderboardResponse | null; season: LeaderboardResponse | null }> {
+    const [all, season] = await Promise.allSettled([api.getLeaderboard("all"), api.getLeaderboard("season")]);
+    return {
+      all: all.status === "fulfilled" ? all.value : null,
+      season: season.status === "fulfilled" ? season.value : null,
+    };
+  }
+
   async function handleSaveGame(body: SaveGameRequest, draft: GameSaveDraft): Promise<SaveGameResponse> {
+    // The board as it stands before the save, so the climb can tell what the save changed.
+    setPendingClimb(null);
+    const before = await readBoards();
     const response = editingGame
       ? await api.updateGame(slug, editingGame.id, body, ownerKey)
       : await api.saveGame(slug, body, ownerKey, { idempotencyKey: draft.idempotencyKey });
@@ -580,6 +592,18 @@ export function PodPage() {
     setJustSavedGameId(response.game.id);
     setRecording(false);
     setEditingGame(null);
+
+    // The board is read again while the awards play. If the pod's points grew and
+    // its place rose, the last award hands over to the board's climb.
+    pendingClimbRef.current = readBoards().then((after) => {
+      const movement = preferMovement([
+        boardMovement(before.season, after.season, slug),
+        boardMovement(before.all, after.all, slug),
+      ]);
+      setPendingClimb(movement);
+      return movement;
+    });
+
     return response;
   }
 
@@ -718,8 +742,8 @@ export function PodPage() {
 
       <SectionPill sections={POD_PAGE_SECTIONS} />
 
-      {/* The pod's banner is its cover: the full width of the page, with the pod's name under it. */}
-      <div className="mx-auto w-full max-w-6xl">
+      {/* The pod's banner is its cover: the full width of the page, with the pod's name under it. The outline waits for it to pass. */}
+      <div data-section-pill-wait="" className="mx-auto w-full max-w-6xl">
         <PodBanner
           scene={pod.banner.scene}
           figures={figures}
@@ -904,7 +928,6 @@ export function PodPage() {
           podAccent={skin.accent}
           playerHref={playerHref}
           loadOverview={loadOverview}
-          onShowOnlyGames={showOnlyGames}
         >
           <Board>
             {overviewStatus === "loading" && !overview ? (
@@ -919,6 +942,7 @@ export function PodPage() {
               <PodRecord
                 overview={overview}
                 players={players}
+                podAccent={skin.accent}
                 place={place}
                 placeStatus={placeStatus}
                 statsHref={`${podPath(slug)}/stats`}
@@ -927,35 +951,58 @@ export function PodPage() {
           </Board>
 
           <Board>
+            <SectionHeading bar emblem="podium" id="standings-heading">
+              {STANDINGS_NAME}
+            </SectionHeading>
             {seasonStatus === "loading" && !stats ? (
-              <LoadingPanel
-                label={allTime ? "Loading every season" : "Loading the season"}
-                note={allTime ? "Pulling every game and the standings over all of them." : "Pulling the games and standings for this season."}
-              />
-            ) : seasonStatus === "error" ? (
-              <ErrorPanel
-                title={allTime ? "All time did not load" : "This season did not load"}
-                message={seasonError}
-                onRetry={retrySeason}
-              />
-            ) : (
-              <div className="grid gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
-                <section id="standings" className="min-w-0">
-                  <Standings
-                    standings={stats?.standings ?? []}
-                    caption={standingsCaption(allTime)}
-                    unseenPlayerIds={unseenPlayerIds}
-                    flashPlayerId={flashPlayerId}
-                  />
-                </section>
-
-                <aside
-                  id="stats"
-                  className="min-w-0 border-t-2 border-border pt-6 lg:border-l-2 lg:border-t-0 lg:pl-8 lg:pt-0"
-                >
-                  <PodStats leader={leader} pair={topPair} players={players} totalGames={gameCount} allTime={allTime} />
-                </aside>
+              <div className="mt-4">
+                <LoadingPanel
+                  label={allTime ? "Loading every season" : "Loading the season"}
+                  note={allTime ? "Pulling every game and the standings over all of them." : "Pulling the games and standings for this season."}
+                />
               </div>
+            ) : seasonStatus === "error" ? (
+              <div className="mt-4">
+                <ErrorPanel
+                  title={allTime ? "All time did not load" : "This season did not load"}
+                  message={seasonError}
+                  onRetry={retrySeason}
+                />
+              </div>
+            ) : (
+              <>
+                <div className="mt-4 grid gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
+                  <section id="standings" aria-labelledby="standings-heading" className="min-w-0">
+                    <Standings
+                      standings={stats?.standings ?? []}
+                      caption={standingsCaption(allTime)}
+                      unseenPlayerIds={unseenPlayerIds}
+                      flashPlayerId={flashPlayerId}
+                      podAccent={skin.accent}
+                    />
+                  </section>
+
+                  <aside
+                    id="stats"
+                    className="min-w-0 border-t-2 border-border pt-6 lg:border-l-2 lg:border-t-0 lg:pl-8 lg:pt-0"
+                  >
+                    <TopCommanders
+                      leaders={topCommanders}
+                      players={players}
+                      allTime={allTime}
+                      podAccent={skin.accent}
+                    />
+                  </aside>
+                </div>
+                <MostPaired
+                  pair={topPair}
+                  totalGames={gameCount}
+                  allTime={allTime}
+                  scene={pod.banner.scene}
+                  animate={!reducedMotion}
+                  podAccent={skin.accent}
+                />
+              </>
             )}
           </Board>
 
@@ -1022,6 +1069,7 @@ export function PodPage() {
               trophies={trophies}
               players={players}
               playerHref={playerHref}
+              podAccent={skin.accent}
               onReplay={(state) => setAwardsToPlay([replayAward(state, String(Date.now()))])}
             />
           ) : null}
@@ -1060,7 +1108,22 @@ export function PodPage() {
       ) : null}
 
       {awardsToPlay.length > 0 ? (
-        <AwardScreen awards={awardsToPlay} players={players} onDone={() => setAwardsToPlay([])} />
+        <AwardScreen
+          awards={awardsToPlay}
+          players={players}
+          finishLabel={pendingClimb ? "See the board" : undefined}
+          onDone={(reason) => {
+            setAwardsToPlay([]);
+            // The climb follows only a show watched to the end; skipping returns to the pod.
+            const pending = pendingClimbRef.current;
+            pendingClimbRef.current = null;
+            setPendingClimb(null);
+            if (reason !== "finished" || !pending) return;
+            void pending.then((climb) => {
+              if (climb) navigate("/leaderboard", { state: { movement: climb } });
+            });
+          }}
+        />
       ) : null}
 
       <ConfirmDialog

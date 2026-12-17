@@ -34,7 +34,7 @@ The demo pod at 390, 768 and 1440 pixels: Alex and Priya carry their levels besi
 - "Next level" reads as "100 to level 25", so the figure needs no sentence.
 - The IGN is shown in the casing its person typed; without one the fact is left out.
 - Experience is the trophy points of every name the account has claimed, over every pod, so the figure can exceed this pod's own points.
-- The page's four sections — seasons, most shared table, commanders and the trophy case — also stand in the floating outline at the bottom-right corner, which keeps a 52px right lane on the page below 960px.
+- The page's four sections — seasons, most shared table, commanders and the trophy case — also stand in the floating outline at the top right, under the top bar, which keeps a 52px right lane on the page below 960px.
 
 ## Direction
 

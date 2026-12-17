@@ -18,7 +18,7 @@ import {
 import { lastBracket } from "../../shared/bracket";
 import { computePodTrophies } from "../trophies";
 import {
-  accountCharactersFor,
+  accountCardsFor,
   accountProgressFor,
   buildGameRecord,
   buildPodSummary,
@@ -181,9 +181,9 @@ export function createPodRoutes(deps: RouteDeps) {
     ]);
 
     // Statistics stay public even for a private pod; its game log does not.
-    const characters = await accountCharactersFor(store, roster);
+    const savedCards = await accountCardsFor(store, roster);
     const progress = await accountProgressFor(store, deps.accounts, roster);
-    const players = roster.map((player) => buildPlayerSummary(player, cards, characters, progress));
+    const players = roster.map((player) => buildPlayerSummary(player, cards, savedCards, progress));
     const records = games.map((game) => buildGameRecord(game, cards));
 
     const body: StatsResponse = {
@@ -220,9 +220,9 @@ export function createPodRoutes(deps: RouteDeps) {
       ...commanderIdsInGames(games),
     ]);
 
-    const characters = await accountCharactersFor(store, roster);
+    const savedCards = await accountCardsFor(store, roster);
     const progress = await accountProgressFor(store, deps.accounts, roster);
-    const players = roster.map((player) => buildPlayerSummary(player, cards, characters, progress));
+    const players = roster.map((player) => buildPlayerSummary(player, cards, savedCards, progress));
     const records = games.map((game) => buildGameRecord(game, cards));
     // The pod's trophies, and how many pods hold each of them, for the rarest plaque.
     const trophies = await computePodTrophies(store, pod, at);
@@ -249,9 +249,9 @@ export function createPodRoutes(deps: RouteDeps) {
       ...commanderIdsInGames(games),
     ]);
 
-    const characters = await accountCharactersFor(store, roster);
+    const savedCards = await accountCardsFor(store, roster);
     const progress = await accountProgressFor(store, deps.accounts, roster);
-    const players = roster.map((player) => buildPlayerSummary(player, cards, characters, progress));
+    const players = roster.map((player) => buildPlayerSummary(player, cards, savedCards, progress));
     const records = games.map((game) => buildGameRecord(game, cards));
 
     const body: PodStatisticsResponse = {

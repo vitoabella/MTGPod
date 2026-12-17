@@ -1,10 +1,11 @@
 import { Hono } from "hono";
 
-import type { MeCharacterResponse, MeResponse, PodMembership, SessionUser } from "../../shared/api";
+import type { MeCardResponse, MeResponse, PodMembership, SessionUser } from "../../shared/api";
+import { DEFAULT_PLAYER_CARD } from "../../shared/api";
 import { combineRecords, computePlayerOverview, recordOf } from "../../shared/stats";
 import { validateUpdateMeInput } from "../validation";
 import {
-  accountCharactersFor,
+  accountCardsFor,
   accountProgressFor,
   buildGameRecord,
   buildPlayerSummary,
@@ -28,10 +29,13 @@ export function createMeRoutes(deps: RouteDeps) {
       ...claimed.map((player) => player.podId),
     ]);
     const pods = await store.findPodsByIds([...podIds]);
-    const profile = await store.findAccountProfile(user.id);
+    const savedCard = await store.findAccountCard(user.id);
     // The account's own handle and experience, over every pod at once.
     const accountIgns = await deps.accounts.igns([user.id]);
-    const accountExperience = await store.accountPoints([user.id]);
+    const [accountExperience, accountTrophies] = await Promise.all([
+      store.accountPoints([user.id]),
+      store.accountTrophyCounts([user.id]),
+    ]);
 
     const items: PodMembership[] = [];
     // Newest pod first, whether the account joined it or only claimed a name there.
@@ -45,10 +49,10 @@ export function createMeRoutes(deps: RouteDeps) {
         ...commanderIdsInPlayers(roster),
         ...commanderIdsInGames(games),
       ]);
-      const characters = await accountCharactersFor(store, roster);
+      const savedCards = await accountCardsFor(store, roster);
       const progress = await accountProgressFor(store, deps.accounts, roster);
 
-      const players = roster.map((entry) => buildPlayerSummary(entry, cards, characters, progress));
+      const players = roster.map((entry) => buildPlayerSummary(entry, cards, savedCards, progress));
       const summary = player ? players.find((entry) => entry.id === player.id) : undefined;
       items.push({
         pod: await buildPodSummary(store, pod, now()),
@@ -72,7 +76,9 @@ export function createMeRoutes(deps: RouteDeps) {
       user,
       ign: accountIgns.get(user.id) ?? null,
       experience: accountExperience.get(user.id) ?? 0,
-      character: profile?.character ?? null,
+      // Until the account saves a card, the default one stands for it.
+      card: savedCard?.card ?? DEFAULT_PLAYER_CARD,
+      trophies: accountTrophies.get(user.id) ?? 0,
       totals: combineRecords(items.flatMap((item) => (item.record ? [item.record] : []))),
       pods: items,
     };
@@ -86,7 +92,7 @@ export function createMeRoutes(deps: RouteDeps) {
     return c.json(body);
   });
 
-  /** Sets the signed-in account's character. Nobody else may change it. */
+  /** Saves the signed-in account's player card. Nobody else may change it. */
   app.patch("/me", async (c) => {
     const user = await deps.accounts.sessionUser(c.req.raw.headers);
     if (!user) return signInRequired(c);
@@ -94,8 +100,8 @@ export function createMeRoutes(deps: RouteDeps) {
     const draft = validateUpdateMeInput(await readJson(c));
     if (!draft.ok) return invalid(c, draft.fields);
 
-    await store.setAccountCharacter(user.id, draft.value, now());
-    const body: MeCharacterResponse = { character: draft.value };
+    await store.setAccountCard(user.id, draft.value, now());
+    const body: MeCardResponse = { card: draft.value };
     return c.json(body);
   });
 

@@ -7,27 +7,37 @@
  * along the bottom edge. A locked trophy is a closed plate with no motif.
  *
  * Everything is data: `badgeFor` turns a trophy id and step into runs of
- * colored cells, which the component draws as plain SVG rectangles.
+ * colored cells, which the component draws as plain SVG rectangles. The same
+ * motifs serve as the app's glyphs (`motifCells`), drawn in whatever inks a
+ * place asks for.
  */
 
-/** Colors come from the design tokens in `src/index.css` and the five mana colors. */
-const CREAM = "#f4efdc";
-const SOFT = "#cfc8ad";
-const FAINT = "#a6a08a";
-const GOLD = "#f2c14e";
-const AMBER = "#f2a93b";
-const RED = "#ef4b3a";
-const BLUE = "#3b9ae1";
-const GREEN = "#3fa65b";
-const WHITE = "#f1ead0";
-const BLACK = "#1d1b22";
-const DEEP = "#0a0a0f";
-const PLATE = "#12121a";
-const CELL = "#262631";
-const RULE = "#2a2a33";
+import { PALETTE } from "@/lib/pixel/palette";
+
+/** The palette's colors, under the names the motifs were drawn with. */
+const CREAM = PALETTE.cream;
+const SOFT = PALETTE.soft;
+const FAINT = PALETTE.faint;
+const GOLD = PALETTE.gold;
+const AMBER = PALETTE.amber;
+const RED = PALETTE.manaR;
+const BLUE = PALETTE.manaU;
+const GREEN = PALETTE.manaG;
+const WHITE = PALETTE.manaW;
+const BLACK = PALETTE.black;
+const DEEP = PALETTE.deep;
+const PLATE = PALETTE.panel;
+const RULE = PALETTE.cell;
 
 /** The letters a motif may use. `.` leaves the plate showing. */
 export type BadgeLetter = "a" | "p" | "h" | "q" | "d" | "w" | "u" | "b" | "r" | "g" | ".";
+
+/**
+ * The ink each letter of a motif is drawn with. A letter left out, or mapped
+ * to an empty color, leaves its cell open, so one motif can be drawn in a
+ * full palette or as a one-color stamp.
+ */
+export type BadgeInks = Partial<Record<BadgeLetter, string>>;
 
 export type BadgeSpec = {
   /** Twelve rows of twelve letters. `a` is the step's accent. */
@@ -593,6 +603,45 @@ export function clampTier(tier: number, stepCount: number): number {
   return Math.min(Math.max(0, Math.floor(tier)), count - 1);
 }
 
+/** The inks a motif's letters take when it is drawn as a badge at one step. */
+export function badgeInks(spec: BadgeSpec, accent: string): BadgeInks {
+  return {
+    a: accent,
+    p: spec.primary,
+    h: spec.highlight,
+    q: spec.secondary,
+    d: spec.deep,
+    w: WHITE,
+    u: BLUE,
+    b: BLACK,
+    r: RED,
+    g: GREEN,
+  };
+}
+
+/**
+ * A motif as runs of colored cells on its own 12 by 12 grid, top-left cell
+ * first. A letter with no ink, or a ".", leaves its cell open.
+ */
+export function motifCells(spec: Pick<BadgeSpec, "motif">, inks: BadgeInks): BadgeCell[] {
+  const cells: BadgeCell[] = [];
+  spec.motif.forEach((row, y) => {
+    for (let x = 0; x < row.length; ) {
+      const letter = row[x];
+      const color = letter && letter !== "." ? inks[letter as BadgeLetter] : undefined;
+      if (!color) {
+        x += 1;
+        continue;
+      }
+      let w = 1;
+      while (x + w < row.length && inks[row[x + w] as BadgeLetter] === color && row[x + w] !== ".") w += 1;
+      cells.push({ x, y, w, color });
+      x += w;
+    }
+  });
+  return cells;
+}
+
 /**
  * Turn a trophy and step into runs of colored cells on a 16 by 16 plate.
  * Runs keep the SVG small: one rectangle per stretch of one color.
@@ -625,10 +674,10 @@ export function badgeFor(trophyId: string, tier = 0, locked = false): BadgeDrawi
       set(15, i, RULE);
     }
     for (let i = 2; i < 14; i += 1) {
-      set(i, 2, CELL);
-      set(i, 13, CELL);
-      set(2, i, CELL);
-      set(13, i, CELL);
+      set(i, 2, BLACK);
+      set(i, 13, BLACK);
+      set(2, i, BLACK);
+      set(13, i, BLACK);
     }
   } else {
     // The frame carries the step's accent.
@@ -646,27 +695,9 @@ export function badgeFor(trophyId: string, tier = 0, locked = false): BadgeDrawi
       set(14, i, DEEP);
     }
 
-    const ink: Record<string, string> = {
-      a: accent,
-      p: spec.primary,
-      h: spec.highlight,
-      q: spec.secondary,
-      d: spec.deep,
-      w: WHITE,
-      u: BLUE,
-      b: BLACK,
-      r: RED,
-      g: GREEN,
-    };
-
-    spec.motif.forEach((row, y) => {
-      for (let x = 0; x < row.length; x += 1) {
-        const letter = row[x]!;
-        if (letter === ".") continue;
-        const color = ink[letter];
-        if (color) set(x + 2, y + 2, color);
-      }
-    });
+    for (const cell of motifCells(spec, badgeInks(spec, accent))) {
+      for (let x = cell.x; x < cell.x + cell.w; x += 1) set(x + 2, cell.y + 2, cell.color);
+    }
 
     // Small marks along the bottom frame: one more for every step reached.
     for (let mark = 0; mark <= step; mark += 1) {

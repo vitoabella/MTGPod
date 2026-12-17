@@ -52,17 +52,38 @@ export function pointsToNextLevel(experience: number): number {
 }
 
 /**
- * What a claimed roster name carries about the person behind it: the handle,
- * the experience over every pod, and the level and title that come with it.
+ * What an account is besides its experience: the facts its player card
+ * prints beside the ones the level gives it.
  */
-export function progressFor(experience: number, ign: string | null): PlayerProgress {
+export type AccountFacts = {
+  /** The account's IGN, the handle that tells players apart. */
+  ign: string | null;
+  /** The account's display name, the title of its player card. */
+  displayName: string;
+  /** The account's record over every pod it has a name in. */
+  games: number;
+  wins: number;
+  /** How many trophies the account has earned over every pod. */
+  trophies: number;
+};
+
+/**
+ * What a claimed roster name carries about the person behind it: the handle,
+ * the experience over every pod, the level and title that come with it, and
+ * the facts of the player card.
+ */
+export function progressFor(experience: number, account: AccountFacts): PlayerProgress {
   const points = Number.isFinite(experience) ? Math.max(0, Math.floor(experience)) : 0;
   const level = levelFor(points);
   return {
-    ign,
+    ign: account.ign,
     points,
     level,
     title: titleFor(level),
     toNextLevel: pointsToNextLevel(points),
+    displayName: account.displayName,
+    games: account.games,
+    wins: account.wins,
+    trophies: account.trophies,
   };
 }

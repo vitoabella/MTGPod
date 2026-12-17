@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { PodAccess } from "@shared/api";
+import { DEFAULT_PLAYER_CARD, type PodAccess } from "@shared/api";
 
 import { canSetPodBanner, podBannerFigures } from "./pod-banner-view";
 
@@ -8,20 +8,39 @@ const SKIN = { accent: "gold", pattern: "grid" } as const;
 
 describe("who stands in a pod's banner", () => {
   it("gives every roster name a place, in roster order, as its account's character or a shadow", () => {
+    const card = { ...DEFAULT_PLAYER_CARD, body: "broad" as const, hair: "spiky" as const, skin: "green" as const };
     const figures = podBannerFigures(
       [
-        { id: "a", name: "Alex", commander: null, claimed: true, tagline: null, accent: "red", character: "vampire", progress: null },
-        { id: "j", name: "Jordan", commander: null, claimed: false, tagline: null, accent: null, character: null, progress: null },
-        // A claimed name whose account has chosen no character yet is a shadow too.
-        { id: "m", name: "Maya", commander: null, claimed: true, tagline: null, accent: null, character: null, progress: null },
+        {
+          id: "a",
+          name: "Alex",
+          commander: null,
+          claimed: true,
+          tagline: null,
+          accent: "red",
+          card,
+          progress: null,
+        },
+        { id: "j", name: "Jordan", commander: null, claimed: false, tagline: null, accent: null, card: null, progress: null },
+        // A claimed name carries the default card until its account saves one, and stands as its character.
+        {
+          id: "m",
+          name: "Maya",
+          commander: null,
+          claimed: true,
+          tagline: null,
+          accent: null,
+          card: DEFAULT_PLAYER_CARD,
+          progress: null,
+        },
       ],
       SKIN,
     );
 
     expect(figures).toEqual([
-      { name: "Alex", character: "vampire", accent: "red" },
-      { name: "Jordan", character: null, accent: "gold" },
-      { name: "Maya", character: null, accent: "gold" },
+      { name: "Alex", avatar: { body: "broad", hair: "spiky", skin: "green" }, accent: "red" },
+      { name: "Jordan", avatar: null, accent: "gold" },
+      { name: "Maya", avatar: { body: "sturdy", hair: "short", skin: "light" }, accent: "gold" },
     ]);
   });
 });

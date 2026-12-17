@@ -20,13 +20,20 @@ export function AwardScreen({
   awards,
   players,
   onDone,
+  finishLabel,
 }: {
   /** The trophies to play, in order. */
   awards: TrophyAwardEvent[];
   /** The pod's roster, to name the player who earned a trophy. */
   players: PlayerSummary[];
-  /** Called when the last trophy has played or the visitor skips. */
-  onDone: () => void;
+  /**
+   * Called when the last trophy has played or the visitor skips. The reason
+   * tells the two apart, so a screen that follows the last award only follows
+   * a show that was watched to the end.
+   */
+  onDone: (reason: "finished" | "skipped") => void;
+  /** What the last award's button says, when something follows the show. */
+  finishLabel?: string;
 }) {
   const cards = useMemo(() => buildAwardCards(awards, players), [awards, players]);
   const [index, setIndex] = useState(0);
@@ -41,7 +48,7 @@ export function AwardScreen({
 
   const advance = useCallback(() => {
     if (index + 1 >= total) {
-      onDone();
+      onDone("finished");
       return;
     }
     setIndex(index + 1);
@@ -60,7 +67,7 @@ export function AwardScreen({
       if (event.defaultPrevented) return;
       if (event.key === "Escape") {
         event.preventDefault();
-        onDone();
+        onDone("skipped");
         return;
       }
       if (event.key === "Tab") {
@@ -151,14 +158,14 @@ export function AwardScreen({
           <span className="hidden sm:inline">Trophy earned</span>
         </p>
         <div className="flex items-center gap-2">
-          <SoundToggle className="h-10 px-2 text-[13px] sm:px-3" />
+          <SoundToggle className="h-10 w-10" />
           <Button
             type="button"
             variant="pixel-outline"
             className="h-10 px-2 text-[13px] sm:px-3"
             onClick={(event) => {
               event.stopPropagation();
-              onDone();
+              onDone("skipped");
             }}
           >
             Skip all
@@ -246,7 +253,7 @@ export function AwardScreen({
             advance();
           }}
         >
-          {last ? "Finish" : "Next trophy"}
+          {last ? (finishLabel ?? "Finish") : "Next trophy"}
         </Button>
         <p className="text-[13px] text-ink-faint">Tap, click or press Enter for the next trophy.</p>
       </footer>

@@ -1,16 +1,60 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  OUTLINE_GAP,
+  OUTLINE_LANE,
   PLAYER_PAGE_SECTIONS,
   POD_PAGE_SECTIONS,
   POD_SETTINGS_SECTIONS,
   SECTION_LINE,
   SECTION_OFFSET,
+  outlineClears,
+  outlineTop,
   pageScrolls,
   sectionOnScreen,
   sectionScrollTop,
   type PageSection,
 } from "./section-pill";
+
+describe("where the outline hangs", () => {
+  it("stands a step below the top bar's lower edge", () => {
+    expect(outlineTop(66)).toBe(66 + OUTLINE_GAP);
+    expect(outlineTop(151.6)).toBe(152 + OUTLINE_GAP);
+  });
+
+  it("takes the corner itself on a page with no top bar", () => {
+    expect(outlineTop(null)).toBe(OUTLINE_GAP);
+  });
+
+  it("keeps a real step of air", () => {
+    expect(OUTLINE_GAP).toBeGreaterThanOrEqual(8);
+    expect(OUTLINE_GAP).toBeLessThanOrEqual(24);
+  });
+});
+
+describe("when the outline may be drawn", () => {
+  // An outline hanging at 82px, in a lane that starts 48px before a 1440px window's right edge.
+  const top = 82;
+  const laneLeft = 1440 - OUTLINE_LANE;
+
+  it("is drawn when the cover ends before its lane", () => {
+    expect(outlineClears(354, 1296, top, laneLeft)).toBe(true);
+  });
+
+  it("waits while a cover that reaches its lane still stands in the corner", () => {
+    expect(outlineClears(354, 1440, top, laneLeft)).toBe(false);
+    expect(outlineClears(120, 1440, top, laneLeft)).toBe(false);
+  });
+
+  it("is drawn once the cover's lower edge has passed its top edge", () => {
+    expect(outlineClears(top, 1440, top, laneLeft)).toBe(true);
+    expect(outlineClears(40, 1440, top, laneLeft)).toBe(true);
+  });
+
+  it("keeps a lane as wide as the outline", () => {
+    expect(OUTLINE_LANE).toBeGreaterThanOrEqual(28);
+  });
+});
 
 describe("the section the page is showing", () => {
   it("holds the filled marker until the next section's top passes the line", () => {

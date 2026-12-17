@@ -34,7 +34,7 @@ export function PodBannerScenePicker({ id, scene, disabled = false, onChoose }: 
               }}
               className={cn(BANNER_CHOICE, selected && ACCENT_BORDER)}
             >
-              <SceneThumbnail scene={choice} className="aspect-[4/3] w-full" />
+              <SceneThumbnail scene={choice} />
               <span className={cn(BANNER_CHOICE_NAME, selected ? ACCENT_TEXT : "text-ink-soft")}>
                 {SCENES_BY_ID.get(choice)?.label}
               </span>

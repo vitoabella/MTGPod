@@ -11,7 +11,6 @@ import {
   type ApiError,
   type ApiErrorCode,
   type AddMemberRequest,
-  type BannerCharacter,
   type BannerScene,
   type ClaimLinkResponse,
   type ClaimStatusResponse,
@@ -23,11 +22,12 @@ import {
   type GameHistoryQuery,
   type LeaderboardResponse,
   type LinkPlayerByIgnRequest,
-  type MeCharacterResponse,
+  type MeCardResponse,
   type MeResponse,
   type MemberListResponse,
   type MemberResponse,
   type MemberRoleRequest,
+  type PlayerCard,
   type PlayerInput,
   type PlayerListResponse,
   type PlayerResponse,
@@ -42,6 +42,7 @@ import {
   type SaveGameRequest,
   type SaveGameResponse,
   type UpdatePlayerRequest,
+  type UpdateMeRequest,
   type UpdatePodBannerRequest,
   type UpdatePodRequest,
 } from "@shared/api";
@@ -488,9 +489,9 @@ export const api = {
     return request<MeResponse>(API.me(), { signal });
   },
 
-  /** Sets the signed-in visitor's own character. Nobody else's may be set from here. */
-  updateMyCharacter(character: BannerCharacter | null, signal?: AbortSignal): Promise<MeCharacterResponse> {
-    return request<MeCharacterResponse>(API.me(), { method: "PATCH", body: { character }, signal });
+  /** Sets the signed-in visitor's own player card. Nobody else's may be set from here. */
+  updateMyCard(card: PlayerCard, signal?: AbortSignal): Promise<MeCardResponse> {
+    return request<MeCardResponse>(API.me(), { method: "PATCH", body: { card } satisfies UpdateMeRequest, signal });
   },
 
   /** Sets the scene of a pod's banner. Any member of the pod may; the owner key also works. */

@@ -1,24 +1,22 @@
 import { useMemo } from "react";
 
-import type { BannerCharacter, BannerScene, PodAccent } from "@shared/api";
+import type { BannerScene, PodAccent } from "@shared/api";
 
 import {
-  bannerColumns,
-  BANNER_ROWS,
+  coverScale,
   drawPodBanner,
   type BannerDrawing,
   type BannerFigure,
+  podBannerColumns,
   podBannerLabel,
 } from "@/lib/banner/banner-scene";
-import {
-  CHARACTERS_BY_ID,
-  characterColors,
-  questionMarkColors,
-  shadowColors,
-} from "@/lib/banner/characters";
+import { questionMarkColors, shadowColors } from "@/lib/banner/characters";
 import { Pen, type PixelShapes } from "@/lib/banner/pen";
 import { drawScene, SCENES_BY_ID } from "@/lib/banner/scenes";
-import { useMediaQuery } from "@/lib/banner/use-media-query";
+import { AVATAR_HEIGHT, AVATAR_WIDTH, avatarColors, type AvatarParts } from "@/lib/pixel/avatar";
+import { PALETTE } from "@/lib/pixel/palette";
+import { PIXEL, sceneColumns } from "@/lib/pixel/scale";
+import { useElementWidth } from "@/lib/pixel/use-element-width";
 import { ACCENT_APPEARANCE } from "@/lib/pod-skin";
 import { cn } from "@/lib/utils";
 
@@ -28,26 +26,32 @@ export const SCENE_PREVIEW_ROWS = 36;
 
 /** Cells merged into runs, drawn as one path per color. */
 function Shapes({ shapes }: { shapes: PixelShapes }) {
-  return shapes.map(({ color, rects }) => (
-    <path
-      key={color}
-      fill={color}
-      d={rects.map((rect) => `M${rect.x} ${rect.y}h${rect.w}v${rect.h}h${-rect.w}z`).join("")}
-    />
-  ));
+  return shapes.map(({ color, rects }) => {
+    const d = rects.map((rect) => `M${rect.x} ${rect.y}h${rect.w}v${rect.h}h${-rect.w}z`).join("");
+    return <path key={color} fill={color} d={d} />;
+  });
 }
 
-/** A drawn banner as one crisp picture. Each figure idles in its own group, so it can bob and blink on its own. */
-export function BannerSvg({ drawing, animate }: { drawing: BannerDrawing; animate: boolean }) {
+/** Everything a banner's drawing reads from one figure, as one short key. */
+export function figureKeyOf(figure: Pick<BannerFigure, "avatar" | "accent">): string {
+  const parts = figure.avatar ?? { body: "-", hair: "-", skin: "-" };
+  return [parts.body, parts.hair, parts.skin, figure.accent].join(":");
+}
+
+/**
+ * A drawn scene as one crisp picture at a whole number of pixels a cell. Each
+ * figure idles in its own group, so it can bob and blink on its own.
+ */
+export function BannerSvg({ drawing, animate, scale }: { drawing: BannerDrawing; animate: boolean; scale: number }) {
   return (
     <svg
       viewBox={`0 0 ${drawing.width} ${drawing.height}`}
-      preserveAspectRatio="none"
+      width={drawing.width * scale}
+      height={drawing.height * scale}
       shapeRendering="crispEdges"
       focusable="false"
       aria-hidden="true"
-      className="absolute inset-0 block h-full w-full"
-      style={{ imageRendering: "pixelated" }}
+      className="block shrink-0"
     >
       <Shapes shapes={drawing.background} />
       {drawing.layers.map((figure, index) => (
@@ -73,20 +77,25 @@ export function BannerSvg({ drawing, animate }: { drawing: BannerDrawing; animat
 }
 
 /**
- * How many times as wide as it is tall a banner's box is, on a phone and from
- * the sm breakpoint. A banner with more figures than its box has room for is
- * drawn wider, which makes its box shorter than this.
+ * How many times as wide as it is tall a banner's box aims to be, from the sm
+ * breakpoint. On a phone every shape aims at five halves. The banner then
+ * takes the whole-pixel size that comes closest, so its cells stay square.
  */
 const SHAPES = {
   /** The pod page's cover: the full width of the page, where a profile's cover photo stands. */
-  cover: { phone: 5 / 2, desktop: 4 },
+  cover: 4,
   /** A player's page. */
-  page: { phone: 5 / 2, desktop: 3 },
+  page: 3,
   /** A wide strip, for a list of pods. */
-  strip: { phone: 5 / 2, desktop: 9 / 2 },
+  strip: 9 / 2,
 } as const;
 
 export type PodBannerShape = keyof typeof SHAPES;
+
+/** The ratio a box of `width` pixels aims at: a laptop's shape, or a phone's. */
+function targetRatio(width: number, shape: PodBannerShape): number {
+  return width >= 640 ? SHAPES[shape] : 5 / 2;
+}
 
 type PodBannerProps = {
   /** The scene the pod has set. */
@@ -104,15 +113,19 @@ type PodBannerProps = {
 /**
  * A pod's banner: the scene the pod has set, with everyone on its roster
  * standing in it. It is drawn in whole cells, 40 rows tall and as many columns
- * as its shape or its figures need, whichever is wider, so a wide roster makes
- * a wider, shorter banner and never a crowd that hides itself.
+ * as whole cells fill at its pixel size, so a wide roster makes the banner
+ * take a smaller pixel, and a narrower one, rather than a crowd that hides
+ * itself or a cell that is a fraction of a pixel wide.
  */
 export function PodBanner({ scene, figures, animate = true, shape = "page", name, className }: PodBannerProps) {
-  const wide = useMediaQuery("(min-width: 640px)");
-  const columns = bannerColumns(wide ? SHAPES[shape].desktop : SHAPES[shape].phone, figures.length);
+  const [ref, width] = useElementWidth<HTMLDivElement>();
+  const need = podBannerColumns(figures.length);
+  const target = targetRatio(width, shape);
+  const scale = coverScale(width, need, target);
+  const columns = sceneColumns(width, scale);
 
   // The figures are read through their characters and accents, so a new array of the same figures redraws nothing.
-  const figureKey = figures.map((figure) => `${figure.character ?? "-"}\u0001${figure.accent}`).join("\u0000");
+  const figureKey = figures.map(figureKeyOf).join("\u0000");
   const drawing = useMemo(
     () => drawPodBanner({ scene, figures, width: columns }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -121,17 +134,17 @@ export function PodBanner({ scene, figures, animate = true, shape = "page", name
 
   return (
     <div
+      ref={ref}
       role="img"
       aria-label={podBannerLabel(name, scene, figures)}
-      className={cn("relative w-full overflow-hidden bg-background", className)}
-      style={{ aspectRatio: `${drawing.width} / ${BANNER_ROWS}` }}
+      className={cn("flex w-full justify-center overflow-hidden bg-(--pixel-ink)", className)}
     >
-      <BannerSvg drawing={drawing} animate={animate} />
+      <BannerSvg drawing={drawing} animate={animate} scale={scale} />
     </div>
   );
 }
 
-/** A scene without figures, for choosing between scenes. */
+/** A scene without figures, for choosing between scenes: 96 by 72 pixels at the pixel. */
 export function SceneThumbnail({ scene, className }: { scene: BannerScene; className?: string }) {
   const shapes = useMemo(() => {
     const definition = SCENES_BY_ID.get(scene);
@@ -140,57 +153,55 @@ export function SceneThumbnail({ scene, className }: { scene: BannerScene; class
   return (
     <svg
       viewBox={`0 0 ${SCENE_PREVIEW_COLUMNS} ${SCENE_PREVIEW_ROWS}`}
+      width={SCENE_PREVIEW_COLUMNS * PIXEL}
+      height={SCENE_PREVIEW_ROWS * PIXEL}
       shapeRendering="crispEdges"
       focusable="false"
       aria-hidden="true"
-      className={cn("block h-auto w-full", className)}
-      style={{ imageRendering: "pixelated" }}
+      className={cn("mx-auto block shrink-0", className)}
     >
       <Shapes shapes={shapes} />
     </svg>
   );
 }
 
-const THUMBNAIL_GROUND = "#15151d";
+/** The thumbnail's pixel: three times the pixel, so a whole figure reads at a glance. */
+const THUMBNAIL_SCALE = 6;
 
-/** The blank slate's inks on the thumbnail ground. */
-const THUMBNAIL_SHADOW = { body: "#08070e", rim: "#6a6484" };
-
-/** The thumbnail's grid: room for the question mark above a 24-cell figure. */
-const THUMBNAIL_MARK_ROWS = 10;
-
-/** A character in the given accent, for choosing between characters. Null shows the blank slate. */
-export function CharacterThumbnail({
-  character,
+/** A character standing alone, for choosing between parts of one. Null shows the blank slate. */
+export function AvatarThumbnail({
+  parts,
   accent,
+  scale = THUMBNAIL_SCALE,
   className,
 }: {
-  character: BannerCharacter | null;
+  parts: AvatarParts | null;
   accent: PodAccent;
+  /** Pixels a cell. A whole number, and a multiple of the pixel. */
+  scale?: number;
   className?: string;
 }) {
   const shapes = useMemo(() => {
-    const pen = new Pen(16, THUMBNAIL_MARK_ROWS + 24);
-    const definition = character ? CHARACTERS_BY_ID.get(character) : null;
-    if (definition) {
-      pen.paint(0, THUMBNAIL_MARK_ROWS, characterColors(definition, accent));
+    const pen = new Pen(AVATAR_WIDTH, AVATAR_HEIGHT);
+    if (parts) {
+      pen.paint(0, 0, avatarColors(parts, accent));
     } else {
-      // The blank slate, with its question mark centered above.
-      const mark = questionMarkColors(ACCENT_APPEARANCE[accent].color, "#0b0a10");
-      pen.paint(Math.floor((16 - mark[0].length) / 2), 0, mark);
-      pen.paint(0, THUMBNAIL_MARK_ROWS, shadowColors(THUMBNAIL_SHADOW.body, THUMBNAIL_SHADOW.rim));
+      // The blank slate: a shadow with the question mark where its face would be.
+      pen.paint(0, 0, shadowColors(PALETTE.ink, PALETTE.ether));
+      pen.paint(5, 0, questionMarkColors(ACCENT_APPEARANCE[accent].color, PALETTE.ink));
     }
     return pen.shapes();
-  }, [character, accent]);
+  }, [parts?.body, parts?.hair, parts?.skin, accent]);
 
   return (
     <svg
-      viewBox={`0 0 16 ${THUMBNAIL_MARK_ROWS + 24}`}
+      viewBox={`0 0 ${AVATAR_WIDTH} ${AVATAR_HEIGHT}`}
+      width={AVATAR_WIDTH * scale}
+      height={AVATAR_HEIGHT * scale}
       shapeRendering="crispEdges"
       focusable="false"
       aria-hidden="true"
-      className={cn("block h-auto w-full", className)}
-      style={{ imageRendering: "pixelated", backgroundColor: THUMBNAIL_GROUND }}
+      className={cn("mx-auto block shrink-0 bg-(--card)", className)}
     >
       <Shapes shapes={shapes} />
     </svg>

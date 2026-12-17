@@ -13,16 +13,19 @@
  * other, so a full roster stays readable even on a phone.
  */
 
-import type { BannerCharacter, BannerScene, PodAccent } from "@shared/api";
+import type { BannerScene, PodAccent } from "@shared/api";
 
+import type { BadgeInks } from "@/lib/awards/badges";
+import { mirrorRows } from "@/lib/pixel/picture";
+import { glyphCells, type GlyphName } from "@/lib/pixel/glyphs";
+import { avatarColors, avatarEyeInk, type AvatarParts } from "@/lib/pixel/avatar";
+import { PALETTE } from "@/lib/pixel/palette";
+import { COVER_SCALES } from "@/lib/pixel/scale";
 import { ACCENT_APPEARANCE } from "@/lib/pod-skin";
 
 import {
   CHARACTER_HEIGHT,
   CHARACTER_WIDTH,
-  CHARACTERS_BY_ID,
-  characterColors,
-  characterInks,
   questionMarkColors,
   shadowColors,
 } from "./characters";
@@ -66,8 +69,8 @@ export type BannerDrawing = {
 export type BannerFigure = {
   /** The roster name, for the picture's description. */
   name: string;
-  /** The character of the account that claimed the name. Null is the shadow with a question mark. */
-  character: BannerCharacter | null;
+  /** The character of the account that claimed the name, built from its player card. Null is the shadow with a question mark. */
+  avatar: AvatarParts | null;
   /** The accent of the character's cloth, or of the shadow's question mark. */
   accent: PodAccent;
 };
@@ -127,18 +130,24 @@ export function podBannerColumns(count: number): number {
 }
 
 /** The question mark's outline, the same ink as every figure's outline. */
-const MARK_OUTLINE = "#0b0a10";
+const MARK_OUTLINE = PALETTE.ink;
 
 /**
  * Draws a pod's banner: the scene, with every figure standing on the lip of
  * the ground, in order. The figures are in roster order and at most one
  * roster's worth of them stands.
+ *
+ * `facing` turns the figures on the left to face the ones on the right, for
+ * a pair that stands together. `emblem` draws a glyph between the two middle
+ * figures, at the height of their chests.
  */
 export function drawPodBanner(options: {
   scene: BannerScene;
   figures: readonly BannerFigure[];
   width: number;
   height?: number;
+  facing?: boolean;
+  emblem?: { name: GlyphName; inks?: BadgeInks };
 }): BannerDrawing {
   const { scene: sceneId, figures } = options;
   const height = options.height ?? BANNER_ROWS;
@@ -155,23 +164,33 @@ export function drawPodBanner(options: {
   const start = Math.floor(width / 2) - Math.floor(rowColumns(figures.length) / 2) + BANNER_MARGIN;
   const y = layout.frontStand - CHARACTER_HEIGHT;
 
+  if (options.emblem && figures.length >= 2) {
+    const middle = start + Math.floor(figures.length / 2) * step;
+    const cells = glyphCells(options.emblem.name, options.emblem.inks);
+    for (const cell of cells) {
+      background.rect(middle - 6 + cell.x, y + 9 + cell.y, cell.w, 1, cell.color);
+    }
+  }
+
   const layers: FigureLayer[] = [];
   figures.forEach((figure, index) => {
     const x = start + index * step;
     standShadow(background, x, layout.frontStand, scene.shade);
     // Each figure starts its idle at a different moment, so the row does not move as one.
     const delay = -((index * 0.37) % 1.8);
+    const mirrored = options.facing === true && index < figures.length / 2;
 
-    const definition = figure.character ? CHARACTERS_BY_ID.get(figure.character) : null;
-    if (definition) {
-      const eye = characterInks(definition, figure.accent).e ?? "#1b1620";
-      const { body, eyes } = characterLayers(characterColors(definition, figure.accent), eye);
+    if (figure.avatar) {
+      const eye = avatarEyeInk(figure.avatar.skin);
+      const colors = avatarColors(figure.avatar, figure.accent);
+      const { body, eyes } = characterLayers(mirrored ? mirrorRows(colors) : colors, eye);
       layers.push(layer(body, eyes, x, y, true, delay));
       return;
     }
 
     // The shadow: still, with a question mark floating above it in the accent.
-    const shadow = penOf(shadowColors(scene.shadow.body, scene.shadow.rim));
+    const shadowColorsRows = shadowColors(scene.shadow.body, scene.shadow.rim);
+    const shadow = penOf(mirrored ? mirrorRows(shadowColorsRows) : shadowColorsRows);
     layers.push(layer(shadow, null, x, y, false, 0));
     const mark = penOf(questionMarkColors(ACCENT_APPEARANCE[figure.accent].color, MARK_OUTLINE));
     layers.push({
@@ -186,12 +205,7 @@ export function drawPodBanner(options: {
   return { width, height, background: background.shapes(), layers };
 }
 
-/** "a" or "an", chosen for the word that follows. */
-function articleFor(word: string): string {
-  return /^[aeiou]/i.test(word) ? "an" : "a";
-}
-
-/** "one thing", "first and second", or "first, second and third". */
+/** "first", "first and second", or "first, second and third". */
 function listInWords(parts: readonly string[]): string {
   if (parts.length === 0) return "nobody";
   if (parts.length === 1) return parts[0] ?? "";
@@ -206,28 +220,39 @@ function listInWords(parts: readonly string[]): string {
 export function podBannerLabel(
   podName: string,
   scene: BannerScene,
-  figures: readonly Pick<BannerFigure, "name" | "character">[],
+  figures: readonly Pick<BannerFigure, "name" | "avatar">[],
 ): string {
   const where = SCENES_BY_ID.get(scene)?.label;
-  const standing: string[] = [];
-  let shadows = 0;
-  for (const figure of figures) {
-    const character = figure.character ? CHARACTERS_BY_ID.get(figure.character) : null;
-    if (character) standing.push(`${figure.name} as ${articleFor(character.label)} ${character.label}`);
-    else shadows += 1;
-  }
-  if (shadows === 1) standing.push("one name still to be claimed");
-  if (shadows > 1) standing.push(`${shadows} names still to be claimed`);
+  const characters = figures.filter((figure) => figure.avatar !== null).map((figure) => figure.name);
+  const shadows = figures.length - characters.length;
 
-  return `${podName} in the ${where}: ${listInWords(standing)}`;
+  const parts: string[] = [];
+  if (characters.length === 1) parts.push(`${characters[0]} as their own character`);
+  if (characters.length > 1) parts.push(`${listInWords(characters)} as their own characters`);
+  if (shadows === 1) parts.push("one name still to be claimed");
+  if (shadows > 1) parts.push(`${shadows} names still to be claimed`);
+
+  return `${podName} in the ${where}: ${parts.length === 0 ? "nobody" : listInWords(parts)}`;
 }
 
 /**
- * How many columns a banner is drawn with when its box is `ratio` times as
- * wide as it is tall: enough for the box's shape or for its figures, whichever
- * is wider. The box is then given that many columns to its 40 rows, so its
- * cells stay square however wide the roster is.
+ * How many CSS pixels a cell of a scene takes: the whole number, of those a
+ * scene is drawn at, that brings it closest to `target` times as wide as it
+ * is tall while whole cells still fill a box `width` pixels wide and at least
+ * `minColumns` columns. A box too narrow for a wide pixel gets the next one
+ * down, so a full roster is never cut off.
  */
-export function bannerColumns(ratio: number, figures = 0): number {
-  return Math.max(podBannerColumns(figures), Math.round(ratio * BANNER_ROWS));
+export function coverScale(width: number, minColumns: number, target: number): number {
+  let best = COVER_SCALES[COVER_SCALES.length - 1] ?? 2;
+  let bestCost = Number.POSITIVE_INFINITY;
+  for (const scale of COVER_SCALES) {
+    const columns = Math.floor(width / scale);
+    if (columns < minColumns) continue;
+    const cost = Math.abs(columns / BANNER_ROWS - target);
+    if (cost < bestCost) {
+      best = scale;
+      bestCost = cost;
+    }
+  }
+  return best;
 }

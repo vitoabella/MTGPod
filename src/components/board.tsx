@@ -9,16 +9,17 @@ type BoardProps = {
 };
 
 /**
- * One section of the pod page, set as its own board: a panel one step lighter
- * than the cabinet face and drawn with a 2px rule, so each section stands
- * apart from the others and from the patterned ground behind them. Inside a
- * board, a surface that would sit on the panel (a shelf, a cell) drops back to
- * the cabinet black through `--surface`.
+ * One section of the pod page, set as its own card: a frame in the pod's
+ * accent, drawn in pixels the way a Magic card's frame is, and the cabinet
+ * panel inside it. The section's name stands in a bar across the top of the
+ * frame (a `SectionHeading` with `bar`), and whatever would sit on the panel
+ * inside it (a shelf, a cell) drops back to the cabinet black through
+ * `--surface`.
  */
 export function Board({ id, className, children }: BoardProps) {
   return (
-    <div id={id} className={cn("border-2 border-border bg-card p-4 [--surface:var(--background)] md:p-6", className)}>
-      {children}
+    <div id={id} className={cn("pixel-frame board [--surface:var(--background)]", className)}>
+      <div className="board__window">{children}</div>
     </div>
   );
 }

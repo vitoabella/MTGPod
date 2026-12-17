@@ -3,12 +3,13 @@ import { useMemo, useState } from "react";
 import { CommanderLabel } from "@/components/commander-label";
 import { Hint } from "@/components/hint";
 import { LevelTag } from "@/components/level-tag";
+import { PlayerFace } from "@/components/player-face";
 import { PlayerName } from "@/components/player-preview";
 import { RateBar } from "@/components/rate-bar";
-import { SectionHeading } from "@/components/section-heading";
-import { ACCENT_TEXT } from "@/lib/pod-skin";
-import { RANKING_HINT, STANDINGS_NAME, standingsCaption } from "@/lib/standings-view";
+import { resolveAccent, ACCENT_TEXT } from "@/lib/pod-skin";
+import { RANKING_HINT, standingsCaption } from "@/lib/standings-view";
 import { cn } from "@/lib/utils";
+import type { PodAccent } from "@shared/api";
 import type { Standing } from "@shared/stats";
 
 type SortKey = "wins" | "rate";
@@ -24,6 +25,8 @@ type StandingsProps = {
   flashPlayerId: string | null;
   /** What a screen reader calls the table, such as "Leaderboard for this season". */
   caption?: string;
+  /** The pod's accent, worn by a portrait of a player who has chosen none of their own. */
+  podAccent: PodAccent;
 };
 
 const HEADER_LABEL = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft";
@@ -33,6 +36,7 @@ export function Standings({
   unseenPlayerIds,
   flashPlayerId,
   caption = standingsCaption(false),
+  podAccent,
 }: StandingsProps) {
   // No column sort until one is pressed: the table opens in rank order, which
   // is the Wilson score's order rather than the Wins column's.
@@ -71,8 +75,6 @@ export function Standings({
 
   return (
     <section aria-labelledby="standings-heading">
-      <SectionHeading id="standings-heading">{STANDINGS_NAME}</SectionHeading>
-
       {rows.length === 0 ? (
         <p className="mt-4 border-t-2 border-foreground pt-4 text-[15px] text-ink-soft">
           No players on the roster yet. Standings appear as names are added.
@@ -137,30 +139,41 @@ export function Standings({
                   </td>
 
                   <td className="py-3 pr-2 align-middle">
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <PlayerName
-                        playerId={row.player.id}
-                        className="text-base font-bold uppercase tracking-wide"
+                    <div className="flex flex-wrap items-start gap-x-2 gap-y-1">
+                      <PlayerFace
+                        player={row.player}
+                        accent={resolveAccent(row.player.accent, podAccent)}
+                        className="mt-0.5"
                       />
-                      <LevelTag progress={row.player.progress} />
-                      {unseen && (
-                        <>
-                          <span aria-hidden="true" className="inline-block size-2 bg-amber" />
-                          <span className="sr-only">Won a game you have not seen</span>
-                        </>
-                      )}
-                    </div>
-                    <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[15px] text-ink-soft">
-                      <CommanderLabel
-                        card={row.player.commander}
-                        size={26}
-                        showPips
-                        className="min-w-0"
-                        nameClassName="text-ink-soft"
-                      />
-                      <span className="text-ink-faint">
-                        {row.games} {row.games === 1 ? "game" : "games"}
-                      </span>
+                      {/* On a phone the commander's line drops under the portrait, where it has the whole cell's width. */}
+                      <div className="contents md:flex md:min-w-0 md:flex-col">
+                        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+                          <PlayerName
+                            playerId={row.player.id}
+                            face={false}
+                            className="text-base font-bold uppercase tracking-wide"
+                          />
+                          <LevelTag progress={row.player.progress} />
+                          {unseen && (
+                            <>
+                              <span aria-hidden="true" className="inline-block size-2 bg-amber" />
+                              <span className="sr-only">Won a game you have not seen</span>
+                            </>
+                          )}
+                        </div>
+                        <div className="mt-1.5 flex min-w-0 basis-full flex-wrap items-center gap-x-2 gap-y-0.5 text-[15px] text-ink-soft md:mt-0 md:basis-auto">
+                          <CommanderLabel
+                            card={row.player.commander}
+                            showPips
+                            className="min-w-0"
+                            // On a phone the pips stand for the commander; its name is a word away, in the preview.
+                            nameClassName="text-ink-soft max-md:sr-only"
+                          />
+                          <span className="text-ink-faint">
+                            {row.games} {row.games === 1 ? "game" : "games"}
+                          </span>
+                        </div>
+                      </div>
                     </div>
                   </td>
 

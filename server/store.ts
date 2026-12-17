@@ -1,10 +1,11 @@
 import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, ne, sql } from "drizzle-orm";
 
 import type {
-  BannerCharacter,
   BannerScene,
   CommanderCard,
   ManaColor,
+  PlayerCard,
+  PlayerRecord,
   PodAccent,
   PodPattern,
   PodRole,
@@ -13,7 +14,7 @@ import type {
 import { BUILT_TROPHIES, type TrophyOwner } from "../shared/trophies";
 import type { Database } from "./db";
 import {
-  accountProfiles,
+  accountCards,
   commanders,
   gamePlayers,
   games,
@@ -21,7 +22,7 @@ import {
   podMembers,
   pods,
   trophyAwards,
-  type AccountProfileRow,
+  type AccountCardRow,
   type GameRow,
   type PodMemberRow,
   type TrophyAwardRow,
@@ -93,10 +94,10 @@ export type StoredPlayer = {
   createdAt: Date;
 };
 
-/** An account's saved character. There is one for each account that has chosen a character. */
-export type StoredAccountProfile = {
+/** The player card an account has saved. There is one for each account that has saved a card. */
+export type StoredAccountCard = {
   userId: string;
-  character: BannerCharacter;
+  card: PlayerCard;
   updatedAt: Date;
 };
 
@@ -195,16 +196,12 @@ export interface Store {
   ): Promise<StoredPod | null>;
   markTrophiesStarted(podId: string, at: Date): Promise<StoredPod | null>;
 
-  /** The account's saved character, or null while it has chosen none. */
-  findAccountProfile(userId: string): Promise<StoredAccountProfile | null>;
-  /** The saved character of each of these accounts that has chosen one, by account id. */
-  accountCharacters(userIds: readonly string[]): Promise<Map<string, BannerCharacter>>;
-  /** Saves the account's character. Null removes the saved choice, so a shadow stands in again. */
-  setAccountCharacter(
-    userId: string,
-    character: BannerCharacter | null,
-    updatedAt: Date,
-  ): Promise<StoredAccountProfile | null>;
+  /** The player card an account has saved, or null while it carries the default one. */
+  findAccountCard(userId: string): Promise<StoredAccountCard | null>;
+  /** The saved player card of each of these accounts that has one, by account id. */
+  accountCards(userIds: readonly string[]): Promise<Map<string, PlayerCard>>;
+  /** Saves the account's player card. It is always saved as a whole. */
+  setAccountCard(userId: string, card: PlayerCard, updatedAt: Date): Promise<StoredAccountCard>;
 
   findMember(podId: string, userId: string): Promise<StoredMember | null>;
   listMembers(podId: string): Promise<StoredMember[]>;
@@ -242,6 +239,17 @@ export interface Store {
    * are left out.
    */
   accountPoints(accountIds: readonly string[]): Promise<Map<string, number>>;
+  /**
+   * Each account's record over every pod it has a name in: the games it sat
+   * down for and the games it won, added over every pod in one grouped count.
+   * Accounts with no name are left out.
+   */
+  accountRecords(accountIds: readonly string[]): Promise<Map<string, PlayerRecord>>;
+  /**
+   * How many trophies each of these accounts has earned over every pod, in
+   * one grouped count. Accounts with no trophy are left out.
+   */
+  accountTrophyCounts(accountIds: readonly string[]): Promise<Map<string, number>>;
   addPlayer(podId: string, input: { name: string; commanderCardId: string | null }): Promise<StoredPlayer>;
   updatePlayer(
     podId: string,
@@ -300,6 +308,7 @@ function toCommanderCard(row: {
   manaCost: string | null;
   typeLine: string | null;
   imageUrl: string | null;
+  artUrl: string | null;
   scryfallUri: string | null;
   artist: string | null;
   setCode: string | null;
@@ -313,6 +322,7 @@ function toCommanderCard(row: {
     manaCost: row.manaCost,
     typeLine: row.typeLine,
     imageUrl: row.imageUrl,
+    artUrl: row.artUrl,
     scryfallUri: row.scryfallUri,
     artist: row.artist,
     setCode: row.setCode,
@@ -370,11 +380,23 @@ function toStoredMember(row: PodMemberRow): StoredMember {
   };
 }
 
-function toStoredAccountProfile(row: AccountProfileRow): StoredAccountProfile {
+/** A saved card row as the web app shows it. The colors come back in the order W, U, B, R, G. */
+function toPlayerCard(row: AccountCardRow): PlayerCard {
+  const letters = new Set(row.colors.split(""));
+  return {
+    body: row.body,
+    hair: row.hair,
+    skin: row.skin,
+    art: row.art,
+    colors: MANA_COLORS.filter((color) => letters.has(color)),
+    flavor: row.flavor,
+  };
+}
+
+function toStoredAccountCard(row: AccountCardRow): StoredAccountCard {
   return {
     userId: row.userId,
-    // The database check allows only the characters the agreement names.
-    character: row.character,
+    card: toPlayerCard(row),
     updatedAt: row.updatedAt,
   };
 }
@@ -530,41 +552,39 @@ export function createStore(db: Database): Store {
       return pod ?? null;
     },
 
-    async findAccountProfile(userId) {
-      const [row] = await db
-        .select()
-        .from(accountProfiles)
-        .where(eq(accountProfiles.userId, userId))
-        .limit(1);
-      return row ? toStoredAccountProfile(row) : null;
+    async findAccountCard(userId) {
+      const [row] = await db.select().from(accountCards).where(eq(accountCards.userId, userId)).limit(1);
+      return row ? toStoredAccountCard(row) : null;
     },
 
-    async accountCharacters(userIds) {
+    async accountCards(userIds) {
       const unique = [...new Set(userIds)];
       if (unique.length === 0) return new Map();
       const rows = await db
-        .select({ userId: accountProfiles.userId, character: accountProfiles.character })
-        .from(accountProfiles)
-        .where(inArray(accountProfiles.userId, unique));
-      return new Map(rows.map((row) => [row.userId, row.character]));
+        .select({ userId: accountCards.userId, card: accountCards })
+        .from(accountCards)
+        .where(inArray(accountCards.userId, unique));
+      return new Map(rows.map((row) => [row.userId, toPlayerCard(row.card)]));
     },
 
-    async setAccountCharacter(userId, character, updatedAt) {
-      if (character === null) {
-        // Without a saved choice, the shadow stands in. Nothing is kept for the account.
-        await db.delete(accountProfiles).where(eq(accountProfiles.userId, userId));
-        return null;
-      }
-
+    async setAccountCard(userId, card, updatedAt) {
+      // A card is saved as a whole, so every part of the row is replaced at once.
+      const changed = {
+        body: card.body,
+        hair: card.hair,
+        skin: card.skin,
+        art: card.art,
+        colors: card.colors.join(""),
+        flavor: card.flavor,
+        updatedAt,
+      };
       const [row] = await db
-        .insert(accountProfiles)
-        .values({ userId, character, updatedAt })
-        .onConflictDoUpdate({
-          target: [accountProfiles.userId],
-          set: { character, updatedAt },
-        })
+        .insert(accountCards)
+        .values({ userId, ...changed })
+        .onConflictDoUpdate({ target: [accountCards.userId], set: changed })
         .returning();
-      return row ? toStoredAccountProfile(row) : null;
+      if (!row) throw new Error("The player card was not saved.");
+      return toStoredAccountCard(row);
     },
 
     async markTrophiesStarted(podId, at) {
@@ -768,6 +788,52 @@ export function createStore(db: Database): Store {
         totals.set(row.accountId, Number(row.points));
       }
       return totals;
+    },
+
+    async accountRecords(accountIds) {
+      const unique = [...new Set(accountIds)];
+      if (unique.length === 0) return new Map();
+
+      // One row per seat, joined to the game it belongs to: a seat counts as a win when its player is that game's winner.
+      const rows = await db
+        .select({
+          accountId: players.accountId,
+          games: sql<string>`count(*)`,
+          wins: sql<string>`count(*) filter (where ${games.winnerId} = ${players.id})`,
+        })
+        .from(gamePlayers)
+        .innerJoin(players, eq(players.id, gamePlayers.playerId))
+        .innerJoin(games, eq(games.id, gamePlayers.gameId))
+        .where(inArray(players.accountId, unique))
+        .groupBy(players.accountId);
+
+      const records = new Map<string, PlayerRecord>();
+      for (const row of rows) {
+        if (row.accountId === null) continue;
+        const games = Number(row.games);
+        const wins = Number(row.wins);
+        records.set(row.accountId, { games, wins, rate: games === 0 ? 0 : wins / games });
+      }
+      return records;
+    },
+
+    async accountTrophyCounts(accountIds) {
+      const unique = [...new Set(accountIds)];
+      if (unique.length === 0) return new Map();
+
+      const rows = await db
+        .select({ accountId: players.accountId, trophies: sql<string>`count(*)` })
+        .from(trophyAwards)
+        .innerJoin(players, eq(players.id, trophyAwards.playerId))
+        .where(inArray(players.accountId, unique))
+        .groupBy(players.accountId);
+
+      const counts = new Map<string, number>();
+      for (const row of rows) {
+        if (row.accountId === null) continue;
+        counts.set(row.accountId, Number(row.trophies));
+      }
+      return counts;
     },
 
     async createClaimLink(podId, playerId, tokenHash, createdAt) {
@@ -1074,6 +1140,7 @@ export function createStore(db: Database): Store {
         manaCost: card.manaCost,
         typeLine: card.typeLine,
         imageUrl: card.imageUrl,
+        artUrl: card.artUrl,
         scryfallUri: card.scryfallUri,
         artist: card.artist,
         setCode: card.setCode,

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { DEFAULT_PLAYER_CARD, type PlayerCard } from "../shared/api";
 import { createMemoryStore } from "./store-memory";
 import type { GameInput } from "./store";
 
@@ -48,8 +49,8 @@ describe("the in-memory store's players", () => {
   });
 });
 
-describe("the in-memory store's account characters", () => {
-  it("keeps one character per account, whatever pods the account has a name in", async () => {
+describe("the in-memory store's account cards", () => {
+  it("keeps one card per account, whatever pods the account has a name in, and replaces it whole", async () => {
     const store = createMemoryStore();
     const at = new Date(2026, 11, 16, 12);
     const later = new Date(2026, 11, 16, 13);
@@ -74,27 +75,100 @@ describe("the in-memory store's account characters", () => {
     await store.claimPlayer(first.pod.id, ben.id, "user-ben", at);
     await store.claimPlayer(second.pod.id, second.players[0]!.id, "user-ben", at);
 
-    // An account that has chosen nothing has no saved character.
-    expect(await store.findAccountProfile("user-ben")).toBeNull();
-    expect(await store.accountCharacters(["user-ben", "user-ana"])).toEqual(new Map());
+    // An account that has saved nothing has no card of its own.
+    expect(await store.findAccountCard("user-ben")).toBeNull();
+    expect(await store.accountCards(["user-ben", "user-ana"])).toEqual(new Map());
 
-    const saved = await store.setAccountCharacter("user-ben", "goblin", at);
-    expect(saved).toEqual({ userId: "user-ben", character: "goblin", updatedAt: at });
-    expect(await store.findAccountProfile("user-ben")).toEqual(saved);
-    expect(await store.accountCharacters(["user-ben", "user-ana"])).toEqual(new Map([["user-ben", "goblin"]]));
+    const card: PlayerCard = {
+      ...DEFAULT_PLAYER_CARD,
+      body: "broad",
+      colors: ["W", "G"],
+      flavor: "Home is the command zone.",
+    };
+    const saved = await store.setAccountCard("user-ben", card, at);
+    expect(saved).toEqual({ userId: "user-ben", card, updatedAt: at });
+    expect(await store.findAccountCard("user-ben")).toEqual(saved);
+    expect(await store.accountCards(["user-ben", "user-ana"])).toEqual(new Map([["user-ben", card]]));
 
-    // A new choice replaces the old one.
-    expect(await store.setAccountCharacter("user-ben", "elf", later)).toMatchObject({
-      character: "elf",
+    // A new card replaces the old one, every part of it.
+    expect(await store.setAccountCard("user-ben", { ...card, hair: "bun", flavor: null }, later)).toMatchObject({
+      card: { ...card, hair: "bun", flavor: null },
       updatedAt: later,
     });
-    expect(await store.accountCharacters(["user-ben", "user-ben"])).toEqual(new Map([["user-ben", "elf"]]));
+    expect(await store.accountCards(["user-ben", "user-ben"])).toEqual(
+      new Map([["user-ben", { ...card, hair: "bun", flavor: null }]]),
+    );
+    expect(await store.accountCards([])).toEqual(new Map());
+  });
+});
 
-    // Null removes the choice, so the shadow stands in again.
-    expect(await store.setAccountCharacter("user-ben", null, later)).toBeNull();
-    expect(await store.findAccountProfile("user-ben")).toBeNull();
-    expect((await store.accountCharacters(["user-ben"])).size).toBe(0);
-    expect(await store.accountCharacters([])).toEqual(new Map());
+describe("the in-memory store's account records and trophies", () => {
+  it("adds each account's games, wins and trophies over every pod", async () => {
+    const store = createMemoryStore();
+    const at = new Date(2026, 11, 16, 12);
+    const first = await store.createPod({
+      slug: "tuesday-pod",
+      name: "Tuesday Pod",
+      tagline: null,
+      isPrivate: false,
+      ownerKeyHash: "hash",
+      players: [{ name: "Ana", commanderCardId: null }, { name: "Ben", commanderCardId: null }],
+    });
+    const second = await store.createPod({
+      slug: "other-pod",
+      name: "Other Pod",
+      tagline: null,
+      isPrivate: false,
+      ownerKeyHash: "other-hash",
+      players: [{ name: "Ana", commanderCardId: null }, { name: "Cyd", commanderCardId: null }],
+    });
+    const [firstAna, ben] = first.players;
+    const [secondAna, cyd] = second.players;
+    if (!firstAna || !ben || !secondAna || !cyd) throw new Error("missing players");
+    // One account holds Ben in the first pod and Ana in the second.
+    await store.claimPlayer(first.pod.id, ben.id, "user-ben", at);
+    await store.claimPlayer(second.pod.id, secondAna.id, "user-ben", at);
+
+    // Two games in the first pod, one of them won by Ben; one in the second, lost by its Ana.
+    await store.createGame(first.pod.id, gameInput([firstAna.id, ben.id], ben.id, 0), null);
+    await store.createGame(first.pod.id, gameInput([firstAna.id, ben.id], firstAna.id, 1), null);
+    await store.createGame(second.pod.id, gameInput([secondAna.id, cyd.id], cyd.id, 0), null);
+
+    // A trophy for each of the account's names, and one for the pod that is nobody's.
+    for (const [podId, player] of [
+      [first.pod.id, ben],
+      [second.pod.id, secondAna],
+    ] as const) {
+      await store.awardStep({
+        podId,
+        trophyId: "first-win",
+        owner: "player",
+        playerId: player.id,
+        ownerKey: `player:${player.id}`,
+        tier: 0,
+        gameId: null,
+        earnedAt: at,
+        fromArchive: false,
+      });
+    }
+    await store.awardStep({
+      podId: first.pod.id,
+      trophyId: "rule-0",
+      owner: "pod",
+      playerId: null,
+      ownerKey: "pod",
+      tier: 0,
+      gameId: null,
+      earnedAt: at,
+      fromArchive: false,
+    });
+
+    expect(await store.accountRecords(["user-ben", "user-nobody"])).toEqual(
+      new Map([["user-ben", { games: 3, wins: 1, rate: 1 / 3 }]]),
+    );
+    expect(await store.accountTrophyCounts(["user-ben"])).toEqual(new Map([["user-ben", 2]]));
+    expect(await store.accountRecords([])).toEqual(new Map());
+    expect(await store.accountTrophyCounts([])).toEqual(new Map());
   });
 });
 

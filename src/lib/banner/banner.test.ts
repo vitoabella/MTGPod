@@ -1,18 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  BANNER_CHARACTERS,
-  BANNER_SCENES,
-  LIMITS,
-  type BannerCharacter,
-  type BannerScene,
-} from "@shared/api";
+import { BANNER_SCENES, DEFAULT_PLAYER_CARD, LIMITS, type BannerScene } from "@shared/api";
 
 import {
-  bannerColumns,
   BANNER_MARGIN,
   BANNER_MIN_COLUMNS,
   BANNER_ROWS,
+  coverScale,
   drawPodBanner,
   figureStep,
   podBannerColumns,
@@ -21,30 +15,33 @@ import {
   type BannerFigure,
 } from "./banner-scene";
 import {
-  CHARACTERS,
-  CHARACTERS_BY_ID,
   CHARACTER_HEIGHT,
   CHARACTER_WIDTH,
-  characterColors,
-  characterInks,
   clothFor,
-  gridProblem,
-  paintedCells,
   QUESTION_MARK,
   questionMarkColors,
   shadowColors,
 } from "./characters";
+import type { AvatarParts } from "@/lib/pixel/avatar";
 import { Pen } from "./pen";
 import { layoutFor, SCENES, SCENES_BY_ID } from "./scenes";
 
-function figure(name: string, character: BannerCharacter | null = "planeswalker"): BannerFigure {
-  return { name, character, accent: "gold" };
+/** The parts of the default card's character. */
+const DEFAULT_PARTS: AvatarParts = {
+  body: DEFAULT_PLAYER_CARD.body,
+  hair: DEFAULT_PLAYER_CARD.hair,
+  skin: DEFAULT_PLAYER_CARD.skin,
+};
+
+function figure(name: string, avatar: AvatarParts | null = DEFAULT_PARTS, accent: BannerFigure["accent"] = "gold"): BannerFigure {
+  return { name, avatar, accent };
 }
 
 /** A roster of `count` names that alternates between characters and names still to be claimed. */
 function roster(count: number): BannerFigure[] {
+  const bodies: AvatarParts["body"][] = ["slim", "sturdy", "broad", "short"];
   return Array.from({ length: count }, (_, index) =>
-    figure(`Player ${index + 1}`, index % 2 === 0 ? (BANNER_CHARACTERS[index % BANNER_CHARACTERS.length] ?? null) : null),
+    figure(`Player ${index + 1}`, index % 2 === 0 ? { ...DEFAULT_PARTS, body: bodies[index % bodies.length]! } : null),
   );
 }
 
@@ -95,38 +92,6 @@ describe("the pen", () => {
   });
 });
 
-describe("the roster", () => {
-  it("holds the characters the agreement names, in its order, each on a sound grid", () => {
-    expect(CHARACTERS.map((character) => character.id)).toEqual([...BANNER_CHARACTERS]);
-    for (const character of CHARACTERS) {
-      expect(gridProblem(character.grid), character.id).toBeNull();
-      expect(character.label.length).toBeGreaterThan(0);
-      expect(paintedCells(characterColors(character, "gold")), character.id).toBeGreaterThan(80);
-    }
-  });
-
-  it("gives every character its own drawing", () => {
-    const drawings = CHARACTERS.map((character) => character.grid.map((row) => row.join("")).join("/"));
-    expect(new Set(drawings).size).toBe(CHARACTERS.length);
-  });
-
-  it("clothes each character in the accent, and keeps the rest of its inks", () => {
-    for (const character of CHARACTERS) {
-      const gold = characterColors(character, "gold").flat();
-      const blue = characterColors(character, "blue").flat();
-      if (character.grid.some((row) => row.includes("c"))) {
-        expect(gold, character.id).toContain(clothFor("gold").cloth);
-        expect(blue, character.id).toContain(clothFor("blue").cloth);
-        expect(blue, character.id).not.toContain(clothFor("gold").cloth);
-      }
-      // The skin does not follow the accent.
-      expect(characterInks(character, "gold").s).toBe(characterInks(character, "blue").s);
-    }
-    // The goblin paints its skin green, whatever the accent.
-    expect(characterInks(CHARACTERS_BY_ID.get("goblin")!, "red").s).not.toBe(characterInks(CHARACTERS_BY_ID.get("knight")!, "red").s);
-  });
-});
-
 describe("the shadow", () => {
   it("is a figure with a rim, on the character's grid", () => {
     const colors = shadowColors("#111", "#222");
@@ -144,7 +109,7 @@ describe("the shadow", () => {
       for (const [x, color] of row.entries()) {
         if (color !== "#f00") continue;
         for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-          expect(["#f00", "#00f"]).toContain(mark[y + dy]?.[x + dx]);
+          expect(["#f00", "#00f"]).toContain(mark[y + dy!]?.[x + dx!]);
         }
       }
     }
@@ -183,7 +148,12 @@ describe("the scenes", () => {
 });
 
 describe("a pod's banner", () => {
-  const figures = [figure("Alex", "vampire"), figure("Sam", "goblin"), figure("Jordan", null), figure("Priya", "wizard")];
+  const figures = [
+    figure("Alex", { body: "slim", hair: "long", skin: "pale" }),
+    figure("Sam", { body: "short", hair: "spiky", skin: "green" }),
+    figure("Jordan", null),
+    figure("Priya", { body: "sturdy", hair: "bun", skin: "brown" }),
+  ];
 
   it("stands everyone side by side, in roster order, each whole and inside the picture", () => {
     const drawing = drawPodBanner({ scene: "plains", figures, width: 120 });
@@ -255,7 +225,7 @@ describe("a pod's banner", () => {
   it("clothes each character in its own accent, and marks each shadow in its accent", () => {
     const drawing = drawPodBanner({
       scene: "void",
-      figures: [figure("Alex"), { name: "Sam", character: null, accent: "blue" }],
+      figures: [figure("Alex"), figure("Sam", null, "blue")],
       width: 100,
     });
     const [alex, , samMark] = drawing.layers;
@@ -277,6 +247,18 @@ describe("a pod's banner", () => {
     expect(bounds(mark!).bottom).toBeLessThanOrEqual(shadow!.y);
     // Each figure starts its idle at its own moment.
     expect(alex?.delay).not.toBe(sam?.delay);
+  });
+
+  it("blinks only the eyes, whatever ink a character's skin gives them", () => {
+    // A brown skin has white eyes, where every other skin has dark ones.
+    const dark = drawPodBanner({ scene: "plains", figures: [figure("Alex")], width: 100 }).layers[0];
+    const pale = drawPodBanner({
+      scene: "plains",
+      figures: [figure("Maya", { body: "sturdy", hair: "short", skin: "brown" })],
+      width: 100,
+    }).layers[0];
+    expect(dark?.blink?.map((shape) => shape.color)).toEqual(["#0b0a10"]);
+    expect(pale?.blink?.map((shape) => shape.color)).toEqual(["#fffdf0"]);
   });
 
   it("floats every question mark above its shadow's head and inside the picture, even in a full roster", () => {
@@ -317,38 +299,52 @@ describe("how wide a banner is", () => {
     expect(podBannerColumns(16)).toBe(2 * BANNER_MARGIN + CHARACTER_WIDTH + 15 * (CHARACTER_WIDTH - 2));
   });
 
-  it("is as wide as its shape, or as its figures need, whichever is wider", () => {
-    expect(bannerColumns(3)).toBe(120);
-    expect(bannerColumns(4)).toBe(160);
-    expect(bannerColumns(9 / 2)).toBe(180);
-    // A full roster needs more than any shape gives.
-    expect(bannerColumns(4, LIMITS.playersPerPod)).toBe(podBannerColumns(LIMITS.playersPerPod));
-    // Eight figures fit a laptop's cover but not a phone's.
-    expect(bannerColumns(4, 8)).toBe(160);
-    expect(bannerColumns(5 / 2, 8)).toBe(podBannerColumns(8));
+  it("takes a whole pixel that brings it closest to its shape, and a smaller one for a full roster", () => {
+    // A laptop's cover: four times as wide as it is tall. At 1152px an 8px cell
+    // gives 144 columns, 3.6 times as wide; a 6px cell would give 4.8.
+    expect(coverScale(1152, podBannerColumns(6), 4)).toBe(8);
+    // A narrower laptop keeps the shape with a smaller pixel.
+    expect(coverScale(976, podBannerColumns(6), 4)).toBe(6);
+    expect(coverScale(640, podBannerColumns(6), 4)).toBe(4);
+    // A phone aims at five halves, and takes a smaller pixel when the roster needs the columns.
+    expect(coverScale(358, podBannerColumns(4), 5 / 2)).toBe(4);
+    expect(coverScale(358, podBannerColumns(6), 5 / 2)).toBe(3);
+    // A full roster of sixteen needs 230 columns: no wider pixel fits a laptop's cover.
+    expect(coverScale(1152, podBannerColumns(LIMITS.playersPerPod), 4)).toBe(5);
+    // A box too narrow for any pixel gets the smallest one, and the banner is drawn wider than the box.
+    expect(coverScale(100, podBannerColumns(16), 4)).toBe(2);
+  });
+
+  it("never picks a fraction of a pixel", () => {
+    for (const width of [320, 375, 390, 640, 768, 1024, 1152, 1440, 1920]) {
+      for (let count = 0; count <= LIMITS.playersPerPod; count += 1) {
+        const scale = coverScale(width, podBannerColumns(count), width >= 640 ? 4 : 5 / 2);
+        expect(Number.isInteger(scale), `${width}px, ${count} figures`).toBe(true);
+      }
+    }
   });
 });
 
 describe("what a banner says about itself", () => {
   it("names the pod, the scene and everyone who stands there as a character", () => {
-    expect(podBannerLabel("Thursday Night Pod", "swamp", [figure("Alex", "vampire"), figure("Priya", "elf")],)).toBe(
-      "Thursday Night Pod in the Swamp: Alex as a Vampire and Priya as an Elf",
+    expect(podBannerLabel("Thursday Night Pod", "swamp", [figure("Alex"), figure("Priya")])).toBe(
+      "Thursday Night Pod in the Swamp: Alex and Priya as their own characters",
     );
-    expect(podBannerLabel("Tuesday Pod", "void", [figure("Sam", "goblin")])).toBe(
-      "Tuesday Pod in the Blind Eternities: Sam as a Goblin",
+    expect(podBannerLabel("Tuesday Pod", "void", [figure("Sam")])).toBe(
+      "Tuesday Pod in the Blind Eternities: Sam as their own character",
     );
   });
 
   it("counts the names still to be claimed instead of naming them", () => {
     expect(
       podBannerLabel("Thursday Night Pod", "city", [
-        figure("Alex", "vampire"),
+        figure("Alex"),
         figure("Jordan", null),
-        figure("Sam", "goblin"),
+        figure("Sam"),
         figure("Taylor", null),
         figure("Casey", null),
       ]),
-    ).toBe("Thursday Night Pod in the City: Alex as a Vampire, Sam as a Goblin and 3 names still to be claimed");
+    ).toBe("Thursday Night Pod in the City: Alex and Sam as their own characters and 3 names still to be claimed");
     expect(podBannerLabel("Thursday Night Pod", "city", [figure("Jordan", null)])).toBe(
       "Thursday Night Pod in the City: one name still to be claimed",
     );

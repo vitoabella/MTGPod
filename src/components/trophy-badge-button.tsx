@@ -36,14 +36,18 @@ type TrophyBadgeButtonProps = {
   rarity: TrophyRarity;
   /** Pressing it replays the trophy's award. */
   onActivate: () => void;
+  /** The badge's width and height: 32px (the pixel) on a player's shelf, 64px on the pod's own. */
+  size?: 32 | 64;
 };
 
 /**
- * One earned trophy as a 32px badge. Hover, keyboard focus or a tap opens the
- * same square card; pressing it replays its award. On a touch screen the first
- * tap opens the card and the second plays, exactly as the shelf behaves.
+ * One earned trophy as a pixel badge: 32px on a player's shelf and 64px on the
+ * pod's own, each a whole number of pixels a cell. Hover, keyboard focus or a
+ * tap opens the same square card; pressing it replays its award. On a touch
+ * screen the first tap opens the card and the second plays, exactly as the
+ * shelf behaves.
  */
-export function TrophyBadgeButton({ item, rarity, onActivate }: TrophyBadgeButtonProps) {
+export function TrophyBadgeButton({ item, rarity, onActivate, size = 32 }: TrophyBadgeButtonProps) {
   const words = trophyWords(item, rarity);
 
   return (
@@ -55,7 +59,7 @@ export function TrophyBadgeButton({ item, rarity, onActivate }: TrophyBadgeButto
         className="block p-0.5 hover:outline hover:outline-2 hover:outline-offset-2 hover:outline-[var(--pod-accent)] focus-visible:outline-2 focus-visible:outline-offset-2"
       >
         <span aria-hidden="true">
-          <TrophyBadge trophyId={item.definition.id} tier={item.state.tier} size={32} />
+          <TrophyBadge trophyId={item.definition.id} tier={item.state.tier} size={size} />
         </span>
       </button>
     </PixelTooltip>

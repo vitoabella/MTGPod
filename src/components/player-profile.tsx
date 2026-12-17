@@ -2,13 +2,14 @@ import { Link } from "react-router";
 
 import { CommanderLabel } from "@/components/commander-label";
 import { LevelTag } from "@/components/level-tag";
+import { PlayerFace } from "@/components/player-face";
 import { RateBar } from "@/components/rate-bar";
 import { ErrorPanel } from "@/components/status-panels";
 import { PlayerTrophyShelf } from "@/components/trophy-case";
-import { ACCENT_TEXT, playerTagline } from "@/lib/pod-skin";
+import { ACCENT_TEXT, playerTagline, resolveAccent } from "@/lib/pod-skin";
 import { seasonLabel } from "@/lib/season-view";
 import { cn } from "@/lib/utils";
-import type { PlayerSummary, PodTrophiesResponse, TrophyState } from "@shared/api";
+import type { PlayerSummary, PodAccent, PodTrophiesResponse, TrophyState } from "@shared/api";
 import type { PlayerOverview } from "@shared/stats";
 
 const HEADING = "font-display text-3xl leading-none md:text-4xl";
@@ -26,6 +27,8 @@ type PlayerProfileProps = {
   onRetryTrophies: () => void;
   playerHref: (playerId: string) => string;
   onReplay: (state: TrophyState) => void;
+  /** The pod's accent, worn by the portrait when the player has chosen none of their own. */
+  podAccent: PodAccent;
 };
 
 /**
@@ -42,6 +45,7 @@ export function PlayerProfile({
   onRetryTrophies,
   playerHref,
   onReplay,
+  podAccent,
 }: PlayerProfileProps) {
   const commander = player.commander;
   const tagline = playerTagline(player);
@@ -51,6 +55,7 @@ export function PlayerProfile({
     <>
       <p className={cn(LABEL, "mt-5")}>Player</p>
       <div className="mt-1 flex flex-wrap items-end gap-x-4 gap-y-2">
+        <PlayerFace player={player} accent={resolveAccent(player.accent, podAccent)} className="mb-1" />
         <h1 className="font-display text-4xl leading-none break-words md:text-6xl">{player.name}</h1>
         <LevelTag progress={progress} />
         {player.claimed ? (
@@ -157,9 +162,10 @@ export function PlayerProfile({
                 >
                   <Link
                     to={playerHref(line.partner.id)}
-                    className="text-base font-bold uppercase tracking-wide hover:underline hover:underline-offset-4"
+                    className="inline-flex items-center gap-2 text-base font-bold uppercase tracking-wide hover:underline hover:underline-offset-4"
                   >
-                    {line.partner.name}
+                    <PlayerFace player={line.partner} accent={resolveAccent(line.partner.accent, podAccent)} />
+                    <span>{line.partner.name}</span>
                   </Link>
                   <span className="text-[15px] text-ink-soft">
                     {line.games} {line.games === 1 ? "game" : "games"} together

@@ -1,7 +1,8 @@
 /**
  * The floating outline's rules, kept pure so they can be checked without a
  * browser: which section of a long page is on screen, whether the page is long
- * enough to need an outline, and where a pressed marker leaves its heading.
+ * enough to need an outline, where the outline hangs and when it may be drawn,
+ * and where a pressed marker leaves its heading.
  *
  * A section is named by the id of its heading. The heading is the part a
  * visitor reads, so it is also the part a marker brings to the top and the
@@ -46,6 +47,41 @@ export const POD_SETTINGS_SECTIONS = [
   { id: "owner-link-heading", label: "Owner link" },
   { id: "device-heading", label: "This browser" },
 ] as const satisfies readonly PageSection[];
+
+/** The air between the top bar's lower edge and the outline that hangs from it. */
+export const OUTLINE_GAP = 16;
+
+/**
+ * The distance from the top edge of the window at which the outline hangs. It
+ * stands a step below the top bar, wherever the bar ends, so it never sits on
+ * the bar's own controls; a page without a bar gets the corner itself. The bar
+ * is not fixed, so this is the same line at every scroll position.
+ */
+export function outlineTop(barBottom: number | null, gap: number = OUTLINE_GAP): number {
+  return barBottom === null ? gap : Math.round(barBottom) + gap;
+}
+
+/**
+ * The width of the lane the outline keeps at the right edge of the window,
+ * from its right offset to its left border.
+ */
+export const OUTLINE_LANE = 48;
+
+/**
+ * Whether the outline may be drawn while a part of the page that must stay
+ * clear of it is where it is: the pod's cover, which carries the roster. It may
+ * once that part has scrolled up past the outline's top edge, and at any time
+ * when that part ends before the outline's lane, as the cover does on a wide
+ * window.
+ */
+export function outlineClears(
+  coveredBottom: number,
+  coveredRight: number,
+  top: number,
+  laneLeft: number,
+): boolean {
+  return coveredBottom <= top || coveredRight <= laneLeft;
+}
 
 /** The line near the top of the window that a section must pass to be the one on screen. */
 export const SECTION_LINE = 120;

@@ -92,6 +92,27 @@
       "when": 1797452409598,
       "tag": "0012_condemned_deathbird",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797507832890,
+      "tag": "0013_yummy_inertia",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797510549491,
+      "tag": "0014_glamorous_black_cat",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1797510555989,
+      "tag": "0015_elite_lockjaw",
+      "breakpoints": true
     }
   ]
 }

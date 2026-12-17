@@ -216,6 +216,7 @@ export function PlayerPage() {
           trophyError={trophyError}
           onRetryTrophies={() => setTrophyReload((current) => current + 1)}
           playerHref={(id) => playerPagePath(slug, id)}
+          podAccent={skin.accent}
           onReplay={(state) => setAwardsToPlay([replayAward(state, String(Date.now()))])}
         />
       </main>

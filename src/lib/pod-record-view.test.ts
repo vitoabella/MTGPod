@@ -21,7 +21,7 @@ const SAM: PlayerSummary = {
   claimed: false,
   tagline: null,
   accent: null,
-  character: null,
+  card: null,
   progress: null,
 };
 
@@ -32,7 +32,7 @@ const ALEX: PlayerSummary = {
   claimed: false,
   tagline: null,
   accent: null,
-  character: null,
+  card: null,
   progress: null,
 };
 

@@ -87,6 +87,8 @@
   --pip-b: #1d1b22;
   --pip-r: #ef4b3a;
   --pip-g: #3fa65b;
+  /* The outline that holds every piece of pixel art together. */
+  --pixel-ink: #0b0a10;
   /* The ground of a recessed surface such as a trophy shelf: the panel by
      default, and the cabinet black inside a board, which sets its own value. */
   --surface: #12121a;
@@ -372,6 +374,168 @@
   @media (min-width: 768px) {
     .pixel-range {
       height: 40px;
+    }
+  }
+
+  /* A pixel frame, drawn the way a card's frame is: an ink outline, a lit step
+     along the top and the left, the frame's own color, and a shaded step along
+     the bottom and the right. Each step is one pixel (2px), and the three
+     colors come from --frame-light, --frame and --frame-dark. A pod's boards
+     leave them unset and take the pod's accent; a commander's art sets them
+     from its color identity. */
+  .pixel-frame {
+    border: 2px solid var(--pixel-ink);
+    background-color: var(--frame, var(--pod-accent));
+    box-shadow:
+      inset 2px 2px 0 0 var(--frame-light, var(--pod-accent-light)),
+      inset -2px -2px 0 0 var(--frame-dark, var(--pod-accent-dark));
+  }
+
+  /* What a frame holds, on an ink groove. Its margin is two cells of frame. */
+  .pixel-frame__window {
+    position: relative;
+    display: block;
+    margin: 4px;
+    border: 2px solid var(--pixel-ink);
+    background-color: var(--pixel-ink);
+  }
+
+  /* A card's art box has cut corners. One cell of the frame's color is set
+     into each corner of the groove, which rounds it the pixel way while the
+     picture itself stays whole. */
+  .pixel-frame__notch {
+    position: absolute;
+    width: 2px;
+    height: 2px;
+    background-color: var(--frame, var(--pod-accent));
+    pointer-events: none;
+  }
+
+  /* A player card: the front of a Magic card in the cabinet's pixels. It is a
+     pixel frame whose color follows the card's mana colors, holding the parts
+     a card has: its name and cost in a bar, the art in a notched window, its
+     type and set symbol in a bar, a cream text box, and a collector band in
+     the frame's shaded step. The stats hang from the text box's corner the
+     way a card's power and toughness do, and the flavor text wraps around
+     them. */
+  .player-card {
+    --card-paper: #f4efdc;
+    --card-paper-ink: #160c09;
+    --card-paper-faint: #6f6a5e;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    padding: 4px 0 0;
+    text-align: left;
+  }
+
+  .player-card__name,
+  .player-card__type {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 0 10px;
+  }
+
+  .player-card__name {
+    flex-wrap: wrap;
+    min-height: 40px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+
+  .player-card__type {
+    min-height: 36px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+
+  .player-card__text {
+    position: relative;
+    margin: 4px 4px 0;
+    min-height: 84px;
+    padding: 10px 12px 12px;
+    border: 2px solid var(--pixel-ink);
+    background-color: var(--card-paper);
+    color: var(--card-paper-ink);
+  }
+
+  /* The room the stats keep on the flavor text's last line, so no word runs under them. */
+  .player-card__reserve {
+    float: right;
+    width: var(--stats-width, 72px);
+    height: 32px;
+    margin: 0 -12px 0 8px;
+  }
+
+  /* The stats hang from the text box's lower corner, over the frame, as a card's power and toughness do. */
+  .player-card__stats {
+    position: absolute;
+    right: 0;
+    bottom: -14px;
+    padding: 2px 8px;
+    border: 2px solid var(--pixel-ink);
+    background-color: var(--frame);
+    font-family: var(--font-display);
+    font-size: 1.5rem;
+    line-height: 1;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+  }
+
+  .player-card__collector {
+    display: flex;
+    align-items: center;
+    min-height: 36px;
+    margin-top: 4px;
+    padding: 0 10px;
+    background-color: var(--frame-dark);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  /* A board is a framed card: the frame in the pod's accent, the cabinet panel
+     inside it, and the section's name in a bar across the top, as a card's
+     name is. The frame is two cells wide at the sides and along the bottom,
+     and one lit cell along the top, where the name bar finishes it. */
+  .board {
+    padding: 2px 6px 6px;
+  }
+
+  .board__window {
+    --board-pad: 16px;
+    margin: 0;
+    padding: var(--board-pad);
+    background-color: var(--card);
+  }
+
+  /* The name bar reaches out over the window's padding and its top groove,
+     so it meets the frame's lit edge. Its own bottom edge is the groove that
+     divides a card's name from what the card holds. */
+  .board__bar {
+    margin: calc(-1 * (var(--board-pad) + 2px)) calc(-1 * var(--board-pad)) var(--board-pad);
+    padding: 6px var(--board-pad);
+    border-bottom: 2px solid var(--pixel-ink);
+    background-color: var(--pod-accent);
+    color: var(--pod-accent-ink);
+  }
+
+  /* A quiet control takes the ink of the bar it stands in. */
+  .board__bar [data-slot="button"],
+  .board__bar a {
+    color: var(--pod-accent-ink);
+  }
+
+  .board__bar [data-slot="button"] {
+    border-color: currentColor;
+  }
+
+  @media (min-width: 768px) {
+    .board__window {
+      --board-pad: 24px;
     }
   }
 }

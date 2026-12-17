@@ -9,7 +9,7 @@ import {
   playerNameRequest,
   validatePlayerName,
 } from "./player-page-view";
-import { DEFAULT_POD_SKIN, LIMITS, type PlayerSummary } from "@shared/api";
+import { DEFAULT_PLAYER_CARD, DEFAULT_POD_SKIN, LIMITS, type PlayerSummary } from "@shared/api";
 
 const PRIYA: PlayerSummary = {
   id: "priya",
@@ -18,7 +18,7 @@ const PRIYA: PlayerSummary = {
   claimed: true,
   tagline: "Counters are a love language.",
   accent: "green",
-  character: "wizard",
+  card: DEFAULT_PLAYER_CARD,
   progress: null,
 };
 

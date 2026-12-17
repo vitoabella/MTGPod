@@ -41,10 +41,13 @@ export function createCommanderResolver(
 
     for (const id of unique) {
       const cached = cards.get(id);
-      // Cards cached before set codes and Scryfall addresses existed lack them; fetch those again.
+      // Cards cached before set codes, Scryfall addresses or the art existed lack them; fetch those again.
       const stale =
         cached !== undefined &&
-        (cached.setCode === null || cached.setName === null || cached.scryfallUri === null);
+        (cached.setCode === null ||
+          cached.setName === null ||
+          cached.scryfallUri === null ||
+          (cached.artUrl === null && cached.imageUrl !== null));
       if (cached && !stale) continue;
       if (!cached && !fetchMissing) continue;
 

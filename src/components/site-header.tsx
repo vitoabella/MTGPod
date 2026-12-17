@@ -2,6 +2,8 @@ import { useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 
 import { SoundToggle } from "@/components/awards/sound-toggle";
+import { Button } from "@/components/ui/button";
+import { VisitorOnly } from "@/components/visitor-only";
 import { signOut, useSession } from "@/lib/auth-client";
 import { authHref } from "@/lib/auth-validation";
 import { PODS_BOARD_NAME } from "@/lib/leaderboard-view";
@@ -15,7 +17,15 @@ type SiteHeaderProps = {
   nav?: ReactNode;
   /** One action at the far right, usually the primary button. */
   action?: ReactNode;
-  /** Where the wordmark leads. Defaults to the front door. */
+  /**
+   * Offers the demo pod in the bar's corner. Only a visitor sees it: the demo
+   * is the front door's sample of a pod, not a tool for an account.
+   */
+  demo?: boolean;
+  /**
+   * Where the wordmark leads. Defaults to home: the front door for a visitor,
+   * the Pods board for an account.
+   */
   homeTo?: string;
   /**
    * Asked before the wordmark navigates home. Return false to keep the visitor
@@ -24,7 +34,8 @@ type SiteHeaderProps = {
   homeGuard?: () => boolean;
   /**
    * False on the demo, which must not call the API: the account corner becomes a
-   * plain "Demo" label instead of a session lookup.
+   * plain "Demo" label instead of a session lookup, and what a visitor sees is
+   * simply drawn.
    */
   account?: boolean;
 };
@@ -77,10 +88,43 @@ function HeaderAccount() {
   );
 }
 
-/** The cabinet's top bar: gold wordmark, quiet section links, one action and the account. */
-export function SiteHeader({ nav, action, homeTo = "/", homeGuard, account = true }: SiteHeaderProps) {
+/** Draws what it is given. Stands in for the visitor's part of the bar on the demo, which asks no session. */
+function Always({ children }: { children: ReactNode }) {
+  return <>{children}</>;
+}
+
+/** The demo pod as a quiet outline action, for a visitor who has not made a pod of their own. */
+function DemoPodAction() {
   return (
-    <header className="border-b-2 border-border">
+    <Button variant="pixel-outline" size="lg" className="h-11 px-3 md:h-10" asChild>
+      <Link to="/demo">Demo pod</Link>
+    </Button>
+  );
+}
+
+/**
+ * The cabinet's top bar: gold wordmark, the Pods link, quiet section links, one
+ * action, the sound key and the account.
+ *
+ * The bar is the site's map, and it has two readers. A visitor, who is not
+ * signed in, gets the link to the Pods board beside the wordmark and, where the
+ * page asks for it, the demo pod; the wordmark leads to the front door. An
+ * account gets neither, because its wordmark already leads to the Pods board:
+ * its corner is its name, My profile and Sign out.
+ */
+export function SiteHeader({
+  nav,
+  action,
+  demo = false,
+  homeTo = "/",
+  homeGuard,
+  account = true,
+}: SiteHeaderProps) {
+  // The part of the bar that only a visitor sees.
+  const Visitor = account ? VisitorOnly : Always;
+
+  return (
+    <header data-site-header="" className="border-b-2 border-border">
       <a
         href="#content"
         className="absolute left-4 top-3 z-50 -translate-y-24 border-2 border-foreground bg-background px-3 py-2 text-[15px] transition-transform focus:translate-y-0 motion-reduce:transition-none"
@@ -100,9 +144,11 @@ export function SiteHeader({ nav, action, homeTo = "/", homeGuard, account = tru
         >
           MTGPod
         </Link>
-        <Link to="/leaderboard" className={cn(NAV_LINK, "shrink-0")}>
-          {PODS_BOARD_NAME}
-        </Link>
+        <Visitor>
+          <Link to="/leaderboard" className={cn(NAV_LINK, "shrink-0")}>
+            {PODS_BOARD_NAME}
+          </Link>
+        </Visitor>
         {nav ? (
           <nav aria-label="Sections" className="order-last flex w-full items-center gap-5 md:order-none md:ml-6 md:w-auto">
             {nav}
@@ -110,7 +156,12 @@ export function SiteHeader({ nav, action, homeTo = "/", homeGuard, account = tru
         ) : null}
         <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-3">
           {action}
-          <SoundToggle className="h-11 px-3 md:h-10" />
+          {demo ? (
+            <Visitor>
+              <DemoPodAction />
+            </Visitor>
+          ) : null}
+          <SoundToggle />
           {account ? (
             <HeaderAccount />
           ) : (

@@ -3,18 +3,22 @@
  * without a server, a database or a network.
  */
 import {
-  BANNER_CHARACTERS,
   BANNER_SCENES,
+  CARD_ARTS,
+  CARD_BODIES,
+  CARD_HAIRS,
+  CARD_SKINS,
   LIMITS,
   ONE_SIDEDNESS_MAX,
   ONE_SIDEDNESS_MIN,
   POD_ACCENTS,
   POD_PATTERNS,
-  type BannerCharacter,
   type BannerScene,
+  type ManaColor,
   type PodAccent,
   type PodPattern,
   type PodRole,
+  type PlayerCard,
 } from "../shared/api";
 import { cleanBracket, isBracket } from "../shared/bracket";
 import { ignProblem } from "../shared/ign";
@@ -23,6 +27,9 @@ import { isIsoDate } from "../shared/season";
 export type FieldErrors = Record<string, string>;
 
 export type Validation<T> = { ok: true; value: T } | { ok: false; fields: FieldErrors };
+
+/** The mana colors in the order a cost shows them. */
+const MANA_COLORS: readonly ManaColor[] = ["W", "U", "B", "R", "G"];
 
 export type PlayerDraft = {
   name: string;
@@ -136,22 +143,51 @@ export function validatePodBannerInput(body: unknown): Validation<BannerScene> {
   return { ok: true, value: scene as BannerScene };
 }
 
-/** An UpdateMeRequest: the account's character, or null to stand in as a shadow again. */
-export function validateUpdateMeInput(body: unknown): Validation<BannerCharacter | null> {
+/**
+ * An UpdateMeRequest: the account's player card, sent as a whole. Every part
+ * must be one the agreement names. The mana colors come back once each and in
+ * the order W, U, B, R, G, whatever order they arrived in; an empty flavor
+ * text is kept as null, so the card's text box stays empty.
+ */
+export function validateUpdateMeInput(body: unknown): Validation<PlayerCard> {
   if (!isRecord(body)) return { ok: false, fields: { body: "Send a JSON object." } };
+  if (!isRecord(body.card)) return { ok: false, fields: { card: "Send the whole player card." } };
 
-  if (body.character === null) return { ok: true, value: null };
-  if (body.character === undefined) {
-    return {
-      ok: false,
-      fields: { character: "Send a character, or null to stand in as a shadow." },
-    };
+  const card = body.card;
+  const fields: FieldErrors = {};
+  const part = <T extends string>(value: unknown, words: readonly T[], field: string): T | null =>
+    listedWord(value, words, field, fields) as T | null;
+
+  const bodyType = part(card.body, CARD_BODIES, "card.body");
+  const hair = part(card.hair, CARD_HAIRS, "card.hair");
+  const skin = part(card.skin, CARD_SKINS, "card.skin");
+  const art = part(card.art, CARD_ARTS, "card.art");
+
+  let colors: ManaColor[] | null = [];
+  if (!Array.isArray(card.colors)) {
+    fields["card.colors"] = "Send the mana colors as a list, which may be empty.";
+  } else if (card.colors.some((color) => typeof color !== "string" || !(MANA_COLORS as readonly string[]).includes(color))) {
+    fields["card.colors"] = `Use only ${MANA_COLORS.join(", ")}.`;
+  } else {
+    colors = MANA_COLORS.filter((color) => (card.colors as string[]).includes(color));
   }
 
-  const fields: FieldErrors = {};
-  const character = listedWord(body.character, BANNER_CHARACTERS, "character", fields);
-  if (character === null) return { ok: false, fields };
-  return { ok: true, value: character as BannerCharacter };
+  let flavor: string | null = null;
+  if (card.flavor !== undefined && card.flavor !== null) {
+    const text = card.flavor;
+    if (typeof text !== "string") {
+      fields["card.flavor"] = "Use text or null.";
+    } else if (text.trim().length > LIMITS.cardFlavor) {
+      fields["card.flavor"] = `Use at most ${LIMITS.cardFlavor} characters.`;
+    } else {
+      flavor = text.trim() || null;
+    }
+  }
+
+  if (Object.keys(fields).length > 0 || bodyType === null || hair === null || skin === null || art === null || colors === null) {
+    return { ok: false, fields };
+  }
+  return { ok: true, value: { body: bodyType, hair, skin, art, colors, flavor } };
 }
 
 function validatePlayerList(value: unknown): { players: PlayerDraft[]; fields: FieldErrors } {

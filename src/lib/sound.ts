@@ -4,8 +4,9 @@
  * with the page, which is when a browser lets an audio context start.
  *
  * The switch lives in localStorage under `mtgpod.sound` as "on" or "off" and is
- * on by default. Pages can play `playTrophyJingle`, `playSaveChime`, `playTap`
- * or `playLocked`; every one of them stays silent while the switch is off.
+ * on by default. Pages can play `playTrophyJingle`, `playSaveChime`, `playTap`,
+ * `playClimbStep`, `playPromotionJingle` or `playLocked`; every one of them
+ * stays silent while the switch is off.
  */
 
 import { jingleFor, type Jingle } from "./awards/jingles";
@@ -266,6 +267,36 @@ export function playTap(): void {
   playJingle(
     { root: 84, wave: "square", tempo: 0.035, notes: [{ step: 0, beats: 1 }] },
     0.022,
+  );
+}
+
+/** One step of a pod climbing the board. Each step ticks a little higher than the last. */
+export function playClimbStep(step = 0): void {
+  const rise = Math.min(12, Math.max(0, Math.trunc(step)) * 2);
+  playJingle(
+    { root: 72 + rise, wave: "square", tempo: 0.05, notes: [{ step: 0, beats: 1 }] },
+    0.03,
+  );
+}
+
+/** The fanfare for a pod that reaches a new tier, or the board for the first time: a run up, then a held note. */
+export function playPromotionJingle(): void {
+  playJingle(
+    {
+      root: 67,
+      wave: "square",
+      tempo: 0.085,
+      notes: [
+        { step: 0, beats: 1 },
+        { step: 4, beats: 1 },
+        { step: 7, beats: 1 },
+        { step: 12, beats: 1 },
+        { step: 16, beats: 2 },
+        { step: 12, beats: 1 },
+        { step: 19, beats: 3 },
+      ],
+    },
+    0.05,
   );
 }
 

@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
 
-import type { BannerCharacter, CommanderCard, TrophyRarity } from "../shared/api";
+import type { CommanderCard, PlayerCard, TrophyRarity } from "../shared/api";
 import { BUILT_TROPHIES } from "../shared/trophies";
 import {
   PlayerNameConflictError,
   type AwardInput,
   type GameInput,
   type Store,
-  type StoredAccountProfile,
+  type StoredAccountCard,
   type StoredAward,
   type StoredGame,
   type StoredMember,
@@ -35,7 +35,7 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
   const commanderRows = new Map<string, CommanderCard>();
   const memberRows = new Map<string, StoredMember>();
   const awardRows = new Map<string, StoredAward>();
-  const accountProfileRows = new Map<string, StoredAccountProfile>();
+  const accountCardRows = new Map<string, StoredAccountCard>();
 
   const memberKey = (podId: string, userId: string) => `${podId}:${userId}`;
   const awardKey = (podId: string, trophyId: string, ownerKey: string) =>
@@ -128,27 +128,23 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
       return pod;
     },
 
-    async findAccountProfile(userId) {
-      return accountProfileRows.get(userId) ?? null;
+    async findAccountCard(userId) {
+      return accountCardRows.get(userId) ?? null;
     },
 
-    async accountCharacters(userIds) {
-      const characters = new Map<string, BannerCharacter>();
+    async accountCards(userIds) {
+      const cards = new Map<string, PlayerCard>();
       for (const userId of new Set(userIds)) {
-        const profile = accountProfileRows.get(userId);
-        if (profile) characters.set(userId, profile.character);
+        const saved = accountCardRows.get(userId);
+        if (saved) cards.set(userId, saved.card);
       }
-      return characters;
+      return cards;
     },
 
-    async setAccountCharacter(userId, character, updatedAt) {
-      if (character === null) {
-        accountProfileRows.delete(userId);
-        return null;
-      }
-      const profile: StoredAccountProfile = { userId, character, updatedAt };
-      accountProfileRows.set(userId, profile);
-      return profile;
+    async setAccountCard(userId, card, updatedAt) {
+      const saved: StoredAccountCard = { userId, card, updatedAt };
+      accountCardRows.set(userId, saved);
+      return saved;
     },
 
     async markTrophiesStarted(podId, at) {
@@ -282,6 +278,38 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
         totals.set(player.accountId, (totals.get(player.accountId) ?? 0) + player.points);
       }
       return totals;
+    },
+
+    async accountRecords(accountIds) {
+      const wanted = new Set(accountIds);
+      const records = new Map<string, { games: number; wins: number }>();
+      for (const game of gameRows.values()) {
+        for (const seat of game.table) {
+          const accountId = playerRows.get(seat.playerId)?.accountId;
+          if (accountId === null || accountId === undefined || !wanted.has(accountId)) continue;
+          const record = records.get(accountId) ?? { games: 0, wins: 0 };
+          record.games += 1;
+          if (game.winnerId === seat.playerId) record.wins += 1;
+          records.set(accountId, record);
+        }
+      }
+      return new Map(
+        [...records].map(([accountId, record]) => [
+          accountId,
+          { games: record.games, wins: record.wins, rate: record.wins / record.games },
+        ]),
+      );
+    },
+
+    async accountTrophyCounts(accountIds) {
+      const wanted = new Set(accountIds);
+      const counts = new Map<string, number>();
+      for (const award of awardRows.values()) {
+        const accountId = award.playerId === null ? null : playerRows.get(award.playerId)?.accountId;
+        if (accountId === null || accountId === undefined || !wanted.has(accountId)) continue;
+        counts.set(accountId, (counts.get(accountId) ?? 0) + 1);
+      }
+      return counts;
     },
 
     async createClaimLink(podId, playerId, tokenHash, createdAt) {

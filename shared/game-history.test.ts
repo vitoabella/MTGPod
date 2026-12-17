@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import type { GamePlayer, GameRecord, PlayerSummary } from "./api";
 import { NO_GAME_FILTER, filterGames, gameMatchesQuery, sortGames } from "./game-history";
 
-const alex: PlayerSummary = { id: "alex", name: "Alex", commander: null, claimed: false, tagline: null, accent: null, character: null, progress: null };
-const sam: PlayerSummary = { id: "sam", name: "Sam", commander: null, claimed: false, tagline: null, accent: null, character: null, progress: null };
+const alex: PlayerSummary = { id: "alex", name: "Alex", commander: null, claimed: false, tagline: null, accent: null, card: null, progress: null };
+const sam: PlayerSummary = { id: "sam", name: "Sam", commander: null, claimed: false, tagline: null, accent: null, card: null, progress: null };
 const players = [alex, sam];
 
 function game(
@@ -21,7 +21,7 @@ function game(
     options.table ??
     [
       { playerId: "alex", commander: null },
-      { playerId: "sam", commander: { id: "krenko", name: "Krenko, Mob Boss", colorIdentity: [], manaCost: null, typeLine: null, imageUrl: null, scryfallUri: null, artist: null, setCode: null, setName: null } },
+      { playerId: "sam", commander: { id: "krenko", name: "Krenko, Mob Boss", colorIdentity: [], manaCost: null, typeLine: null, imageUrl: null, artUrl: null, scryfallUri: null, artist: null, setCode: null, setName: null } },
     ];
   return {
     id,

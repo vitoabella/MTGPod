@@ -9,7 +9,7 @@ related_targets: ["src/components/player-settings-row.tsx","src/components/pod-s
 
 ## Scope
 
-The owner's page: the pod's details and privacy, its look, its players, claimed names, keeping the pod safe, the members list, the owner link and the forget-key action, in a 768px column divided by 2px rules. The trophy switches section is gone; every trophy is on for every pod. The floating outline of the page's sections stands in the bottom-right corner (`src/components/section-pill.tsx`): pod details, the look, players, claimed names, keep this pod safe, members, the owner link and this browser, the last two only while this browser holds the key. The column keeps a 52px right lane for it below 840px, so no form field or save button ever sits under it.
+The owner's page: the pod's details and privacy, its look, its players, claimed names, keeping the pod safe, the members list, the owner link and the forget-key action, in a 768px column divided by 2px rules. The trophy switches section is gone; every trophy is on for every pod. The floating outline of the page's sections hangs at the top right, under the top bar (`src/components/section-pill.tsx`): pod details, the look, players, claimed names, keep this pod safe, members, the owner link and this browser, the last two only while this browser holds the key. The column keeps a 52px right lane for it below 840px, so no form field or save button ever sits under it.
 
 ## Mode
 

@@ -43,10 +43,12 @@ Not decided. No mechanism or claim has been chosen that sets MTGPod apart from o
 - Commanders are looked up by name, and their data and images come from Scryfall.
 - Mana symbols are shown with the Mana font by Andrew Gioia.
 - The owner chooses the accent color and the background pattern of the pod's page. A player may give each name they have claimed a line and an accent, from My profile.
-- Every pod has one banner, which is the cover at the top of its page: a scene chosen from seven drawn places, with every name on the pod's roster standing side by side in it. Any member of the pod may change the scene; a pod starts in Blind Eternities. A claimed name stands as the character its account has chosen. An unclaimed name, or a claimed name whose account has not chosen a character, stands as a shadow with a question mark.
-- An account has one character, chosen on My profile from a roster of eight, and it stands for the account in the banner of every pod the account has a name in. Only the account can change its character. Choosing from the roster is what exists today; a tool for creating a character is decided on but not built.
-- My profile is the only profile page. When an account claims a name in a pod, that pod is linked from My profile, which shows each pod's banner, the account's character, and the account's record over every pod together and in each pod.
-- Commanders are listed by name with their mana symbols. Hovering a name shows Scryfall's picture of the card, and clicking the name opens the card's page on Scryfall in a new tab.
+- Every pod has one banner, which is the cover at the top of its page: a scene chosen from seven drawn places, with every name on the pod's roster standing side by side in it. Any member of the pod may change the scene; a pod starts in Blind Eternities. A claimed name stands as the character of its account's player card. An unclaimed name stands as a shadow with a question mark.
+- An account has one player card, built on My profile, and it stands for the account wherever its name appears. The account chooses the parts: a character assembled from a body, a hair style and a skin, the art the character stands in, the mana colors of the card's cost and a line of flavor text. A randomizer rolls the body, hair and skin. The card's other facts are never chosen: its title is the account's display name, its generic mana is its level, its type is "Creature" and the title of that level, its stats are its lifetime wins over games, and its collector line counts the trophies it has earned over every pod. Until an account saves a card, a default one stands in. Only the account can change its card, and the card's character stands in the banner of every pod the account has a name in.
+- My profile is the only profile page. When an account claims a name in a pod, that pod is linked from My profile, which shows the account's player card and the tool for changing it, each pod's banner, and the account's record over every pod together and in each pod.
+- Commanders are listed by name with their mana symbols. Hovering a name shows Scryfall's picture of the card, and clicking the name opens the card's page on Scryfall in a new tab. On a pod's page the three commanders with the most wins also stand as their card's art, the way Scryfall crops it without frame or text, each in a pixel frame that follows the commander's colors; hovering the art shows the card and pressing it opens Scryfall.
+- Every player's name on a pod's page stands beside a portrait of their character. A name nobody has claimed shows a dark silhouette with a question mark. In Most paired the two players' characters stand side by side in the pod's own scene, and in the trophy room each character stands at the end of their shelf.
+- All pixel art is drawn from one palette of 64 colors and is shown at one pixel size (2 CSS px), or a whole multiple of it for the banner and the pod's own trophies. Nothing pixel art is scaled by a fraction, so no picture has uneven pixels.
 - Several pods use the same app, and each pod keeps its own games.
 
 ## Capabilities and Constraints
@@ -65,11 +67,11 @@ Confirmed for each game record:
 Confirmed statistics:
 
 - Win rates, and a ranking by the Wilson score of the win rate: a careful estimate that gives a short record less credit, so a strong start cannot outrank a longer one. The section is called Leaderboard, and a hint beside "Rank" explains the ranking
-- Experience and levels. A person's experience is the trophy points of every name they have claimed, in every pod, and 100 points make one level. The titles are Precon Pilot for levels 1 to 9, Netdecker for 10 to 19, EDHrec Gamer for 20 to 29 and Scryfall Doomscroller for 30 and up, until more titles are decided. The level stands beside a claimed name on the standings, in the previews and on the player's page, which also shows the title, the experience, the points left to the next level and the IGN. A name that nobody has claimed shows no level.
-- Which commander wins the most
+- Experience and levels. A person's experience is the trophy points of every name they have claimed, in every pod, and 100 points make one level. The titles are Precon Pilot for levels 1 to 9, Netdecker for 10 to 19, EDHrec Gamer for 20 to 29 and Scryfall Doomscroller for 30 and up, until more titles are decided. The level stands beside a claimed name on the standings and on the player's page, and is the generic mana of the account's player card. The player's page also shows the title, the experience, the points left to the next level and the IGN. A name that nobody has claimed shows no level.
+- Which three commanders win the most, shown on the pod's page as their card's art with their wins
 - Games played
 - The most-paired pair on the pod's page, as their games together out of the games of the period, such as 13/22
-- An All time choice at the end of the Season menu on a pod's page, which shows the standings, the top commander and the most-paired pair over every season together
+- An All time choice at the end of the Season menu on a pod's page, which shows the standings, the top commanders and the most-paired pair over every season together
 - The person each player has played with the most, now on the statistics page
 - Each player's own record over every season: games, wins, commanders and tablemates
 - An account's record over every pod it has a name in, counted together and then pod by pod, on My profile
@@ -82,8 +84,8 @@ Confirmed ways to read the games:
 - The game history is a list of one-line rows; a row opens to show everyone at the table with their commanders, who had a turn 1 Sol Ring, how the game was won, its bracket, the notes and its trophies. Five games show at a time, and a dated list is separated by month. A row opens by itself when the search finds its text only in the detail, or when the game was just saved.
 - The game history can be searched by text, filtered by player, turn count and season, and sorted. The search, sort and a Filters button take one row; the other filters open in a panel. The choices stay in the page's address.
 - Whoever may record games in a pod can export all of its games as a CSV file, with the bracket in its column.
-- Hovering over, focusing or clicking a player's name shows a preview of the player, with a link to their full page.
-- A long page (the pod page, a player's page, the settings) carries a floating outline of its sections near the bottom-right corner. The mark of the section on screen is filled; pressing a mark brings that section to the top and leaves the keyboard there. The outline hides behind dialogs and the award screen.
+- Hovering over, focusing or clicking a player's name shows the player's card, with a link to their full page. A name nobody has claimed yet has a card of its own: it is titled with the name and "the Unclaimed", costs only the generic mana of the level its points in that pod reach, is a Creature of type Unknown, shows its wins and games in that pod, counts the trophies it earned in that pod, and carries a joke about the game as its flavor text. Its set symbol is the core set of the season the name first played in; every season is numbered 1 until seasons are numbered. A claimed name's card carries a set symbol rolled for the account, the same in every pod.
+- A long page (the pod page, a player's page, the settings) carries a floating outline of its sections at the top right, just under the top bar. The mark of the section on screen is filled; pressing a mark brings that section to the top and leaves the keyboard there. The outline never sits on the pod's cover or on a control, and it hides behind dialogs and the award screen.
 - Dropdowns, number fields and tooltips take the arcade look while keeping the keyboard behavior visitors expect.
 
 Confirmed rules:
@@ -101,14 +103,16 @@ Confirmed trophies:
 
 - The first 22 trophies from `docs/achievements.md` are awarded by the API right after a game is saved or edited. Each one plays its own award scene, badge and sound.
 - The pod's trophies are shown in the trophy room on the pod page, one shelf for the pod and one for each player, and each player's trophies on the player's page. The game history shows the trophies each game earned.
-- The trophy room shows icons only, with the pod's points on the left and the pod's trophies on the right. Only earned trophies are shown; there is no list of trophies still to earn.
+- The trophy room shows icons only, with the pod's points on the left and the pod's trophies on the right. Only earned trophies are shown; there is no list of trophies still to earn. Each section of the pod page is framed like a card, with the section's name in a bar across the top.
 - The Pods page ranks pods with at least five recorded games by trophy points, for all time and for the current season. - A pod's points are its own trophies plus the trophies its players earned in that pod; a player's trophies from their other pods never count.
+- Every pod wears a tier that follows its points, the way a player wears a level: the first two tiers span 100 points each (a pod at 180 points shares the 100–199 tier) and every tier after them is twice as wide as the one before, so pods that score in the thousands still share a tier; the last tier is open. Each tier has a title, from Kitchen Table to Hall of Fame, kept in one small table in `shared/pod-tier.ts`. The board can show every tier at once or one tier from a rail of tiers. A signed-in account's board opens on the tier of its own pod, shows its place among the pods of that tier and on the whole board, and says how many points remain to the next tier; a pod held only by its owner key has no account and so leads no one's board.
+- After a save that raised a pod's points and its place on the board, the last award hands over to the Pods board, which plays the pod stepping up past the pods it passed. A rise inside a tier is a small climb; reaching a higher tier, or arriving on the board for the first time, adds the tier ladder and the new tier's banner. Skipping the awards skips the climb too.
 - Every trophy is always on for every pod. A badge is kept forever, while its points follow the games that still exist.
 - A pod that already had games when trophies arrived gets everything those games earned, marked as coming from the archive.
 
 Decided, not built yet:
 
-- A tool for creating a character, in place of choosing one from the roster of eight. Until it exists, an account chooses one of the eight.
+- Numbering the seasons, so that the set symbol of an unclaimed name can show the season the name first played in instead of always 1, and a chosen set symbol for each account in place of the rolled one.
 - The remaining trophies from `docs/achievements.md`, and a gallery where anyone can preview every award.
 - While waiting to play, pod members can play mini-games, starting with a Magic version of One in a Krillion.
 
@@ -121,7 +125,7 @@ Project constraints from the repository:
 
 - The app runs in the browser, with an API server and a Postgres database. The tables are described with Drizzle in `server/schema.ts`.
 - Accounts use Better Auth with email and password.
-- Card data and images come from Scryfall, whose rules must be followed: name the app in requests, keep to the rate limits, and show card images unaltered. The pixel-art characters are original and are not made from card images. Commanders are shown by name, never as sprites.
+- Card data and images come from Scryfall, whose rules must be followed: name the app in requests, keep to the rate limits, and show card images unaltered. The pixel-art characters, the card art and the expansion symbols are original and are not made from card images. Commanders are listed by name, never as sprites; where a commander's art is shown, it is Scryfall's own crop of the art, shown whole inside a frame.
 
 ## Brand Commitments
 

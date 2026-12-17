@@ -36,6 +36,7 @@ The project is a React web app with a separate API server and a Postgres databas
 | `bun run db:generate` then `bun run db:migrate` | Turns a change to the tables in `server/schema.ts` into a migration file, then applies it |
 | `.\setup.ps1 -Status` / `.\setup.ps1 -StopDev` | Setup progress / stop dev servers |
 | `/dev/trophies` while `bun run dev` runs | The developer's gallery of every trophy and its award. It is left out of production builds. |
+| `/dev/board` while `bun run dev` runs | The developer's gallery of the tiered Pods board, which also plays the board's three climbs with sample pods. It is left out of production builds. |
 
 ## Stack
 

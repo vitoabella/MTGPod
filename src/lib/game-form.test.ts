@@ -23,6 +23,7 @@ const atraxa: CommanderCard = {
   manaCost: "{2}{W}{U}{B}{G}",
   typeLine: null,
   imageUrl: null,
+  artUrl: null,
   scryfallUri: null,
   artist: null,
   setCode: "c16",
@@ -36,6 +37,7 @@ const krenko: CommanderCard = {
   manaCost: "{2}{R}{R}",
   typeLine: null,
   imageUrl: null,
+  artUrl: null,
   scryfallUri: null,
   artist: null,
   setCode: "m13",
@@ -43,9 +45,9 @@ const krenko: CommanderCard = {
 };
 
 const players: PlayerSummary[] = [
-  { id: "priya", name: "Priya", commander: atraxa, claimed: true, tagline: null, accent: null, character: null, progress: null },
-  { id: "sam", name: "Sam", commander: krenko, claimed: false, tagline: null, accent: null, character: null, progress: null },
-  { id: "alex", name: "Alex", commander: null, claimed: false, tagline: null, accent: null, character: null, progress: null },
+  { id: "priya", name: "Priya", commander: atraxa, claimed: true, tagline: null, accent: null, card: null, progress: null },
+  { id: "sam", name: "Sam", commander: krenko, claimed: false, tagline: null, accent: null, card: null, progress: null },
+  { id: "alex", name: "Alex", commander: null, claimed: false, tagline: null, accent: null, card: null, progress: null },
 ];
 
 function validForm(): GameFormValues {

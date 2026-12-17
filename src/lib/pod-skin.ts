@@ -5,6 +5,8 @@
  */
 import type { CSSProperties } from "react";
 
+import { PALETTE } from "@/lib/pixel/palette";
+
 import {
   DEFAULT_POD_SKIN,
   POD_ACCENTS,
@@ -23,15 +25,61 @@ export type AccentAppearance = {
   ink: string;
   /** A faint accent for borders and quiet marks. */
   soft: string;
+  /** The lit edge of a frame in this accent: one palette step lighter. */
+  light: string;
+  /** The shaded edge of a frame in this accent: one palette step darker. */
+  dark: string;
 };
 
 export const ACCENT_APPEARANCE: Record<PodAccent, AccentAppearance> = {
-  gold: { label: "Gold", color: "#f2c14e", ink: "#160c09", soft: "rgb(242 193 78 / 0.35)" },
-  white: { label: "White", color: "#f4efdc", ink: "#160c09", soft: "rgb(244 239 220 / 0.35)" },
-  blue: { label: "Blue", color: "#6ab7ff", ink: "#071018", soft: "rgb(106 183 255 / 0.38)" },
-  black: { label: "Black", color: "#c2b2ea", ink: "#140f1c", soft: "rgb(194 178 234 / 0.38)" },
-  red: { label: "Red", color: "#ff7566", ink: "#1b0906", soft: "rgb(255 117 102 / 0.38)" },
-  green: { label: "Green", color: "#72d18e", ink: "#07150b", soft: "rgb(114 209 142 / 0.38)" },
+  gold: {
+    label: "Gold",
+    color: "#f2c14e",
+    ink: "#160c09",
+    soft: "rgb(242 193 78 / 0.35)",
+    light: PALETTE.sun,
+    dark: PALETTE.goldDark,
+  },
+  white: {
+    label: "White",
+    color: "#f4efdc",
+    ink: "#160c09",
+    soft: "rgb(244 239 220 / 0.35)",
+    light: PALETTE.white,
+    dark: PALETTE.soft,
+  },
+  blue: {
+    label: "Blue",
+    color: "#6ab7ff",
+    ink: "#071018",
+    soft: "rgb(106 183 255 / 0.38)",
+    light: PALETTE.ice,
+    dark: PALETTE.blueDark,
+  },
+  black: {
+    label: "Black",
+    color: "#c2b2ea",
+    ink: "#140f1c",
+    soft: "rgb(194 178 234 / 0.38)",
+    light: PALETTE.lilac,
+    dark: PALETTE.lavenderDark,
+  },
+  red: {
+    label: "Red",
+    color: "#ff7566",
+    ink: "#1b0906",
+    soft: "rgb(255 117 102 / 0.38)",
+    light: PALETTE.blush,
+    dark: PALETTE.redDark,
+  },
+  green: {
+    label: "Green",
+    color: "#72d18e",
+    ink: "#07150b",
+    soft: "rgb(114 209 142 / 0.38)",
+    light: PALETTE.leafLight,
+    dark: PALETTE.greenDark,
+  },
 };
 
 export const PATTERN_LABELS: Record<PodPattern, string> = {
@@ -51,6 +99,8 @@ export type SkinStyle = CSSProperties & {
   "--pod-accent": string;
   "--pod-accent-ink": string;
   "--pod-accent-soft": string;
+  "--pod-accent-light": string;
+  "--pod-accent-dark": string;
 };
 
 /** The pod's actual skin, with the default standing in for an older API record. */
@@ -72,6 +122,8 @@ export function accentStyle(accent: PodAccent): SkinStyle {
     "--pod-accent": look.color,
     "--pod-accent-ink": look.ink,
     "--pod-accent-soft": look.soft,
+    "--pod-accent-light": look.light,
+    "--pod-accent-dark": look.dark,
     colorScheme: "dark",
   };
 }

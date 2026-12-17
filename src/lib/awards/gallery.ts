@@ -35,7 +35,7 @@ export const DEV_PLAYER: PlayerSummary = {
   claimed: false,
   tagline: null,
   accent: null,
-  character: null,
+  card: null,
   progress: null,
 };
 

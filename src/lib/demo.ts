@@ -5,26 +5,38 @@
 import type { CommanderCard, GameAward, GameRecord, ManaColor, PlayerSummary, PodSummary } from "@shared/api";
 import { DEFAULT_POD_SKIN } from "@shared/api";
 import { progressFor } from "@shared/level";
+import { computePlayerOverview } from "@shared/stats";
 import { computeDemoTrophies } from "@/lib/demo-trophies";
 
+/**
+ * A sample card. It carries the addresses Scryfall gives for a real printing
+ * of the card, so the demo shows the same picture and the same art a real pod
+ * does; its own id stays a sample id.
+ */
 function card(
   id: string,
+  scryfallId: string,
   name: string,
   colorIdentity: ManaColor[],
   manaCost: string,
+  typeLine: string,
   setCode: string,
   setName: string,
+  artist: string,
   scryfallUri: string,
+  stamp: number,
 ): CommanderCard {
+  const printing = `front/${scryfallId[0]}/${scryfallId[1]}/${scryfallId}.jpg?${stamp}`;
   return {
     id,
     name,
     colorIdentity,
     manaCost,
-    typeLine: null,
-    imageUrl: null,
+    typeLine,
+    imageUrl: `https://cards.scryfall.io/small/${printing}`,
+    artUrl: `https://cards.scryfall.io/art_crop/${printing}`,
     scryfallUri,
-    artist: null,
+    artist,
     setCode,
     setName,
   };
@@ -41,110 +53,156 @@ export const DEMO_POD: PodSummary = {
 };
 
 // The sample cards carry the address of their page on scryfall.com, so the demo
-// shows the same links a real pod does. Edgar Markov's page is his original printing.
+// shows the same links a real pod does, and the pictures of that same printing.
 const EDGAR = card(
   "demo-edgar",
+  "8d94b8ec-ecda-43c8-a60e-1ba33e6a54a4",
   "Edgar Markov",
   ["W", "B", "R"],
   "{3}{W}{B}{R}",
-  "voc",
-  "Innistrad: Crimson Vow Commander",
+  "Legendary Creature — Vampire Knight",
+  "c17",
+  "Commander 2017",
+  "Volkan Baǵa",
   "https://scryfall.com/card/c17/36/edgar-markov?utm_source=api",
+  1783935938,
 );
 const KRENKO = card(
   "demo-krenko",
+  "aa078518-0ce2-4c6f-9061-aa7e22ed7493",
   "Krenko, Mob Boss",
   ["R"],
   "{2}{R}{R}",
+  "Legendary Creature — Goblin Warrior",
   "m13",
   "Magic 2013",
+  "Karl Kopinski",
   "https://scryfall.com/card/m13/138/krenko-mob-boss?utm_source=api",
+  1783940482,
 );
 const ATRAXA = card(
   "demo-atraxa",
+  "c34ae834-775e-447a-a330-0270c227c667",
   "Atraxa, Praetors' Voice",
   ["W", "U", "B", "G"],
   "{2}{W}{U}{B}{G}",
+  "Legendary Creature — Phyrexian Angel Horror",
   "c16",
   "Commander 2016",
+  "Victor Adame Minguez",
   "https://scryfall.com/card/c16/28/atraxa-praetors-voice?utm_source=api",
+  1783937085,
 );
 const TALRAND = card(
   "demo-talrand",
+  "bc1a6867-921d-4912-afae-c3c445ad81e7",
   "Talrand, Sky Summoner",
   ["U"],
   "{2}{U}{U}",
+  "Legendary Creature — Merfolk Wizard",
   "m13",
   "Magic 2013",
+  "Svetlin Velinov",
   "https://scryfall.com/card/m13/72/talrand-sky-summoner?utm_source=api",
+  1783940501,
 );
 const MEREN = card(
   "demo-meren",
+  "f43bf91d-bc08-417f-a549-64919c24052a",
   "Meren of Clan Nel Toth",
   ["B", "G"],
   "{2}{B}{G}",
+  "Legendary Creature — Human Shaman",
   "c15",
   "Commander 2015",
+  "Mark Winters",
   "https://scryfall.com/card/c15/49/meren-of-clan-nel-toth?utm_source=api",
+  1783938107,
 );
 const RHYS = card(
   "demo-rhys",
+  "59327a58-cd41-479c-81c7-31c9d3b29508",
   "Rhys the Redeemed",
   ["G", "W"],
   "{G/W}",
+  "Legendary Creature — Elf Warrior",
   "shm",
   "Shadowmoor",
+  "Steve Prescott",
   "https://scryfall.com/card/shm/237/rhys-the-redeemed?utm_source=api",
+  1783942715,
 );
 const KENRITH = card(
   "demo-kenrith",
+  "56c1227e-bea7-47cb-bbec-389a3d585af5",
   "Kenrith, the Returned King",
   ["W", "U", "B", "R", "G"],
   "{4}{W}",
+  "Legendary Creature — Human Noble",
   "eld",
   "Throne of Eldraine",
+  "Kieran Yanner",
   "https://scryfall.com/card/eld/303/kenrith-the-returned-king?utm_source=api",
+  1783932556,
 );
 const WINOTA = card(
   "demo-winota",
+  "5dd13a6c-23d3-44ce-a628-cb1c19d777c4",
   "Winota, Joiner of Forces",
   ["W", "R"],
   "{2}{R}{W}",
+  "Legendary Creature — Human Warrior",
   "iko",
   "Ikoria: Lair of Behemoths",
+  "Magali Villeneuve",
   "https://scryfall.com/card/iko/216/winota-joiner-of-forces?utm_source=api",
+  1783931014,
 );
 const KESS = card(
   "demo-kess",
+  "01711ff6-475c-48c4-91f4-438433f88a95",
   "Kess, Dissident Mage",
   ["U", "B", "R"],
   "{1}{U}{B}{R}",
+  "Legendary Creature — Human Wizard",
   "c17",
   "Commander 2017",
+  "Izzy",
   "https://scryfall.com/card/c17/39/kess-dissident-mage?utm_source=api",
+  1783935936,
 );
 const OMNATH = card(
   "demo-omnath",
+  "4e4fb50c-a81f-44d3-93c5-fa9a0b37f617",
   "Omnath, Locus of Creation",
   ["W", "U", "R", "G"],
   "{1}{G}{W}{U}{R}",
+  "Legendary Creature — Elemental",
   "znr",
   "Zendikar Rising",
+  "Chris Rahn",
   "https://scryfall.com/card/znr/232/omnath-locus-of-creation?utm_source=api",
+  1783929320,
 );
 const ZUR = card(
   "demo-zur",
+  "4b1255e9-c0b8-4757-a857-b27a99dd4930",
   "Zur the Enchanter",
   ["W", "U", "B"],
   "{1}{W}{U}{B}",
+  "Legendary Creature — Human Wizard",
   "csp",
   "Coldsnap",
+  "Pete Venters",
   "https://scryfall.com/card/csp/135/zur-the-enchanter?utm_source=api",
+  1783943320,
 );
 
-// A character belongs to an account, so only a claimed name can stand in the
-// banner as one. Jordan has claimed nothing and stands as a shadow.
-// The levels arrive below, once the sample trophies have been worked out.
+// A player card belongs to an account, so only a claimed name carries one.
+// Jordan has claimed nothing: a shadow stands in the banner, and the card
+// that opens from the name is the Unclaimed one.
+// The levels and the cards' other facts arrive below, once the sample trophies
+// have been worked out.
 const DEMO_ROSTER: PlayerSummary[] = [
   {
     id: "alex",
@@ -153,7 +211,14 @@ const DEMO_ROSTER: PlayerSummary[] = [
     claimed: true,
     tagline: "The family that drains together stays together.",
     accent: "red",
-    character: "vampire",
+    card: {
+      body: "slim",
+      hair: "long",
+      skin: "pale",
+      art: "swamp",
+      colors: ["W", "B", "R"],
+      flavor: "Dinner is served at sundown, and you are the main course.",
+    },
     progress: null,
   },
   {
@@ -163,7 +228,14 @@ const DEMO_ROSTER: PlayerSummary[] = [
     claimed: true,
     tagline: null,
     accent: null,
-    character: "goblin",
+    card: {
+      body: "short",
+      hair: "spiky",
+      skin: "green",
+      art: "mountain",
+      colors: ["R"],
+      flavor: "If one goblin is a problem, twenty are a solution.",
+    },
     progress: null,
   },
   {
@@ -173,7 +245,14 @@ const DEMO_ROSTER: PlayerSummary[] = [
     claimed: true,
     tagline: "Counters are a love language.",
     accent: "green",
-    character: "wizard",
+    card: {
+      body: "sturdy",
+      hair: "bun",
+      skin: "brown",
+      art: "plains",
+      colors: ["W", "U", "B", "G"],
+      flavor: "Four colors, one plan, and it is always proliferate.",
+    },
     progress: null,
   },
   {
@@ -183,7 +262,7 @@ const DEMO_ROSTER: PlayerSummary[] = [
     claimed: false,
     tagline: null,
     accent: null,
-    character: null,
+    card: null,
     progress: null,
   },
   {
@@ -193,7 +272,14 @@ const DEMO_ROSTER: PlayerSummary[] = [
     claimed: true,
     tagline: null,
     accent: null,
-    character: "zombie",
+    card: {
+      body: "sturdy",
+      hair: "curly",
+      skin: "sage",
+      art: "forest",
+      colors: ["B", "G"],
+      flavor: "Death is a revolving door, and I hold the keys.",
+    },
     progress: null,
   },
   {
@@ -203,7 +289,14 @@ const DEMO_ROSTER: PlayerSummary[] = [
     claimed: true,
     tagline: null,
     accent: null,
-    character: "knight",
+    card: {
+      body: "broad",
+      hair: "short",
+      skin: "tan",
+      art: "city",
+      colors: ["G", "W"],
+      flavor: "One token at a time, until the table is mine.",
+    },
     progress: null,
   },
 ];
@@ -215,6 +308,15 @@ const DEMO_IGNS: Record<string, string> = {
   priya: "priya_r",
   maya: "meren_maya",
   theo: "rhys_theo",
+};
+
+/** The display names of the demo's accounts, which are the titles of their player cards. */
+const DEMO_DISPLAY_NAMES: Record<string, string> = {
+  alex: "Alex",
+  sam: "Sam",
+  priya: "Priya",
+  maya: "Maya",
+  theo: "Theo",
 };
 
 const COMMANDERS: Record<string, CommanderCard> = {
@@ -510,18 +612,28 @@ export const DEMO_TROPHY_DATA = computeDemoTrophies(DEMO_ROSTER, DEMO_GAME_SEEDS
 
 /**
  * The demo's roster with each claimed name's level, title and experience, from
- * the sample trophy points its games support. Jordan carries none, because
- * nobody has claimed the name.
+ * the sample trophy points its games support, and with the other facts of its
+ * player card. Jordan carries none, because nobody has claimed the name.
  */
-export const DEMO_PLAYERS: PlayerSummary[] = DEMO_ROSTER.map((player) => ({
-  ...player,
-  progress: player.claimed
-    ? progressFor(
-        DEMO_TROPHY_DATA.response.points.players[player.id] ?? 0,
-        DEMO_IGNS[player.id] ?? null,
-      )
-    : null,
-}));
+export const DEMO_PLAYERS: PlayerSummary[] = DEMO_ROSTER.map((player) => {
+  if (!player.claimed) return { ...player, progress: null };
+  // The demo pod is the only pod these accounts have a name in, so the record
+  // and the trophies of a lifetime are the ones earned here.
+  const record = computePlayerOverview(player, DEMO_ROSTER, DEMO_GAME_SEEDS);
+  const trophies = DEMO_TROPHY_DATA.response.awards.filter(
+    (award) => award.owner === "player" && award.playerId === player.id,
+  ).length;
+  return {
+    ...player,
+    progress: progressFor(DEMO_TROPHY_DATA.response.points.players[player.id] ?? 0, {
+      ign: DEMO_IGNS[player.id] ?? null,
+      displayName: DEMO_DISPLAY_NAMES[player.id] ?? player.name,
+      games: record.games,
+      wins: record.wins,
+      trophies,
+    }),
+  };
+});
 
 /** The same games with the badges the trophy rules put on them. */
 export const DEMO_GAMES: GameRecord[] = DEMO_GAME_SEEDS.map((game) => ({

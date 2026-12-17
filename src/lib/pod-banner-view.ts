@@ -2,13 +2,14 @@
 import type { PlayerSummary, PodAccess, PodSkin } from "@shared/api";
 
 import type { BannerFigure } from "@/lib/banner/banner-scene";
+import { playerParts } from "@/lib/pixel/face";
 import { playerAccent } from "@/lib/player-page-view";
 
 /** Everyone on a roster as they stand in the pod's banner, in roster order. */
 export function podBannerFigures(players: readonly PlayerSummary[], skin: PodSkin): BannerFigure[] {
   return players.map((player) => ({
     name: player.name,
-    character: player.character,
+    avatar: playerParts(player),
     accent: playerAccent(player, skin),
   }));
 }

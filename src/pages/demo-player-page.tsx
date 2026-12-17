@@ -106,6 +106,7 @@ export function DemoPlayerPage() {
           trophyError=""
           onRetryTrophies={() => undefined}
           playerHref={demoPlayerHref}
+          podAccent={podSkinOf(DEMO_POD).accent}
           onReplay={(state) => setAwardsToPlay([replayAward(state, String(Date.now()))])}
         />
       </main>

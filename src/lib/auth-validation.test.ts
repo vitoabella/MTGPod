@@ -46,6 +46,7 @@ describe("where to go after signing in", () => {
     expect(safeNextPath("")).toBe(DEFAULT_NEXT);
     expect(safeNextPath("https://evil.example/steal")).toBe(DEFAULT_NEXT);
     expect(safeNextPath("//evil.example/steal")).toBe(DEFAULT_NEXT);
+    expect(safeNextPath("/")).toBe("/");
     expect(safeNextPath("/p/abc")).toBe("/p/abc");
     expect(safeNextPath("/p/abc?season=2026-09")).toBe("/p/abc?season=2026-09");
     expect(safeNextPath("/p/abc/players/xyz/claim")).toBe("/p/abc/players/xyz/claim");
@@ -67,8 +68,9 @@ describe("where to go after signing in", () => {
   });
 
   it("builds auth links without repeating the default destination", () => {
-    expect(authHref("signin", "/me")).toBe("/signin");
+    expect(authHref("signin", DEFAULT_NEXT)).toBe("/signin");
     expect(authHref("signup")).toBe("/signup");
+    expect(authHref("signin", "/me")).toBe("/signin?next=%2Fme");
     expect(authHref("signin", "/p/abc/players/xyz/claim")).toBe(
       "/signin?next=%2Fp%2Fabc%2Fplayers%2Fxyz%2Fclaim",
     );
@@ -77,7 +79,8 @@ describe("where to go after signing in", () => {
   it("builds the link to the form that asks for an IGN", () => {
     expect(WELCOME_PATH).toBe("/welcome");
     expect(welcomeHref()).toBe("/welcome");
-    expect(welcomeHref("/me")).toBe("/welcome");
+    expect(welcomeHref(DEFAULT_NEXT)).toBe("/welcome");
+    expect(welcomeHref("/me")).toBe("/welcome?next=%2Fme");
     expect(welcomeHref("/p/abc")).toBe("/welcome?next=%2Fp%2Fabc");
   });
 });
@@ -93,7 +96,8 @@ describe("an account without an IGN", () => {
     expect(afterAuthHref({ username: null }, "/p/abc")).toBe(
       "/welcome?next=%2Fp%2Fabc",
     );
-    expect(afterAuthHref({ username: null }, "/me")).toBe("/welcome");
+    expect(afterAuthHref({ username: null }, DEFAULT_NEXT)).toBe("/welcome");
+    expect(afterAuthHref({ username: null }, "/me")).toBe("/welcome?next=%2Fme");
   });
 });
 

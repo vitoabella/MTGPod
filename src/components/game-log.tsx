@@ -1,11 +1,13 @@
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { EmptyPanel } from "@/components/empty-panel";
 import { TrophyBadge } from "@/components/awards/trophy-badge";
 import { CommanderLabel } from "@/components/commander-label";
 import { CommanderName } from "@/components/commander-hover-card";
+import { Glyph } from "@/components/pixel-glyph";
+import { PlayerFace } from "@/components/player-face";
 import { PixelTooltip } from "@/components/pixel-tooltip";
-import { PlayerName } from "@/components/player-preview";
+import { PlayerName, usePodAccent } from "@/components/player-preview";
 import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import { bracketLabel } from "@/lib/brackets";
@@ -17,7 +19,9 @@ import {
   queryOpensDetail,
   usesMonthHeadings,
 } from "@/lib/game-history-view";
-import { formatGameDate, initialsFor, oneSidednessLabel } from "@/lib/pod-view";
+import { BADGE_SIZE } from "@/lib/pixel/scale";
+import { formatGameDate, oneSidednessLabel } from "@/lib/pod-view";
+import { resolveAccent } from "@/lib/pod-skin";
 import {
   awardBadgeLabel,
   awardBadgeParts,
@@ -85,6 +89,27 @@ function RowCaret({ open }: { open: boolean }) {
 
 function gameCountGamesLabel(count: number): string {
   return `${count} ${count === 1 ? "game" : "games"}`;
+}
+
+/** The other players at the table as their portraits, standing shoulder to shoulder. */
+function OpponentFaces({ players }: { players: readonly PlayerSummary[] }) {
+  const podAccent = usePodAccent();
+  if (players.length === 0) return null;
+  return (
+    <>
+      <span className="flex items-center -space-x-2">
+        {players.map((player) => (
+          <span
+            key={player.id}
+            className="inline-flex overflow-hidden outline-2 outline-(--pixel-ink)"
+          >
+            <PlayerFace player={player} accent={resolveAccent(player.accent, podAccent)} />
+          </span>
+        ))}
+      </span>
+      <span className="sr-only">{players.map((player) => player.name).join(", ")}</span>
+    </>
+  );
 }
 
 /** The square card a badge opens: the trophy, its step and points, and what a press does. */
@@ -242,7 +267,7 @@ export function GameLog({
                 <PlayerName playerId={game.winnerId} className="font-bold uppercase tracking-wide" />
               </span>
 
-              <span className="flex min-w-0 flex-1 items-center gap-1.5">
+              <span className="flex min-w-0 flex-1 basis-full items-center gap-1.5 order-last md:order-none md:basis-auto">
                 {winnerCommander ? (
                   <CommanderName
                     card={winnerCommander}
@@ -254,29 +279,30 @@ export function GameLog({
                 )}
               </span>
 
-              <span className="flex shrink-0 items-center gap-1 text-[13px] uppercase tracking-[0.06em] text-ink-faint">
-                <span aria-hidden="true">vs</span>
-                <span className="sr-only">against</span>
-                {opponents.map((seat, index) => {
-                  const player = players.find((candidate) => candidate.id === seat.playerId);
-                  return (
-                    <Fragment key={seat.playerId}>
-                      {index > 0 ? <span aria-hidden="true"> </span> : null}
-                      {player ? (
-                        <span
-                          title={player.name}
-                          className="text-[13px] uppercase tracking-[0.06em] text-ink-faint"
-                        >
-                          {initialsFor(player.name)}
-                          <span className="sr-only"> {player.name}</span>
-                        </span>
-                      ) : null}
-                    </Fragment>
-                  );
-                })}
-              </span>
+              {opponents.length > 0 ? (
+                <span className="flex shrink-0 items-center">
+                  <span className="sr-only">against </span>
+                  <OpponentFaces
+                    players={opponents.flatMap((seat) => {
+                      const player = players.find((candidate) => candidate.id === seat.playerId);
+                      return player ? [player] : [];
+                    })}
+                  />
+                </span>
+              ) : null}
 
-              <span className="w-20 shrink-0 text-[13px] text-ink-faint md:w-32">{turnText}</span>
+              <span className="flex w-20 shrink-0 items-center gap-1 text-[13px] text-ink-faint md:w-32">
+                {game.turnCount === null ? (
+                  turnText
+                ) : (
+                  <>
+                    <Glyph name="down-to-the-wire" />
+                    <span aria-label={turnText}>
+                      <span aria-hidden="true">{game.turnCount}</span>
+                    </span>
+                  </>
+                )}
+              </span>
 
               {game.awards.length > 0 ? (
                 <ul aria-label="Trophies this game earned" className="flex shrink-0 items-center gap-1">
@@ -289,10 +315,10 @@ export function GameLog({
                             type="button"
                             aria-label={`${label}. Play the award.`}
                             onClick={() => onPlayAward?.(game, award, index)}
-                            className="relative block border-2 border-border p-0.5 before:absolute before:-inset-x-0.5 before:-inset-y-2.5 hover:border-foreground focus-visible:border-foreground"
+                            className="relative block p-0.5 before:absolute before:-inset-x-0.5 before:-inset-y-2.5 hover:outline hover:outline-2 hover:outline-offset-2 hover:outline-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
                           >
                             <span aria-hidden="true">
-                              <TrophyBadge trophyId={award.trophyId} tier={award.tier} size={16} />
+                              <TrophyBadge trophyId={award.trophyId} tier={award.tier} size={BADGE_SIZE} />
                             </span>
                           </button>
                         </PixelTooltip>
@@ -401,7 +427,7 @@ export function GameLog({
                               onClick={() => onPlayAward?.(game, award, index)}
                               className="flex items-center gap-1.5 border border-ink-soft/70 px-1.5 py-1 text-[13px] leading-none text-ink-soft hover:border-foreground hover:text-foreground focus-visible:border-foreground"
                             >
-                              <TrophyBadge trophyId={award.trophyId} tier={award.tier} size={16} />
+                              <TrophyBadge trophyId={award.trophyId} tier={award.tier} size={BADGE_SIZE} />
                               <span>
                                 {earner ? `${earner}: ` : ""}
                                 {label}
@@ -437,6 +463,8 @@ export function GameLog({
   return (
     <section aria-labelledby="games-heading">
       <SectionHeading
+        bar
+        emblem="swords"
         id="games-heading"
         actions={
           canViewGames ? (

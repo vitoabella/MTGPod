@@ -1,35 +1,44 @@
 import { Link } from "react-router";
 
+import { Glyph } from "@/components/pixel-glyph";
 import { Hint } from "@/components/hint";
 import { SectionHeading } from "@/components/section-heading";
+import { StandingFigure } from "@/components/standing-figure";
 import { TrophyBadgeButton } from "@/components/trophy-badge-button";
-import { ACCENT_TEXT } from "@/lib/pod-skin";
+import { ACCENT_TEXT, resolveAccent } from "@/lib/pod-skin";
 import { formatTrophyPoints, trophyShowcase, type TrophyShowcaseItem } from "@/lib/trophy-view";
 import { cn } from "@/lib/utils";
-import type { PlayerSummary, PodTrophiesResponse, TrophyState } from "@shared/api";
+import type { PlayerSummary, PodAccent, PodTrophiesResponse, TrophyState } from "@shared/api";
 
 type ShelfProps = {
   items: readonly TrophyShowcaseItem[];
   rarity: PodTrophiesResponse["rarity"];
   label: string;
   onReplay: (state: TrophyState) => void;
+  /** The player whose shelf this is: their character stands at the left end of it. */
+  player?: PlayerSummary;
+  /** The pod's accent, for a player who has chosen none of their own. */
+  podAccent?: PodAccent;
+  /** The badges' size: 32px on a player's shelf, 64px on the pod's own. */
+  size?: 32 | 64;
 };
 
-/** Earned trophies standing on one flat pixel shelf, as 32px icons. */
-function Shelf({ items, rarity, label, onReplay }: ShelfProps) {
+/** Earned trophies standing on one flat pixel shelf, with the player's character at its left end. */
+function Shelf({ items, rarity, label, onReplay, player, podAccent, size = 32 }: ShelfProps) {
   if (items.length === 0) return null;
 
   return (
     <div className="border-2 border-border bg-(--surface)">
       <ul aria-label={label} className="flex flex-wrap items-end gap-x-3 gap-y-3 px-3 pb-1 pt-3">
+        {player && podAccent ? (
+          <li className="flex list-none items-end">
+            <StandingFigure player={player} accent={resolveAccent(player.accent, podAccent)} />
+          </li>
+        ) : null}
         {items.map((item) => (
-          <li key={item.definition.id} className="w-10">
+          <li key={item.definition.id} className={size === 64 ? "w-16" : "w-10"}>
             <div className="flex justify-center">
-              <TrophyBadgeButton
-                item={item}
-                rarity={rarity}
-                onActivate={() => onReplay(item.state)}
-              />
+              <TrophyBadgeButton item={item} rarity={rarity} size={size} onActivate={() => onReplay(item.state)} />
             </div>
           </li>
         ))}
@@ -48,10 +57,12 @@ type TrophyCaseProps = {
   players: readonly PlayerSummary[];
   playerHref: (playerId: string) => string;
   onReplay: (state: TrophyState) => void;
+  /** The pod's accent, worn by a character of a player who has chosen none of their own. */
+  podAccent?: PodAccent;
 };
 
 /** The pod's trophy room: points and the pod's own shelf on one row, then one shelf per player. */
-export function TrophyCase({ trophies, players, playerHref, onReplay }: TrophyCaseProps) {
+export function TrophyCase({ trophies, players, playerHref, onReplay, podAccent }: TrophyCaseProps) {
   const podItems = trophyShowcase(trophies.awards, "pod");
   const playerItems = new Map(
     players.map((player) => [player.id, trophyShowcase(trophies.awards, "player", player.id)]),
@@ -64,11 +75,14 @@ export function TrophyCase({ trophies, players, playerHref, onReplay }: TrophyCa
       tabIndex={-1}
       className="scroll-mt-4 focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground"
     >
-      <SectionHeading id="trophies-heading">Trophy room</SectionHeading>
+      <SectionHeading bar emblem="cup" id="trophies-heading">
+        Trophy room
+      </SectionHeading>
 
       <div className="mt-4 grid gap-5 md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)] md:items-center md:gap-8">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-y-2 border-foreground py-3 md:border-y-0 md:border-r-2 md:border-border md:py-0 md:pr-6">
           <span className="flex items-center gap-2">
+            <Glyph name="rule-0" />
             <span className={cn("font-display text-4xl leading-none", ACCENT_TEXT)}>
               {formatTrophyPoints(trophies.points.pod)}
             </span>
@@ -87,6 +101,7 @@ export function TrophyCase({ trophies, players, playerHref, onReplay }: TrophyCa
               rarity={trophies.rarity}
               label="Pod trophies on the shelf"
               onReplay={onReplay}
+              size={64}
             />
           ) : (
             <p className="border-2 border-border bg-background p-3 text-[15px] text-ink-soft">
@@ -133,6 +148,8 @@ export function TrophyCase({ trophies, players, playerHref, onReplay }: TrophyCa
                         rarity={trophies.rarity}
                         label={`${player.name}'s trophies on the shelf`}
                         onReplay={onReplay}
+                        player={player}
+                        podAccent={podAccent}
                       />
                     </div>
                   )}

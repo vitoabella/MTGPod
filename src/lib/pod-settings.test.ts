@@ -27,7 +27,7 @@ const POD: PodSummary = {
 };
 
 function player(id: string, name: string): PlayerSummary {
-  return { id, name, commander: null, claimed: false, tagline: null, accent: null, character: null, progress: null };
+  return { id, name, commander: null, claimed: false, tagline: null, accent: null, card: null, progress: null };
 }
 
 const PLAYERS = [player("a", "Alex"), player("b", "Sam"), player("c", "Priya")];

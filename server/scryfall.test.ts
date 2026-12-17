@@ -10,7 +10,10 @@ describe("Scryfall card mapping", () => {
       color_identity: ["R"],
       mana_cost: "{2}{R}{R}",
       type_line: "Legendary Creature — Goblin Warrior",
-      image_uris: { small: "https://cards.scryfall.io/small/front/x.jpg" },
+      image_uris: {
+        small: "https://cards.scryfall.io/small/front/x.jpg",
+        art_crop: "https://cards.scryfall.io/art_crop/front/x.jpg",
+      },
       artist: "Karl Kopinski",
       set: "m13",
       set_name: "Magic 2013",
@@ -24,6 +27,7 @@ describe("Scryfall card mapping", () => {
       manaCost: "{2}{R}{R}",
       typeLine: "Legendary Creature — Goblin Warrior",
       imageUrl: "https://cards.scryfall.io/small/front/x.jpg",
+      artUrl: "https://cards.scryfall.io/art_crop/front/x.jpg",
       scryfallUri: "https://scryfall.com/card/m13/138/krenko-mob-boss?utm_source=api",
       artist: "Karl Kopinski",
       setCode: "m13",
@@ -52,7 +56,7 @@ describe("Scryfall card mapping", () => {
         {
           mana_cost: "{1}{G}{G}",
           type_line: "Legendary Creature — God",
-          image_uris: { small: "https://cards.scryfall.io/small/front/y.jpg" },
+          image_uris: { small: "https://cards.scryfall.io/small/front/y.jpg", art_crop: "https://cards.scryfall.io/art_crop/front/y.jpg" },
           artist: "Johannes Voss",
         },
         { mana_cost: "", image_uris: { small: "https://cards.scryfall.io/small/back/y.jpg" } },
@@ -62,6 +66,8 @@ describe("Scryfall card mapping", () => {
     expect(card?.colorIdentity).toEqual(["W", "U", "B", "R", "G"]);
     expect(card?.manaCost).toBe("{1}{G}{G}");
     expect(card?.imageUrl).toBe("https://cards.scryfall.io/small/front/y.jpg");
+    // The art comes from the front face too, never the back.
+    expect(card?.artUrl).toBe("https://cards.scryfall.io/art_crop/front/y.jpg");
     expect(card?.artist).toBe("Johannes Voss");
   });
 
@@ -71,6 +77,7 @@ describe("Scryfall card mapping", () => {
     expect(card).toMatchObject({
       id: "card-3",
       imageUrl: null,
+      artUrl: null,
       scryfallUri: null,
       artist: null,
       manaCost: null,

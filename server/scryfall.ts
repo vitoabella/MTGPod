@@ -44,7 +44,7 @@ export function createUnavailableScryfallClient(): ScryfallClient {
   };
 }
 
-type ImageUris = { small?: string };
+type ImageUris = { small?: string; art_crop?: string };
 
 type CardFaceJson = {
   mana_cost?: string;
@@ -90,6 +90,8 @@ export function toCommanderCard(json: unknown): CommanderCard | null {
   const front = card.card_faces?.[0];
   // A double-faced card keeps its imagery, cost and artist on the front face.
   const imageUrl = valueOrNull(card.image_uris?.small) ?? valueOrNull(front?.image_uris?.small);
+  // Scryfall's own crop of the art, with no frame and no text, for showing a commander's art.
+  const artUrl = valueOrNull(card.image_uris?.art_crop) ?? valueOrNull(front?.image_uris?.art_crop);
   const manaCost = valueOrNull(card.mana_cost) ?? valueOrNull(front?.mana_cost);
   const typeLine = valueOrNull(card.type_line) ?? valueOrNull(front?.type_line);
   const artist = valueOrNull(card.artist) ?? valueOrNull(front?.artist);
@@ -101,6 +103,7 @@ export function toCommanderCard(json: unknown): CommanderCard | null {
     manaCost,
     typeLine,
     imageUrl,
+    artUrl,
     scryfallUri: valueOrNull(card.scryfall_uri),
     artist,
     setCode: valueOrNull(card.set),
