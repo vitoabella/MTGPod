@@ -36,7 +36,7 @@ function player(overrides: Partial<PlayerSummary> = {}): PlayerSummary {
       flavor: "If one goblin is a problem, twenty are a solution.",
     },
     progress: {
-      ign: "vito",
+      accountId: "Vito#the_Powerful",
       points: 250,
       level: 3,
       title: "Precon Pilot",
@@ -51,11 +51,12 @@ function player(overrides: Partial<PlayerSummary> = {}): PlayerSummary {
 }
 
 describe("the card of a claimed name", () => {
-  it("is titled with the account's display name, costs its level and colors, and carries its lifetime facts", () => {
+  it("is titled with the account's ID read as a title, costs its level and colors, and carries its lifetime facts", () => {
     const view = claimedPlayerCard(player(), "gold");
     expect(view).not.toBeNull();
     expect(view?.claimed).toBe(true);
-    expect(view?.title).toBe("Vito");
+    expect(view?.title).toBe("Vito, the Powerful");
+    expect(view?.accountId).toBe("Vito#the_Powerful");
     // The colors come once each and in the order of a cost.
     expect(view?.cost).toEqual({ generic: 3, colors: ["R", "G"] });
     expect(view?.subtype).toBe("Precon Pilot");
@@ -66,17 +67,21 @@ describe("the card of a claimed name", () => {
     expect(view?.avatar).toEqual({ body: "slim", hair: "spiky", skin: "green" });
     // Two colors make a gold frame.
     expect(view?.frame).toBe(GOLD_FRAME);
-    expect(view?.symbol).toEqual({ kind: "expansion", symbol: expansionSymbolFor("vito") });
+    expect(view?.symbol).toEqual({
+      kind: "expansion",
+      symbol: expansionSymbolFor("Vito#the_Powerful"),
+    });
   });
 
   it("falls back to the roster name, and to the default card, when the account has neither", () => {
     const bare = player({
       name: "VitoStorm",
       card: null,
-      progress: { ign: null, points: 0, level: 1, title: "Precon Pilot", toNextLevel: 100, displayName: "", games: 0, wins: 0, trophies: 0 },
+      progress: { accountId: null, points: 0, level: 1, title: "Precon Pilot", toNextLevel: 100, displayName: "", games: 0, wins: 0, trophies: 0 },
     });
     const view = claimedPlayerCard(bare, "blue");
     expect(view?.title).toBe("VitoStorm");
+    expect(view?.accountId).toBeNull();
     expect(view?.avatar).toEqual(cardParts(DEFAULT_PLAYER_CARD));
     expect(view?.cost).toEqual({ generic: 1, colors: [] });
     // A colorless card takes the gray frame, and its symbol is still rolled for the name.
@@ -91,7 +96,7 @@ describe("the card of a claimed name", () => {
   it("is read out in one sentence", () => {
     const view = claimedPlayerCard(player(), "gold")!;
     expect(playerCardLabel(view)).toBe(
-      "Player card for Vito: mana cost 3, red mana, green mana, Creature — Precon Pilot, 4 wins in 17 games, 12 trophies, flavor text: If one goblin is a problem, twenty are a solution.",
+      "Player card for Vito, the Powerful (Vito#the_Powerful): mana cost 3, red mana, green mana, Creature — Precon Pilot, 4 wins in 17 games, 12 trophies, flavor text: If one goblin is a problem, twenty are a solution.",
     );
     expect(manaCostLabel({ generic: 2, colors: ["W"] })).toBe("2, white mana");
     expect(manaCostLabel({ generic: 1, colors: [] })).toBe("1");
@@ -137,7 +142,7 @@ describe("the card of a name still to be claimed", () => {
 describe("the account's own card on My profile", () => {
   const profile: MeResponse = {
     user: { id: "u1", email: "vito@example.com", name: "Vito" },
-    ign: "vito",
+    identity: { displayName: "Vito", hashtag: "the_Powerful", accountId: "Vito#the_Powerful" },
     experience: 1250,
     card: { ...DEFAULT_PLAYER_CARD, colors: ["U"] },
     trophies: 7,
@@ -147,11 +152,15 @@ describe("the account's own card on My profile", () => {
 
   it("is built from the profile's facts and the card on show", () => {
     const view = profilePlayerCard(profile);
-    expect(view.title).toBe("Vito");
+    expect(view.title).toBe("Vito, the Powerful");
+    expect(view.accountId).toBe("Vito#the_Powerful");
     expect(view.cost).toEqual({ generic: 13, colors: ["U"] });
     expect(view.subtype).toBe("Netdecker");
     expect([view.power, view.toughness, view.trophies]).toEqual([11, 40, 7]);
-    expect(view.symbol).toEqual({ kind: "expansion", symbol: expansionSymbolFor("vito") });
+    expect(view.symbol).toEqual({
+      kind: "expansion",
+      symbol: expansionSymbolFor("Vito#the_Powerful"),
+    });
   });
 
   it("can show a card that is still being edited, without changing the saved one", () => {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type {
+  AccountIdentity,
   ApiError,
   CommanderCard,
   CreatePodResponse,
@@ -54,6 +55,12 @@ const krenko: CommanderCard = {
   setName: "Magic 2013",
 };
 
+const IDENTITIES: Record<string, AccountIdentity> = {
+  "user-alice": { displayName: "Alice", hashtag: "the_Archivist", accountId: "Alice#the_Archivist" },
+  "user-bob": { displayName: "Bob", hashtag: "goblin", accountId: "Bob#goblin" },
+  "user-cara": { displayName: "Cara", hashtag: "99", accountId: "Cara#99" },
+};
+
 function fakeAccounts(): Accounts {
   return {
     async sessionUser(headers) {
@@ -73,17 +80,34 @@ function fakeAccounts(): Accounts {
       const wanted = email.trim().toLowerCase();
       return Object.values(USERS).find((user) => user.email.toLowerCase() === wanted) ?? null;
     },
-    async userByIgn(ign) {
-      const wanted = ign.trim().toLowerCase();
-      return Object.values(USERS).find((user) => user.name.toLowerCase() === wanted) ?? null;
+    async userByAccountId(accountId) {
+      const wanted = accountId.trim().toLowerCase();
+      const user = Object.values(USERS).find(
+        (entry) => IDENTITIES[entry.id]?.accountId.toLowerCase() === wanted,
+      );
+      return user ?? null;
     },
-    async igns(ids) {
+    async identities(ids) {
       const wanted = new Set(ids);
-      const found = new Map<string, string>();
+      const found = new Map<string, AccountIdentity>();
       for (const user of Object.values(USERS)) {
-        if (wanted.has(user.id)) found.set(user.id, user.name.toLowerCase());
+        const identity = IDENTITIES[user.id];
+        if (identity && wanted.has(user.id)) found.set(user.id, identity);
       }
       return found;
+    },
+    async identity(userId) {
+      return IDENTITIES[userId] ?? null;
+    },
+    async accountIdTaken(accountId) {
+      const wanted = accountId.trim().toLowerCase();
+      return Object.values(IDENTITIES).some((entry) => entry.accountId.toLowerCase() === wanted);
+    },
+    async rename() {
+      return { ok: false, taken: true };
+    },
+    async carryOverOldHandles() {
+      return 0;
     },
   };
 }

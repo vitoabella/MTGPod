@@ -4,8 +4,9 @@
  * how the auth server's error codes become words beside the right field.
  */
 import { LIMITS } from "@shared/api";
+import { DISPLAY_NAME_MAX, displayNameProblem } from "@shared/account-name";
 
-export type AuthField = "name" | "email" | "password" | "ign";
+export type AuthField = "name" | "hashtag" | "email" | "password";
 export type AuthErrors = Partial<Record<AuthField | "form", string>>;
 
 /**
@@ -14,12 +15,12 @@ export type AuthErrors = Partial<Record<AuthField | "form", string>>;
  */
 export const DEFAULT_NEXT = "/";
 
-/** The page that asks an account without an IGN to choose one. */
+/** The page that asks an account without an account ID to choose one. */
 export const WELCOME_PATH = "/welcome";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-/** The account display name has no shared limit; this is the web app's own. */
-export const DISPLAY_NAME_MAX = 60;
+
+export { DISPLAY_NAME_MAX };
 
 export function validateEmail(value: string): string | undefined {
   const email = value.trim();
@@ -36,11 +37,9 @@ export function validatePassword(value: string): string | undefined {
   return undefined;
 }
 
+/** The display name rules live in shared/account-name.ts, so the API gives the same answer. */
 export function validateDisplayName(value: string): string | undefined {
-  const name = value.trim();
-  if (!name) return "Enter the name you want to show on your pods.";
-  if (name.length > DISPLAY_NAME_MAX) return `Keep the name to ${DISPLAY_NAME_MAX} characters.`;
-  return undefined;
+  return displayNameProblem(value);
 }
 
 /**
@@ -65,26 +64,10 @@ export function authHref(kind: "signin" | "signup", next?: string | null): strin
   return path === DEFAULT_NEXT ? `/${kind}` : `/${kind}?next=${encodeURIComponent(path)}`;
 }
 
-/** The form that asks an account without an IGN for one, returning to `next` after. */
+/** The form that asks an account without an ID for its two names, returning to `next` after. */
 export function welcomeHref(next?: string | null): string {
   const path = safeNextPath(next);
   return path === DEFAULT_NEXT ? WELCOME_PATH : `${WELCOME_PATH}?next=${encodeURIComponent(path)}`;
-}
-
-/**
- * True while the account still has to choose an IGN. Better Auth keeps it in
- * `username`, so a session without one is an account made before IGNS existed.
- */
-export function needsIgn(user: { username?: string | null } | null | undefined): boolean {
-  return Boolean(user) && !user?.username;
-}
-
-/** Where a signed-in account belongs: its next page, or the IGN form first. */
-export function afterAuthHref(
-  user: { username?: string | null } | null | undefined,
-  next?: string | null,
-): string {
-  return needsIgn(user) ? welcomeHref(next) : safeNextPath(next);
 }
 
 export type AuthErrorLike = {
@@ -123,24 +106,11 @@ const ERROR_MESSAGES: Record<string, AuthProblem> = {
     field: "name",
     message: `Keep the name to ${DISPLAY_NAME_MAX} characters.`,
   },
-  USERNAME_IS_ALREADY_TAKEN: {
-    field: "ign",
-    message: "That IGN is taken. Try another.",
+  ACCOUNT_ID_TAKEN: {
+    field: "hashtag",
+    message: "That account ID is taken. Try another hashtag name.",
   },
-  INVALID_USERNAME: {
-    field: "ign",
-    message: "Use 3 to 20 letters, digits, hyphens and underscores.",
-  },
-  USERNAME_TOO_SHORT: { field: "ign", message: "Use at least 3 characters." },
-  USERNAME_TOO_LONG: { field: "ign", message: "Use at most 20 characters." },
-  INVALID_DISPLAY_USERNAME: {
-    field: "ign",
-    message: "Use 3 to 20 letters, digits, hyphens and underscores.",
-  },
-  USERNAME_IS_IMMUTABLE: {
-    field: "ign",
-    message: "An IGN cannot be changed once it is chosen.",
-  },
+  ACCOUNT_NAME_INVALID: { message: "That account name is not allowed." },
   FAILED_TO_CREATE_SESSION: { message: "Could not start a session. Try again." },
 };
 
@@ -150,6 +120,11 @@ export function mapAuthError(error: AuthErrorLike | null | undefined): AuthProbl
 
   const known = error.code ? ERROR_MESSAGES[error.code] : undefined;
   if (known) return known;
+
+  // The sign-up name check refuses in the same words wherever its code is lost.
+  if (/account ID is taken/i.test(error.message ?? "")) {
+    return { field: "hashtag", message: "That account ID is taken. Try another hashtag name." };
+  }
 
   if (error.status === 409) return ERROR_MESSAGES.USER_ALREADY_EXISTS!;
   if (error.status === 401) return ERROR_MESSAGES.INVALID_EMAIL_OR_PASSWORD!;

@@ -83,7 +83,7 @@ export async function accountCardsFor(
  */
 export async function accountProgressFor(
   store: Pick<Store, "accountPoints" | "accountRecords" | "accountTrophyCounts">,
-  accounts: Pick<Accounts, "igns" | "profiles">,
+  accounts: Pick<Accounts, "identities" | "profiles">,
   players: readonly StoredPlayer[],
 ): Promise<Map<string, PlayerProgress>> {
   const accountIds = [
@@ -91,11 +91,11 @@ export async function accountProgressFor(
   ];
   if (accountIds.length === 0) return new Map();
 
-  const [points, records, trophies, igns, profiles] = await Promise.all([
+  const [points, records, trophies, identities, profiles] = await Promise.all([
     store.accountPoints(accountIds),
     store.accountRecords(accountIds),
     store.accountTrophyCounts(accountIds),
-    accounts.igns(accountIds),
+    accounts.identities(accountIds),
     accounts.profiles(accountIds),
   ]);
 
@@ -103,8 +103,8 @@ export async function accountProgressFor(
     accountIds.map((accountId) => [
       accountId,
       progressFor(points.get(accountId) ?? 0, {
-        ign: igns.get(accountId) ?? null,
-        displayName: profiles.get(accountId)?.name ?? "",
+        accountId: identities.get(accountId)?.accountId ?? null,
+        displayName: identities.get(accountId)?.displayName ?? profiles.get(accountId)?.name ?? "",
         games: records.get(accountId)?.games ?? 0,
         wins: records.get(accountId)?.wins ?? 0,
         trophies: trophies.get(accountId) ?? 0,

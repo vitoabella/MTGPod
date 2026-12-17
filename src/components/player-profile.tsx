@@ -91,10 +91,10 @@ export function PlayerProfile({
               {progress.toNextLevel} to level {progress.level + 1}
             </dd>
           </div>
-          {progress.ign ? (
+          {progress.accountId ? (
             <div className="flex items-baseline gap-1.5">
-              <dt className={FACT_LABEL}>IGN</dt>
-              <dd className="tracking-wide text-foreground">{progress.ign}</dd>
+              <dt className={FACT_LABEL}>Account ID</dt>
+              <dd className="break-all tracking-wide text-foreground">{progress.accountId}</dd>
             </div>
           ) : null}
         </dl>

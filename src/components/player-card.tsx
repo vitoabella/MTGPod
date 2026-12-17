@@ -227,7 +227,15 @@ export function PlayerCard({ view, scale, placeholder, className }: PlayerCardPr
       </div>
 
       <div className="player-card__collector" style={{ color: bandInk }}>
-        {trophyLine(view.trophies)}
+        <span>{trophyLine(view.trophies)}</span>
+        {view.accountId ? (
+          // The ID itself, once, in small quiet type: it is what someone types
+          // to link or find the account. Its casing is kept, so it is not set
+          // in the band's uppercase.
+          <span className="ml-auto min-w-0 break-all pl-2 text-right font-normal normal-case tracking-normal opacity-80">
+            {view.accountId}
+          </span>
+        ) : null}
       </div>
     </article>
   );

@@ -94,6 +94,9 @@ Status: built on 16 and 17 December 2026.
 - **Pace and scope:** 100 points of experience make one level. A person's experience
   is the trophy points of every name they have claimed, in every pod, so the level is
   one per person across all of their pods. A name that nobody has claimed shows no level.
+- **Changed on 17 December 2026:** the IGN was replaced by a display name and a hashtag
+  name, which together form the account's ID, such as Vito#the_Powerful. On the player card it
+  reads "Vito, the Powerful". Display names may repeat; the ID is unique ignoring case.
 - **Titles:** every ten levels bring a new title, and the title uses the
   vocabulary of the game. The ladder was confirmed by the owner on 16 December 2026:
   - Levels 1 to 9: Precon Pilot

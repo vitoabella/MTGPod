@@ -56,9 +56,9 @@ export function pointsToNextLevel(experience: number): number {
  * prints beside the ones the level gives it.
  */
 export type AccountFacts = {
-  /** The account's IGN, the handle that tells players apart. */
-  ign: string | null;
-  /** The account's display name, the title of its player card. */
+  /** The account's ID, the handle that tells players apart. */
+  accountId: string | null;
+  /** The account's display name. */
   displayName: string;
   /** The account's record over every pod it has a name in. */
   games: number;
@@ -76,7 +76,7 @@ export function progressFor(experience: number, account: AccountFacts): PlayerPr
   const points = Number.isFinite(experience) ? Math.max(0, Math.floor(experience)) : 0;
   const level = levelFor(points);
   return {
-    ign: account.ign,
+    accountId: account.accountId,
     points,
     level,
     title: titleFor(level),

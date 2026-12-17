@@ -12,8 +12,17 @@
  * are its record here, its trophies are the ones it earned here, and its
  * symbol is the core set of the season it first played in.
  */
-import type { CardArt, ManaColor, MeResponse, PlayerCard, PlayerSummary, PodAccent } from "@shared/api";
+import type {
+  AccountIdentity,
+  CardArt,
+  ManaColor,
+  MeResponse,
+  PlayerCard,
+  PlayerSummary,
+  PodAccent,
+} from "@shared/api";
 import { DEFAULT_PLAYER_CARD } from "@shared/api";
+import { titleForAccountId } from "@shared/account-name";
 import { levelFor, titleFor } from "@shared/level";
 import type { PlayerRecord } from "@shared/stats";
 
@@ -39,7 +48,10 @@ export type CardSymbol =
 export type PlayerCardView = {
   /** True for the card of an account; false for the card of a name still to be claimed. */
   claimed: boolean;
+  /** The ID reads as a title: `Vito, the Powerful`. */
   title: string;
+  /** The account's ID in the casing it was typed, printed once in small type. Null for an unclaimed name. */
+  accountId: string | null;
   /** The generic mana, which is a level, then the colored mana after it. */
   cost: { generic: number; colors: ManaColor[] };
   /** The words after "Creature — ". */
@@ -76,7 +88,10 @@ export function claimedPlayerCard(player: PlayerSummary, accent: PodAccent): Pla
   const colors = orderedColors(card.colors);
   return {
     claimed: true,
-    title: progress.displayName || player.name,
+    title: progress.accountId
+      ? titleForAccountId(progress.accountId)
+      : progress.displayName || player.name,
+    accountId: progress.accountId,
     cost: { generic: progress.level, colors },
     subtype: progress.title,
     flavor: card.flavor,
@@ -86,7 +101,7 @@ export function claimedPlayerCard(player: PlayerSummary, accent: PodAccent): Pla
     art: card.art,
     avatar: cardParts(card),
     // The symbol is rolled once for the person, so it is the same in every pod.
-    symbol: { kind: "expansion", symbol: expansionSymbolFor(progress.ign ?? player.name) },
+    symbol: { kind: "expansion", symbol: expansionSymbolFor(progress.accountId ?? player.name) },
     frame: frameFor(colors),
     accent,
   };
@@ -107,6 +122,7 @@ export function unclaimedPlayerCard(
   return {
     claimed: false,
     title: `${player.name}, the Unclaimed`,
+    accountId: null,
     cost: { generic: levelFor(points), colors: [] },
     subtype: "Unknown",
     flavor: unclaimedFlavor(player.name),
@@ -129,12 +145,14 @@ export function profilePlayerCard(
   profile: MeResponse,
   card: PlayerCard = profile.card,
   accent: PodAccent = "gold",
+  identity: AccountIdentity | null = profile.identity,
 ): PlayerCardView {
   const level = levelFor(profile.experience);
   const colors = orderedColors(card.colors);
   return {
     claimed: true,
-    title: profile.user.name,
+    title: identity ? titleForAccountId(identity.accountId) : profile.user.name,
+    accountId: identity?.accountId ?? null,
     cost: { generic: level, colors },
     subtype: titleFor(level),
     flavor: card.flavor,
@@ -143,7 +161,10 @@ export function profilePlayerCard(
     trophies: profile.trophies,
     art: card.art,
     avatar: cardParts(card),
-    symbol: { kind: "expansion", symbol: expansionSymbolFor(profile.ign ?? profile.user.name) },
+    symbol: {
+      kind: "expansion",
+      symbol: expansionSymbolFor(profile.identity?.accountId ?? profile.user.name),
+    },
     frame: frameFor(colors),
     accent,
   };
@@ -181,7 +202,8 @@ export function statsLabel(power: number | null, toughness: number | null): stri
 export function playerCardLabel(view: PlayerCardView): string {
   const stats = statsLabel(view.power, view.toughness);
   const trophies = view.trophies === 0 ? "no trophies" : trophyLine(view.trophies).toLowerCase();
-  return `${view.claimed ? "Player card" : "Unclaimed player card"} for ${view.title}: mana cost ${manaCostLabel(view.cost)}, Creature — ${view.subtype}, ${stats}, ${trophies}${view.flavor ? `, flavor text: ${view.flavor}` : ""}`;
+  const identity = view.accountId ? ` (${view.accountId})` : "";
+  return `${view.claimed ? "Player card" : "Unclaimed player card"} for ${view.title}${identity}: mana cost ${manaCostLabel(view.cost)}, Creature — ${view.subtype}, ${stats}, ${trophies}${view.flavor ? `, flavor text: ${view.flavor}` : ""}`;
 }
 
 /** The flavor text of a name still to be claimed, each line a small joke about the game. */

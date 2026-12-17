@@ -20,8 +20,12 @@ import {
   type PodRole,
   type PlayerCard,
 } from "../shared/api";
+import {
+  accountIdProblem,
+  displayNameProblem,
+  hashtagProblem,
+} from "../shared/account-name";
 import { cleanBracket, isBracket } from "../shared/bracket";
-import { ignProblem } from "../shared/ign";
 import { isIsoDate } from "../shared/season";
 
 export type FieldErrors = Record<string, string>;
@@ -574,21 +578,40 @@ export function validatePodUpdateInput(body: unknown): Validation<PodUpdateDraft
 const POD_ROLES: readonly PodRole[] = ["owner", "recorder", "member"];
 
 /**
- * The IGN in a LinkPlayerByIgnRequest. The rules are the shared ones in
- * shared/ign.ts, the same helper the sign-up form uses.
+ * The account ID in a LinkPlayerByAccountIdRequest. The rules are the shared
+ * ones in shared/account-name.ts, the same helper the web app uses.
  */
-export function validateLinkIgnInput(body: unknown): Validation<string> {
+export function validateLinkAccountIdInput(body: unknown): Validation<string> {
   if (!isRecord(body)) return { ok: false, fields: { body: "Send a JSON object." } };
 
-  const ign = text(body.ign);
-  if (ign === null || ign.length === 0) {
-    return { ok: false, fields: { ign: "Enter the account's IGN." } };
+  const accountId = text(body.accountId);
+  if (accountId === null || accountId.length === 0) {
+    return { ok: false, fields: { accountId: "Enter the account's ID." } };
   }
 
-  const problem = ignProblem(ign);
-  if (problem) return { ok: false, fields: { ign: problem } };
+  const problem = accountIdProblem(accountId);
+  if (problem) return { ok: false, fields: { accountId: problem } };
 
-  return { ok: true, value: ign };
+  return { ok: true, value: accountId };
+}
+
+/** The display name and hashtag name in an UpdateIdentityRequest. */
+export type IdentityDraft = { displayName: string; hashtag: string };
+
+export function validateIdentityInput(body: unknown): Validation<IdentityDraft> {
+  if (!isRecord(body)) return { ok: false, fields: { body: "Send a JSON object." } };
+
+  const displayName = text(body.displayName)?.trim() ?? "";
+  const hashtag = text(body.hashtag)?.trim() ?? "";
+
+  const fields: FieldErrors = {};
+  const nameProblem = displayNameProblem(displayName);
+  const tagProblem = hashtagProblem(hashtag);
+  if (nameProblem) fields.displayName = nameProblem;
+  if (tagProblem) fields.hashtag = tagProblem;
+  if (Object.keys(fields).length > 0) return { ok: false, fields };
+
+  return { ok: true, value: { displayName, hashtag } };
 }
 
 /** The role in a MemberRoleRequest. */

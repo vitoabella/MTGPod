@@ -1,9 +1,18 @@
 import { Hono } from "hono";
 
-import type { MeCardResponse, MeResponse, PodMembership, SessionUser } from "../../shared/api";
+import type {
+  AccountIdCheckResponse,
+  MeCardResponse,
+  MeResponse,
+  MyIdentityResponse,
+  PodMembership,
+  SessionUser,
+  UpdateIdentityResponse,
+} from "../../shared/api";
 import { DEFAULT_PLAYER_CARD } from "../../shared/api";
+import { accountIdFor, normalizeAccountId } from "../../shared/account-name";
 import { combineRecords, computePlayerOverview, recordOf } from "../../shared/stats";
-import { validateUpdateMeInput } from "../validation";
+import { validateIdentityInput, validateUpdateMeInput } from "../validation";
 import {
   accountCardsFor,
   accountProgressFor,
@@ -14,7 +23,7 @@ import {
   commanderIdsInGames,
   commanderIdsInPlayers,
 } from "../views";
-import { invalid, readJson, signInRequired, type RouteDeps } from "./support";
+import { fail, invalid, readJson, signInRequired, type RouteDeps } from "./support";
 
 export function createMeRoutes(deps: RouteDeps) {
   const app = new Hono();
@@ -30,8 +39,8 @@ export function createMeRoutes(deps: RouteDeps) {
     ]);
     const pods = await store.findPodsByIds([...podIds]);
     const savedCard = await store.findAccountCard(user.id);
-    // The account's own handle and experience, over every pod at once.
-    const accountIgns = await deps.accounts.igns([user.id]);
+    // The account's own names and experience, over every pod at once.
+    const identity = await deps.accounts.identity(user.id);
     const [accountExperience, accountTrophies] = await Promise.all([
       store.accountPoints([user.id]),
       store.accountTrophyCounts([user.id]),
@@ -73,8 +82,10 @@ export function createMeRoutes(deps: RouteDeps) {
     }
 
     return {
-      user,
-      ign: accountIgns.get(user.id) ?? null,
+      // The identity reads the display name from the account table, so the
+      // profile never shows an older name from a session cookie.
+      user: identity ? { ...user, name: identity.displayName } : user,
+      identity,
       experience: accountExperience.get(user.id) ?? 0,
       // Until the account saves a card, the default one stands for it.
       card: savedCard?.card ?? DEFAULT_PLAYER_CARD,
@@ -102,6 +113,71 @@ export function createMeRoutes(deps: RouteDeps) {
 
     await store.setAccountCard(user.id, draft.value, now());
     const body: MeCardResponse = { card: draft.value };
+    return c.json(body);
+  });
+
+  /**
+   * The signed-in account's names. GET answers whether it still has to choose
+   * them; PATCH changes the display name and hashtag name together.
+   */
+  app.get("/me/identity", async (c) => {
+    const user = await deps.accounts.sessionUser(c.req.raw.headers);
+    if (!user) return signInRequired(c);
+
+    const body: MyIdentityResponse = { identity: await deps.accounts.identity(user.id) };
+    return c.json(body);
+  });
+
+  app.patch("/me/identity", async (c) => {
+    const user = await deps.accounts.sessionUser(c.req.raw.headers);
+    if (!user) return signInRequired(c);
+
+    const draft = validateIdentityInput(await readJson(c));
+    if (!draft.ok) return invalid(c, draft.fields);
+
+    const result = await deps.accounts.rename(
+      user.id,
+      draft.value.displayName,
+      draft.value.hashtag,
+      c.req.raw.headers,
+    );
+    if (!result.ok) {
+      return fail(
+        c,
+        409,
+        "conflict",
+        "That account ID is taken. Try another.",
+        { hashtag: "That account ID is taken. Try another." },
+      );
+    }
+
+    // The display name was saved through the sign-in service, which refreshed
+    // its session cookie; the browser keeps it so the header reads the new name.
+    result.headers.forEach((value, key) => c.header(key, value, { append: true }));
+
+    const body: UpdateIdentityResponse = {
+      identity: result.identity,
+      user: { ...user, name: result.identity.displayName },
+    };
+    return c.json(body);
+  });
+
+  /**
+   * Whether an ID is still free, asked by the sign-up form as the visitor
+   * types. Public: it answers only about the ID, never about an account.
+   */
+  app.get("/account-id", async (c) => {
+    const displayName = (c.req.query("displayName") ?? "").trim();
+    const hashtag = (c.req.query("hashtag") ?? "").trim();
+    const available =
+      displayName.length > 0 &&
+      hashtag.length > 0 &&
+      !(await deps.accounts.accountIdTaken(normalizeAccountId(accountIdFor(displayName, hashtag))));
+
+    const body: AccountIdCheckResponse = {
+      accountId: accountIdFor(displayName, hashtag),
+      available,
+    };
     return c.json(body);
   });
 

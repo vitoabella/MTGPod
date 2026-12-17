@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect } from "react";
 import { BrowserRouter, Route, Routes, useLocation, useNavigate } from "react-router";
 
 import { adoptClaimTokenFromLocation } from "@/lib/claim-token";
-import { RequireIgn } from "@/components/ign-gate";
+import { RequireIdentity } from "@/components/identity-gate";
 import { ClaimPage } from "@/pages/claim-page";
 import { CreatePodPage } from "@/pages/create-pod";
 import { DemoPage } from "@/pages/demo-page";
@@ -79,9 +79,9 @@ function App() {
         <Route
           path="/me"
           element={
-            <RequireIgn>
+            <RequireIdentity>
               <ProfilePage />
-            </RequireIgn>
+            </RequireIdentity>
           }
         />
         <Route path="/p/:slug/settings" element={<PodSettingsPage />} />
@@ -89,9 +89,9 @@ function App() {
         <Route
           path="/p/:slug/players/:playerId/claim"
           element={
-            <RequireIgn>
+            <RequireIdentity>
               <ClaimPage />
-            </RequireIgn>
+            </RequireIdentity>
           }
         />
         <Route path="/p/:slug/players/:playerId" element={<PlayerPage />} />

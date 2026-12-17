@@ -2,10 +2,10 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 
 import { AccentPicker } from "@/components/pod-skin-picker";
+import { PlayerCard, cardScaleFor } from "@/components/player-card";
 import { PlayerCardEditor } from "@/components/player-card-editor";
 import { PodBanner } from "@/components/pod-banner";
 import { Breadcrumbs } from "@/components/breadcrumbs";
-import { LevelTag } from "@/components/level-tag";
 import { RateBar } from "@/components/rate-bar";
 import { SectionHeading } from "@/components/section-heading";
 import { ErrorPanel, LoadingPanel } from "@/components/status-panels";
@@ -17,6 +17,7 @@ import { useSession } from "@/lib/auth-client";
 import { playerPagePath } from "@/lib/claim-token";
 import { roleDescription, roleLabel } from "@/lib/membership";
 import { podBannerFigures } from "@/lib/pod-banner-view";
+import { profilePlayerCard } from "@/lib/player-card-view";
 import { accentStyle, podSkinOf } from "@/lib/pod-skin";
 import { podPath } from "@/lib/pod-view";
 import { rateLabel, recordLine } from "@/lib/profile-view";
@@ -34,9 +35,15 @@ import { playTap } from "@/lib/sound";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { useReducedMotion } from "@/lib/use-reduced-motion";
 import { cn } from "@/lib/utils";
-import type { MeResponse, PlayerCard, PlayerSummary, PodMembership } from "@shared/api";
+import type {
+  AccountIdentity,
+  MeResponse,
+  PlayerCard as PlayerCardData,
+  PlayerSummary,
+  PodMembership,
+  SessionUser,
+} from "@shared/api";
 import { LIMITS } from "@shared/api";
-import { progressFor } from "@shared/level";
 
 type ProfileStatus = "loading" | "ready" | "signedOut" | "error";
 
@@ -50,12 +57,14 @@ const NUMERAL = "mt-1 font-display text-5xl leading-none";
 const PREVIEW_ACCENT = "gold";
 
 export function ProfilePage() {
-  const { data: session, isPending } = useSession();
+  const { data: session, isPending, refetch } = useSession();
   const reducedMotion = useReducedMotion();
   const [status, setStatus] = useState<ProfileStatus>("loading");
   const [profile, setProfile] = useState<MeResponse | null>(null);
   const [pageError, setPageError] = useState("");
   const [reload, setReload] = useState(0);
+  /** True while the card's editor is open. The card stands alone until it is pressed. */
+  const [editing, setEditing] = useState(false);
   /** The pod whose "Edit name" form is open. One is open at a time. */
   const [editingSlug, setEditingSlug] = useState<string | null>(null);
 
@@ -96,7 +105,7 @@ export function ProfilePage() {
    * A saved card stands for the account in every pod it has a name in, so
    * each banner takes its new character at once.
    */
-  function cardSaved(card: PlayerCard) {
+  function cardSaved(card: PlayerCardData) {
     setProfile((current) =>
       current
         ? {
@@ -112,6 +121,12 @@ export function ProfilePage() {
           }
       : current,
     );
+  }
+
+  /** New names stand for the account at once, and the header's session catches up. */
+  function identitySaved(identity: AccountIdentity, user: SessionUser) {
+    setProfile((current) => (current ? { ...current, identity, user } : current));
+    void refetch();
   }
 
   /** A saved name replaces the old one in its pod, on the page and in the pod's banner. */
@@ -188,14 +203,6 @@ export function ProfilePage() {
   }
 
   const name = profile.user.name;
-  // The account's own level and title, over every pod it has a name in, with the other facts of its player card.
-  const progress = progressFor(profile.experience, {
-    ign: profile.ign,
-    displayName: name,
-    games: profile.totals.games,
-    wins: profile.totals.wins,
-    trophies: profile.trophies,
-  });
 
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground" style={accentStyle(PREVIEW_ACCENT)}>
@@ -209,43 +216,38 @@ export function ProfilePage() {
 
       <main id="content" className="mx-auto w-full max-w-4xl flex-1 px-4 py-8 md:px-6 md:py-12">
         <Breadcrumbs items={[{ label: "Home", to: "/" }, { label: "My profile" }]} className="mb-4" />
-        <p className={LABEL}>Display name</p>
-        <div className="mt-1 flex flex-wrap items-end gap-x-4 gap-y-2">
-          <h1 className="font-display text-4xl leading-none break-words md:text-6xl">{name}</h1>
-          <LevelTag progress={progress} />
-        </div>
-        <p className="mt-2 text-[15px] text-ink-soft">{profile.user.email}</p>
+        <h1 className="font-display text-4xl leading-none md:text-5xl">My profile</h1>
 
-        <dl className="mt-3 flex flex-wrap items-baseline gap-x-5 gap-y-1 border-t-2 border-border pt-2 text-[15px] text-ink-soft">
-          <div className="flex items-baseline gap-1.5">
-            <dt className={LABEL}>IGN</dt>
-            <dd className="tracking-wide text-foreground">
-              {profile.ign ?? "Not chosen yet"}
-            </dd>
-          </div>
-          <div className="flex items-baseline gap-1.5">
-            <dt className={LABEL}>Title</dt>
-            <dd className="text-foreground">{progress.title}</dd>
-          </div>
-          <div className="flex items-baseline gap-1.5">
-            <dt className={LABEL}>Experience</dt>
-            <dd className="text-foreground">{progress.points.toLocaleString("en-US")}</dd>
-          </div>
-          <div className="flex items-baseline gap-1.5">
-            <dt className={LABEL}>Next level</dt>
-            <dd>
-              {progress.toNextLevel} to level {progress.level + 1}
-            </dd>
-          </div>
-        </dl>
-
-        <section aria-labelledby="profile-card-heading" className="mt-8">
-          <SectionHeading id="profile-card-heading">Your player card</SectionHeading>
-          <p className="mt-2 max-w-prose text-[15px] leading-relaxed text-ink-soft">
-            Your player card opens whenever someone hovers or presses your name in a pod, and its character stands for
-            you in the banner of every pod you have a name in. Only you can change it.
-          </p>
-          <PlayerCardEditor profile={profile} accent={PREVIEW_ACCENT} onSaved={cardSaved} />
+        <section aria-label="Your player card" className="mt-6">
+          {editing ? (
+            <PlayerCardEditor
+              profile={profile}
+              accent={PREVIEW_ACCENT}
+              onSaved={cardSaved}
+              onIdentitySaved={identitySaved}
+              onClose={() => setEditing(false)}
+            />
+          ) : (
+            <>
+              <div className="mx-auto w-full max-w-82">
+                <PlayerCard
+                  view={profilePlayerCard(profile)}
+                  scale={cardScaleFor(324)}
+                  className="mx-auto"
+                />
+              </div>
+              <div className="mt-4 flex justify-center">
+                <Button
+                  variant="pixel-accent"
+                  size="lg"
+                  className="h-11 px-4 md:h-10"
+                  onClick={() => setEditing(true)}
+                >
+                  Edit
+                </Button>
+              </div>
+            </>
+          )}
         </section>
 
         <section aria-labelledby="profile-pods-heading" className="mt-10">

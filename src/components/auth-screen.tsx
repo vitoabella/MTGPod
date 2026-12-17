@@ -1,32 +1,33 @@
 /**
- * Sign in and sign up share one screen: three fields at most, the same rules
+ * Sign in and sign up share one screen: a few fields at most, the same rules
  * before sending, and the same safe return to wherever the visitor came from.
+ * Signing up also chooses the display name and hashtag name that make the
+ * account's ID.
  */
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 
+import { AccountIdFields } from "@/components/account-id-fields";
 import { Breadcrumbs } from "@/components/breadcrumbs";
-import { IgnField } from "@/components/ign-field";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
+import { api } from "@/lib/api";
 import { signIn, signUp, useSession } from "@/lib/auth-client";
 import {
-  DISPLAY_NAME_MAX,
-  afterAuthHref,
-  authHref,
   errorsForProblem,
   mapAuthError,
   safeNextPath,
   validateDisplayName,
   validateEmail,
   validatePassword,
+  welcomeHref,
   type AuthErrorLike,
   type AuthErrors,
 } from "@/lib/auth-validation";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { cn } from "@/lib/utils";
-import { LIMITS } from "@shared/api";
-import { ignProblem } from "@shared/ign";
+import { ACCOUNT_HASHTAG_HEADER, LIMITS } from "@shared/api";
+import { hashtagProblem } from "@shared/account-name";
 
 type AuthMode = "signin" | "signup";
 
@@ -54,7 +55,7 @@ export function AuthScreen({ mode }: { mode: AuthMode }) {
   const nextParam = searchParams.get("next");
 
   const [name, setName] = useState("");
-  const [ign, setIgn] = useState("");
+  const [hashtag, setHashtag] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState<AuthErrors>({});
@@ -62,16 +63,34 @@ export function AuthScreen({ mode }: { mode: AuthMode }) {
 
   useDocumentTitle(`${signingIn ? "Sign in" : "Create an account"} · MTGPod`);
 
+  /** Where the account belongs: its next page, or the form that asks for its names first. */
+  async function landingFor(destination: string): Promise<string> {
+    try {
+      const answer = await api.getMyIdentity();
+      return answer.identity ? destination : welcomeHref(destination);
+    } catch {
+      return destination;
+    }
+  }
+
   // Already signed in: the page has nothing left to ask. An account that still
-  // has to choose an IGN is sent there before anything else.
+  // has to choose its names is sent there before anything else.
   useEffect(() => {
-    if (session?.user) navigate(afterAuthHref(session.user, next), { replace: true });
+    if (!session?.user) return;
+    let cancelled = false;
+    void landingFor(next).then((destination) => {
+      if (!cancelled) navigate(destination, { replace: true });
+    });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session?.user, next, navigate]);
 
   const otherMode = signingIn ? "signup" : "signin";
   const otherHref = nextParam
     ? `/${otherMode}?next=${encodeURIComponent(next)}`
-    : authHref(otherMode, next);
+    : `${otherMode === "signin" ? "/signin" : "/signup"}`;
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -81,7 +100,7 @@ export function AuthScreen({ mode }: { mode: AuthMode }) {
       email: validateEmail(email),
       password: validatePassword(password),
       name: signingIn ? undefined : validateDisplayName(name),
-      ign: signingIn ? undefined : ignProblem(ign),
+      hashtag: signingIn ? undefined : hashtagProblem(hashtag),
     };
     if (Object.values(found).some(Boolean)) {
       setErrors(found);
@@ -97,14 +116,17 @@ export function AuthScreen({ mode }: { mode: AuthMode }) {
             email: email.trim(),
             password,
             name: name.trim(),
-            username: ign.trim(),
+            // The app's own table files the hashtag name with the new account.
+            fetchOptions: {
+              headers: { [ACCOUNT_HASHTAG_HEADER]: hashtag.trim() },
+            },
           });
 
       if (result.error) {
         setErrors(errorsForProblem(mapAuthError(result.error as AuthErrorLike)));
         return;
       }
-      navigate(afterAuthHref(result.data?.user, next), { replace: true });
+      navigate(await landingFor(next), { replace: true });
     } catch (error) {
       setErrors(errorsForProblem(mapAuthError(error as AuthErrorLike)));
     } finally {
@@ -126,47 +148,29 @@ export function AuthScreen({ mode }: { mode: AuthMode }) {
         </h1>
         <p className="mt-2 max-w-prose text-[15px] leading-relaxed text-ink-soft">
           {signingIn
-            ? "An account keeps your IGN, your claimed names and the pods you belong to. Pods themselves need no account to be read."
-            : "An account keeps your IGN, your claimed names and the pods you belong to. You can claim a roster name later with the personal link its owner gives you."}
+            ? "An account keeps your ID, your claimed names and the pods you belong to. Pods themselves need no account to be read."
+            : "An account keeps your ID, your claimed names and the pods you belong to. You can claim a roster name later with the personal link its owner gives you."}
         </p>
 
         <form onSubmit={handleSubmit} noValidate className="mt-7 space-y-5 border-2 border-foreground p-4 md:p-6">
           {signingIn ? null : (
-            <>
-              <div className="space-y-2">
-                <label htmlFor="auth-name" className={LABEL}>
-                  Display name
-                </label>
-                <input
-                  id="auth-name"
-                  type="text"
-                  value={name}
-                  maxLength={DISPLAY_NAME_MAX}
-                  autoComplete="name"
-                  onChange={(event) => {
-                    setName(event.target.value);
-                    setErrors((current) => ({ ...current, name: undefined, form: undefined }));
-                  }}
-                  aria-invalid={Boolean(errors.name)}
-                  aria-describedby={errors.name ? "auth-name-error" : "auth-name-hint"}
-                  className={cn(FIELD, errors.name && "border-destructive")}
-                />
-                <FieldError id="auth-name-error" message={errors.name} />
-                <p id="auth-name-hint" className="text-[13px] leading-snug text-ink-faint">
-                  Shown on the pods you join. A roster name is claimed separately.
-                </p>
-              </div>
-
-              <IgnField
-                id="auth-ign"
-                value={ign}
-                error={errors.ign}
-                onChange={(value) => {
-                  setIgn(value);
-                  setErrors((current) => ({ ...current, ign: undefined, form: undefined }));
-                }}
-              />
-            </>
+            <AccountIdFields
+              idPrefix="auth"
+              displayName={name}
+              hashtag={hashtag}
+              displayNameError={errors.name}
+              hashtagError={errors.hashtag}
+              checkAvailability
+              autoFocus
+              onDisplayNameChange={(value) => {
+                setName(value);
+                setErrors((current) => ({ ...current, name: undefined, form: undefined }));
+              }}
+              onHashtagChange={(value) => {
+                setHashtag(value);
+                setErrors((current) => ({ ...current, hashtag: undefined, form: undefined }));
+              }}
+            />
           )}
 
           <div className="space-y-2">

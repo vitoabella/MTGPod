@@ -9,7 +9,7 @@ import {
 } from "../../shared/api";
 import { claimTokenMatches, generateClaimToken, hashClaimToken } from "../claim-token";
 import type { StoredPlayer } from "../store";
-import { validateLinkIgnInput } from "../validation";
+import { validateLinkAccountIdInput } from "../validation";
 import {
   accountCardsFor,
   accountProgressFor,
@@ -113,7 +113,7 @@ export function createClaimRoutes(deps: RouteDeps) {
   });
 
   /**
-   * Links a roster name to an account by the account's IGN, instead of by a
+   * Links a roster name to an account by the account's ID, instead of by a
    * personal link. It does what a personal link does when it is used: the name
    * becomes claimed by that account, and the account joins the pod as a member.
    * Owner only.
@@ -129,13 +129,13 @@ export function createClaimRoutes(deps: RouteDeps) {
     const player = await store.findPlayer(pod.id, playerId);
     if (!player) return notFound(c);
 
-    const draft = validateLinkIgnInput(await readJson(c));
+    const draft = validateLinkAccountIdInput(await readJson(c));
     if (!draft.ok) return invalid(c, draft.fields);
 
-    const user = await deps.accounts.userByIgn(draft.value);
+    const user = await deps.accounts.userByAccountId(draft.value);
     if (!user) {
-      return fail(c, 404, "not_found", "No account has that IGN yet.", {
-        ign: "No account has that IGN yet.",
+      return fail(c, 404, "not_found", "No account has that ID yet.", {
+        accountId: "No account has that ID yet.",
       });
     }
 

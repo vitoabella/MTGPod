@@ -67,9 +67,17 @@ describe("how much is left to the next level", () => {
 });
 
 describe("what a claimed name carries", () => {
-  it("puts the handle, the experience, the level, the title and the card's facts together", () => {
-    expect(progressFor(2300, { ign: "priya_r", displayName: "Priya", games: 61, wins: 19, trophies: 7 })).toEqual({
-      ign: "priya_r",
+  it("puts the ID, the experience, the level, the title and the card's facts together", () => {
+    expect(
+      progressFor(2300, {
+        accountId: "Priya#the_Archivist",
+        displayName: "Priya",
+        games: 61,
+        wins: 19,
+        trophies: 7,
+      }),
+    ).toEqual({
+      accountId: "Priya#the_Archivist",
       points: 2300,
       level: 24,
       title: "EDHRec Gamer",
@@ -81,10 +89,16 @@ describe("what a claimed name carries", () => {
     });
   });
 
-  it("has a level even before the account has an IGN, with an empty record behind it", () => {
-    const progress = progressFor(0, { ign: null, displayName: "", games: 0, wins: 0, trophies: 0 });
+  it("has a level even before the account has an ID, with an empty record behind it", () => {
+    const progress = progressFor(0, {
+      accountId: null,
+      displayName: "",
+      games: 0,
+      wins: 0,
+      trophies: 0,
+    });
     expect(progress).toEqual({
-      ign: null,
+      accountId: null,
       points: 0,
       level: 1,
       title: "Precon Pilot",

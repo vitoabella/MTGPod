@@ -103,6 +103,39 @@ export const players = pgTable(
 );
 
 /**
+ * An account's hashtag name, and the ID it makes with the account's display
+ * name. The display name itself stays in the sign-in service's user table; the
+ * hashtag name is the app's own. `account_id_lower` is the ID in lower case and
+ * carries a unique index, so two accounts can never share an ID, even when two
+ * sign-ups or renames arrive together. The server recomputes it whenever the
+ * display name or the hashtag name changes.
+ */
+export const accountNames = pgTable(
+  "account_names",
+  {
+    userId: text("user_id").primaryKey(),
+    /** The hashtag name, in the casing the person typed. */
+    hashtag: text("hashtag").notNull(),
+    /** The account's ID in lower case: display name, `#`, hashtag name. */
+    accountIdLower: text("account_id_lower").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("account_names_account_id_lower_unique").on(table.accountIdLower),
+    check(
+      "account_names_hashtag_length",
+      sql`char_length(${table.hashtag}) between 1 and 20`,
+    ),
+    check("account_names_hashtag_valid", sql`${table.hashtag} ~ '^[A-Za-z0-9_-]+$'`),
+    // DISPLAY_NAME_MAX (60), a # and HASHTAG_MAX (20), written into the rule itself.
+    check(
+      "account_names_account_id_lower_length",
+      sql`char_length(${table.accountIdLower}) between 1 and 81`,
+    ),
+  ],
+);
+
+/**
  * The player card an account has saved: what stands for it wherever its name
  * appears. Only the account itself may change it, and it is always saved as a
  * whole. There is a row for each account that has saved a card; until then the
@@ -301,3 +334,4 @@ export type GamePlayerRow = typeof gamePlayers.$inferSelect;
 export type PodMemberRow = typeof podMembers.$inferSelect;
 export type TrophyAwardRow = typeof trophyAwards.$inferSelect;
 export type AccountCardRow = typeof accountCards.$inferSelect;
+export type AccountNameRow = typeof accountNames.$inferSelect;

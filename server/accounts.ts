@@ -1,20 +1,42 @@
 /**
  * The signed-in visitor comes from Better Auth; the profile lookup reads the
- * user rows Better Auth owns. Both are injected so tests never touch accounts,
- * a database or the network.
+ * user rows Better Auth owns, and the app's own table holds each account's
+ * hashtag name and lowercased ID. Both are injected so tests never touch
+ * accounts, a database or the network.
  */
 import { inArray, sql } from "drizzle-orm";
 import { pgTable, text } from "drizzle-orm/pg-core";
 
-import type { SessionUser } from "../shared/api";
-import { normalizeIgn } from "../shared/ign";
+import type { AccountIdentity, SessionUser } from "../shared/api";
+import { accountIdFor } from "../shared/account-name";
+import {
+  accountIdOwner,
+  accountNameRow,
+  accountNameRows,
+  carryOverLegacyHandles,
+  forgetAccountName,
+  identityOf,
+  writeAccountName,
+} from "./account-names";
 import type { Database } from "./db";
 
 export type SessionUserLookup = (headers: Headers) => Promise<SessionUser | null>;
 export type UserProfiles = (ids: readonly string[]) => Promise<Map<string, SessionUser>>;
 export type UserByEmail = (email: string) => Promise<SessionUser | null>;
-export type UserByIgn = (ign: string) => Promise<SessionUser | null>;
-export type UserIgns = (ids: readonly string[]) => Promise<Map<string, string>>;
+export type UserByAccountId = (accountId: string) => Promise<SessionUser | null>;
+export type AccountIdentities = (ids: readonly string[]) => Promise<Map<string, AccountIdentity>>;
+export type AccountIdTaken = (accountId: string) => Promise<boolean>;
+/** Changes the display name through the sign-in service and answers the headers it set. */
+export type SetDisplayName = (
+  userId: string,
+  displayName: string,
+  headers: Headers,
+) => Promise<Headers>;
+
+/** A change of both names: saved together, or refused together when the ID belongs to someone else. */
+export type IdentityChange =
+  | { ok: true; identity: AccountIdentity; headers: Headers }
+  | { ok: false; taken: true };
 
 export interface Accounts {
   /** The visitor signed in on this request, or null. */
@@ -23,24 +45,40 @@ export interface Accounts {
   profiles: UserProfiles;
   /** The account that signed up with this email, or null. */
   userByEmail: UserByEmail;
-  /** The account whose IGN this is, ignoring case, or null. */
-  userByIgn: UserByIgn;
-  /** The IGN of each of these accounts that has one, by account id. */
-  igns: UserIgns;
+  /** The account whose ID this is, ignoring case, or null. */
+  userByAccountId: UserByAccountId;
+  /** The identity of each of these accounts that has chosen one, by account id. */
+  identities: AccountIdentities;
+  /** One account's identity, or null while it still has to choose its names. */
+  identity: (userId: string) => Promise<AccountIdentity | null>;
+  /** True when the ID belongs to an account, ignoring case. */
+  accountIdTaken: AccountIdTaken;
+  /**
+   * Changes the account's display name and hashtag name together. The display
+   * name is saved through the sign-in service; the hashtag name and the ID on
+   * the app's own table. A taken ID changes nothing.
+   */
+  rename: (
+    userId: string,
+    displayName: string,
+    hashtag: string,
+    headers: Headers,
+  ) => Promise<IdentityChange>;
+  /**
+   * Carries every old IGN into the account table once, as the second half of an
+   * ID with the display name it already has. It is safe to run again.
+   */
+  carryOverOldHandles: () => Promise<number>;
 }
 
 /**
  * The Better Auth user table. This file only reads it; its schema is owned by
- * Better Auth (`bunx auth migrate`). `name` is the display name. `username` is
- * the IGN as the account table keeps it, lowercased and unique, and
- * `displayUsername` is the same handle in the casing its person typed.
+ * Better Auth (`bunx auth migrate`). `name` is the display name.
  */
 const authUsers = pgTable("user", {
   id: text("id").primaryKey(),
   email: text("email").notNull(),
   name: text("name").notNull(),
-  username: text("username"),
-  displayUsername: text("displayUsername"),
 });
 
 const profileColumns = {
@@ -49,29 +87,31 @@ const profileColumns = {
   name: authUsers.name,
 };
 
-/** The IGN as a person sees it: the typed casing, or the kept one when there is none. */
-function ignOf(row: { username: string | null; displayUsername: string | null }): string | null {
-  const display = row.displayUsername?.trim();
-  if (display) return display;
-  const kept = row.username?.trim();
-  return kept ? kept : null;
-}
-
 /** The production accounts service: Better Auth for sessions, its user table for profiles. */
-export function createAccounts(sessionUser: SessionUserLookup, db: Database): Accounts {
+export function createAccounts(
+  sessionUser: SessionUserLookup,
+  db: Database,
+  setDisplayName: SetDisplayName,
+): Accounts {
+  async function profileFor(userId: string): Promise<SessionUser | null> {
+    return (await profiles([userId])).get(userId) ?? null;
+  }
+
+  async function profiles(ids: readonly string[]): Promise<Map<string, SessionUser>> {
+    const unique = [...new Set(ids)];
+    if (unique.length === 0) return new Map();
+
+    const rows = await db
+      .select(profileColumns)
+      .from(authUsers)
+      .where(inArray(authUsers.id, unique));
+
+    return new Map(rows.map((row) => [row.id, row]));
+  }
+
   return {
     sessionUser,
-    async profiles(ids) {
-      const unique = [...new Set(ids)];
-      if (unique.length === 0) return new Map();
-
-      const rows = await db
-        .select(profileColumns)
-        .from(authUsers)
-        .where(inArray(authUsers.id, unique));
-
-      return new Map(rows.map((row) => [row.id, row]));
-    },
+    profiles,
     async userByEmail(email) {
       const [row] = await db
         .select(profileColumns)
@@ -80,34 +120,66 @@ export function createAccounts(sessionUser: SessionUserLookup, db: Database): Ac
         .limit(1);
       return row ?? null;
     },
-    async userByIgn(ign) {
-      // The account table keeps the handle lowercased, so this lookup ignores case too.
-      const [row] = await db
-        .select(profileColumns)
-        .from(authUsers)
-        .where(sql`${authUsers.username} = ${normalizeIgn(ign)}`)
-        .limit(1);
-      return row ?? null;
+    async userByAccountId(accountId) {
+      const owner = await accountIdOwner(db, accountId);
+      return owner ? profileFor(owner) : null;
     },
-    async igns(ids) {
-      const unique = [...new Set(ids)];
-      if (unique.length === 0) return new Map();
+    async identities(ids) {
+      const rows = await accountNameRows(db, ids);
+      if (rows.size === 0) return new Map();
 
-      const rows = await db
-        .select({
-          id: authUsers.id,
-          username: authUsers.username,
-          displayUsername: authUsers.displayUsername,
-        })
-        .from(authUsers)
-        .where(inArray(authUsers.id, unique));
-
-      const found = new Map<string, string>();
-      for (const row of rows) {
-        const ign = ignOf(row);
-        if (ign) found.set(row.id, ign);
+      const owners = [...rows.keys()];
+      const profilesById = await profiles(owners);
+      const found = new Map<string, AccountIdentity>();
+      for (const userId of owners) {
+        const row = rows.get(userId);
+        if (!row) continue;
+        found.set(userId, identityOf(profilesById.get(userId)?.name ?? "", row));
       }
       return found;
+    },
+    async identity(userId) {
+      const [row, profile] = await Promise.all([
+        accountNameRow(db, userId),
+        profileFor(userId),
+      ]);
+      if (!row) return null;
+      return identityOf(profile?.name ?? "", row);
+    },
+    async accountIdTaken(accountId) {
+      return (await accountIdOwner(db, accountId)) !== null;
+    },
+    async rename(userId, displayName, hashtag, headers) {
+      const before = await accountNameRow(db, userId);
+      const beforeProfile = await profileFor(userId);
+
+      const written = await writeAccountName(db, userId, displayName, hashtag);
+      if (written === "taken") return { ok: false, taken: true };
+
+      try {
+        const responseHeaders = await setDisplayName(userId, displayName, headers);
+        return {
+          ok: true,
+          identity: {
+            displayName: displayName.trim(),
+            hashtag: hashtag.trim(),
+            accountId: accountIdFor(displayName, hashtag),
+          },
+          headers: responseHeaders,
+        };
+      } catch (error) {
+        // The sign-in service refused the new display name, so the ID goes back
+        // to exactly what it was: a rename changes both names or neither.
+        if (before) {
+          await writeAccountName(db, userId, beforeProfile?.name ?? displayName, before.hashtag);
+        } else {
+          await forgetAccountName(db, userId);
+        }
+        throw error;
+      }
+    },
+    async carryOverOldHandles() {
+      return carryOverLegacyHandles(db);
     },
   };
 }
@@ -117,6 +189,10 @@ export const anonymousAccounts: Accounts = {
   sessionUser: async () => null,
   profiles: async () => new Map(),
   userByEmail: async () => null,
-  userByIgn: async () => null,
-  igns: async () => new Map(),
+  userByAccountId: async () => null,
+  identities: async () => new Map(),
+  identity: async () => null,
+  accountIdTaken: async () => false,
+  rename: async () => ({ ok: false, taken: true }),
+  carryOverOldHandles: async () => 0,
 };

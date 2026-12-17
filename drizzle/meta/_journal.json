@@ -113,6 +113,13 @@
       "when": 1797510555989,
       "tag": "0015_elite_lockjaw",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797538645065,
+      "tag": "0016_natural_golden_guardian",
+      "breakpoints": true
     }
   ]
 }

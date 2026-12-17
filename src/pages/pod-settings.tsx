@@ -6,7 +6,7 @@ import { AccentPicker, PatternPicker } from "@/components/pod-skin-picker";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { PlayerSettingsRow } from "@/components/player-settings-row";
 import { SectionPill } from "@/components/section-pill";
-import { LinkNameByIgn } from "@/components/link-name-by-ign";
+import { LinkNameByAccountId } from "@/components/link-name-by-account-id";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { ErrorPanel, LoadingPanel, MissingScreen } from "@/components/status-panels";
 import { Button } from "@/components/ui/button";
@@ -305,8 +305,8 @@ export function PodSettingsPage() {
     setRemovingPlayer(player);
   }
 
-  /** A name linked to an account by its IGN, as the API answered: show it as claimed at once. */
-  function ignLinked(player: PlayerSummary) {
+  /** A name linked to an account by its ID, as the API answered: show it as claimed at once. */
+  function accountIdLinked(player: PlayerSummary) {
     setPlayers((current) => current.map((entry) => (entry.id === player.id ? player : entry)));
     setMembers((current) =>
       current.map((member) => (member.player?.id === player.id ? { ...member, player } : member)),
@@ -851,7 +851,7 @@ export function PodSettingsPage() {
             </h2>
             <p className="mt-1.5 text-[15px] text-ink-soft">
               A personal link lets one account claim a roster name. Send it only to the person behind that name; it
-              works like a password. The pod keeps only a hash of it. When you know the account's IGN, you can link
+              works like a password. The pod keeps only a hash of it. When you know the account's ID, you can link
               the name to it here instead.
             </p>
             <p className="mt-1 text-[13px] leading-snug text-ink-faint">
@@ -901,7 +901,14 @@ export function PodSettingsPage() {
                       </div>
                     </div>
 
-                    {player.claimed ? null : <LinkNameByIgn slug={slug} player={player} ownerKey={ownerKey} onLinked={ignLinked} />}
+                    {player.claimed ? null : (
+                      <LinkNameByAccountId
+                        slug={slug}
+                        player={player}
+                        ownerKey={ownerKey}
+                        onLinked={accountIdLinked}
+                      />
+                    )}
 
                     {claimLink?.playerId === player.id ? (
                       <div className="mt-2 border-2 border-foreground p-3">
@@ -1154,7 +1161,10 @@ export function PodSettingsPage() {
                             </span>
                           ) : null}
                         </p>
-                        <p className="break-all text-[15px] text-ink-soft">{member.email}</p>
+                        <p className="mt-0.5 break-all text-[15px] tracking-wide text-foreground">
+                          {member.accountId ?? "No account ID yet"}
+                        </p>
+                        <p className="break-all text-[13px] text-ink-faint">{member.email}</p>
                         <p className="mt-1 text-[15px] text-ink-soft">
                           {member.player ? (
                             <>

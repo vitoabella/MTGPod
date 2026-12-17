@@ -38,7 +38,7 @@ export function createMemberRoutes(deps: RouteDeps) {
 
   async function memberView(member: StoredMember): Promise<PodMember> {
     const profile = (await deps.accounts.profiles([member.userId])).get(member.userId);
-    const ign = (await deps.accounts.igns([member.userId])).get(member.userId) ?? null;
+    const identity = (await deps.accounts.identities([member.userId])).get(member.userId);
     const player = await store.playerByAccount(member.podId, member.userId);
 
     let summary: PlayerSummary | null = null;
@@ -53,7 +53,7 @@ export function createMemberRoutes(deps: RouteDeps) {
       userId: member.userId,
       email: profile?.email ?? "",
       name: profile?.name ?? "",
-      ign,
+      accountId: identity?.accountId ?? null,
       role: member.role,
       player: summary,
       since: member.createdAt.toISOString(),

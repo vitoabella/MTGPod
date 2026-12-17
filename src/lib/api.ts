@@ -8,6 +8,7 @@ import {
   CLAIM_TOKEN_HEADER,
   IDEMPOTENCY_HEADER,
   OWNER_KEY_HEADER,
+  type AccountIdCheckResponse,
   type ApiError,
   type ApiErrorCode,
   type AddMemberRequest,
@@ -21,12 +22,13 @@ import {
   type GameListResponse,
   type GameHistoryQuery,
   type LeaderboardResponse,
-  type LinkPlayerByIgnRequest,
+  type LinkPlayerByAccountIdRequest,
   type MeCardResponse,
   type MeResponse,
   type MemberListResponse,
   type MemberResponse,
   type MemberRoleRequest,
+  type MyIdentityResponse,
   type PlayerCard,
   type PlayerInput,
   type PlayerListResponse,
@@ -42,6 +44,8 @@ import {
   type SaveGameRequest,
   type SaveGameResponse,
   type UpdatePlayerRequest,
+  type UpdateIdentityRequest,
+  type UpdateIdentityResponse,
   type UpdateMeRequest,
   type UpdatePodBannerRequest,
   type UpdatePodRequest,
@@ -424,20 +428,20 @@ export const api = {
   },
 
   /**
-   * Owner only. Links a roster name to an account by that account's IGN, in
+   * Owner only. Links a roster name to an account by that account's ID, in
    * place of a personal link. The name becomes claimed, and the account joins
    * the pod as a member.
    */
-  linkPlayerByIgn(
+  linkPlayerByAccountId(
     slug: string,
     playerId: string,
-    ign: string,
+    accountId: string,
     ownerKey?: string | null,
     signal?: AbortSignal,
   ): Promise<PlayerResponse> {
-    return request<PlayerResponse>(API.linkIgn(slug, playerId), {
+    return request<PlayerResponse>(API.linkAccountId(slug, playerId), {
       method: "POST",
-      body: { ign } satisfies LinkPlayerByIgnRequest,
+      body: { accountId } satisfies LinkPlayerByAccountIdRequest,
       ownerKey,
       signal,
     });
@@ -492,6 +496,29 @@ export const api = {
   /** Sets the signed-in visitor's own player card. Nobody else's may be set from here. */
   updateMyCard(card: PlayerCard, signal?: AbortSignal): Promise<MeCardResponse> {
     return request<MeCardResponse>(API.me(), { method: "PATCH", body: { card } satisfies UpdateMeRequest, signal });
+  },
+
+  /** The signed-in account's names, or null while it still has to choose them. */
+  getMyIdentity(signal?: AbortSignal): Promise<MyIdentityResponse> {
+    return request<MyIdentityResponse>(API.myIdentity(), { signal });
+  },
+
+  /** Changes the display name and hashtag name together. A taken ID changes nothing. */
+  updateMyIdentity(
+    displayName: string,
+    hashtag: string,
+    signal?: AbortSignal,
+  ): Promise<UpdateIdentityResponse> {
+    return request<UpdateIdentityResponse>(API.myIdentity(), {
+      method: "PATCH",
+      body: { displayName, hashtag } satisfies UpdateIdentityRequest,
+      signal,
+    });
+  },
+
+  /** Whether an account ID is free, asked by the sign-up form as the visitor types. */
+  checkAccountId(displayName: string, hashtag: string, signal?: AbortSignal): Promise<AccountIdCheckResponse> {
+    return request<AccountIdCheckResponse>(API.accountIdCheck(displayName, hashtag), { signal });
   },
 
   /** Sets the scene of a pod's banner. Any member of the pod may; the owner key also works. */

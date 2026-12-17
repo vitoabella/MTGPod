@@ -48,7 +48,7 @@ describe("demo pod", () => {
       expect(progress?.points).toBe(DEMO_TROPHY_DATA.response.points.players[player.id] ?? 0);
       expect(progress?.level).toBe(levelFor(progress?.points ?? 0));
       expect(progress?.title).toBe(titleFor(progress?.level ?? 1));
-      expect(progress?.ign, player.name).toMatch(/^[A-Za-z0-9_-]{3,20}$/);
+      expect(progress?.accountId, player.name).toMatch(/^[A-Za-z0-9 _-]+#[A-Za-z0-9_-]{1,20}$/);
     }
 
     // The two dressed names have points to show, so their levels are more than one.

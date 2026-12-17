@@ -301,13 +301,13 @@ const DEMO_ROSTER: PlayerSummary[] = [
   },
 ];
 
-/** Sample handles for the demo's accounts. Jordan has claimed nothing, so has none. */
-const DEMO_IGNS: Record<string, string> = {
-  alex: "alex_v",
-  sam: "goblin_sam",
-  priya: "priya_r",
-  maya: "meren_maya",
-  theo: "rhys_theo",
+/** Sample account IDs for the demo's accounts. Jordan has claimed nothing, so has none. */
+const DEMO_ACCOUNT_IDS: Record<string, string> = {
+  alex: "Alex#the_Vampire",
+  sam: "Sam#goblin",
+  priya: "Priya#the_Archivist",
+  maya: "Maya#meren",
+  theo: "Theo#rhys",
 };
 
 /** The display names of the demo's accounts, which are the titles of their player cards. */
@@ -626,7 +626,7 @@ export const DEMO_PLAYERS: PlayerSummary[] = DEMO_ROSTER.map((player) => {
   return {
     ...player,
     progress: progressFor(DEMO_TROPHY_DATA.response.points.players[player.id] ?? 0, {
-      ign: DEMO_IGNS[player.id] ?? null,
+      accountId: DEMO_ACCOUNT_IDS[player.id] ?? null,
       displayName: DEMO_DISPLAY_NAMES[player.id] ?? player.name,
       games: record.games,
       wins: record.wins,

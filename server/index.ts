@@ -15,12 +15,32 @@ const aiConfigured = isAiConfigured();
 const db = createDb();
 if (!db.orm) throw new Error("The database handle is missing its Drizzle connection.");
 
-// Better Auth owns sessions; the accounts service only reads them and its user table.
-const accounts = createAccounts(async (headers) => {
-  const session = await auth.api.getSession({ headers });
-  if (!session?.user) return null;
-  return { id: session.user.id, email: session.user.email, name: session.user.name };
-}, db.orm);
+// Better Auth owns sessions and display names; the accounts service reads them
+// and keeps the hashtag name on the app's own table.
+const accounts = createAccounts(
+  async (headers) => {
+    const session = await auth.api.getSession({ headers });
+    if (!session?.user) return null;
+    return { id: session.user.id, email: session.user.email, name: session.user.name };
+  },
+  db.orm,
+  async (_userId, displayName, headers) => {
+    // The display name is changed through the sign-in service's own API. Its
+    // refreshed session cookie is handed back so the browser keeps it.
+    const result = await auth.api.updateUser({
+      body: { name: displayName },
+      headers,
+      returnHeaders: true,
+    });
+    return result.headers;
+  },
+);
+
+// Old accounts kept their handle in the sign-in service's username column. Carry
+// each one over once, as the second half of an ID with the display name they
+// already have. Running it again changes nothing.
+const carried = await accounts.carryOverOldHandles();
+if (carried > 0) console.log(`Carried ${carried} old IGNs into account IDs.`);
 
 const app = createApp({
   db,

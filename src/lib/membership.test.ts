@@ -18,7 +18,7 @@ function member(overrides: Partial<PodMember> = {}): PodMember {
     userId: "user-1",
     email: "sam@example.com",
     name: "Sam",
-    ign: "sam",
+    accountId: "Sam#goblin",
     role: "recorder",
     player: null,
     since: "2026-12-01T20:00:00.000Z",

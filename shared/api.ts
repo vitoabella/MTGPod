@@ -222,16 +222,30 @@ export type PodSummary = {
 };
 
 /**
- * What a claimed roster name carries about the person behind it: their IGN
- * (in-game name), their experience over every pod, and the level and title that
- * experience reaches. See `progressFor` in shared/level.ts.
+ * An account's display name and hashtag name, and the ID the two make. The
+ * display name is the name the sign-in service keeps; the hashtag name is the
+ * app's own. Both are shown in the casing the person typed.
+ */
+export type AccountIdentity = {
+  /** The display name, as typed. It may repeat between accounts. */
+  displayName: string;
+  /** The hashtag name, as typed. It may repeat under another display name. */
+  hashtag: string;
+  /** The display name, a `#`, and the hashtag name: `Vito#the_Powerful`. Unique ignoring case. */
+  accountId: string;
+};
+
+/**
+ * What a claimed roster name carries about the person behind it: the account's
+ * ID, their experience over every pod, and the level and title that experience
+ * reaches. See `progressFor` in shared/level.ts.
  */
 export type PlayerProgress = {
   /**
-   * The account's IGN, the handle that tells players apart. Null for an account
-   * made before IGNS existed that has not chosen one yet.
+   * The account's ID, the handle that tells players apart. Null for an account
+   * made before account IDs existed that has not chosen one yet.
    */
-  ign: string | null;
+  accountId: string | null;
   /**
    * Experience: the trophy points of every roster name this account has
    * claimed, in every pod, counted the way the trophy room counts a player's
@@ -621,8 +635,8 @@ export type PodMember = {
   email: string;
   /** The account's display name. */
   name: string;
-  /** The account's IGN, or null while it has none. */
-  ign: string | null;
+  /** The account's ID, or null while it has none. */
+  accountId: string | null;
   role: PodRole;
   /** The roster name this account has claimed in the pod, or null. */
   player: PlayerSummary | null;
@@ -640,12 +654,12 @@ export type AddMemberRequest = {
 };
 
 /**
- * Links a roster name to an account by the account's IGN, in place of a
+ * Links a roster name to an account by the account's ID, in place of a
  * personal link. Owner only. The name becomes claimed by that account, and the
  * account joins the pod as a member.
  */
-export type LinkPlayerByIgnRequest = {
-  ign: string;
+export type LinkPlayerByAccountIdRequest = {
+  accountId: string;
 };
 
 /** One pod of the signed-in visitor: their place in it, its roster and their name's record there. */
@@ -664,8 +678,8 @@ export type PodMembership = {
 /** The signed-in visitor's profile: who they are, their character, their record over every pod, and their pods. */
 export type MeResponse = {
   user: SessionUser;
-  /** The account's IGN, or null while it has none and has to choose one. */
-  ign: string | null;
+  /** The account's display name, hashtag name and ID, or null while it has to choose them. */
+  identity: AccountIdentity | null;
   /**
    * Experience over every pod: the trophy points of every roster name this
    * account has claimed, counted the way the trophy room counts them.
@@ -684,6 +698,35 @@ export type MeResponse = {
 /** The account's player card, after it was saved. */
 export type MeCardResponse = {
   card: PlayerCard;
+};
+
+/**
+ * The signed-in account's display name and hashtag name, sent together. The
+ * display name is saved through the sign-in service; the hashtag name and the
+ * lowercased ID are saved on the app's own table.
+ */
+export type UpdateIdentityRequest = {
+  displayName: string;
+  hashtag: string;
+};
+
+/** The account's identity after a change, and the account as the header should now read it. */
+export type UpdateIdentityResponse = {
+  identity: AccountIdentity;
+  user: SessionUser;
+};
+
+/** The signed-in account's identity, or null while it still has to choose one. */
+export type MyIdentityResponse = {
+  identity: AccountIdentity | null;
+};
+
+/** Whether an ID is still free, asked by the sign-up form as the visitor types. */
+export type AccountIdCheckResponse = {
+  /** The ID as the form would make it, trimmed. */
+  accountId: string;
+  /** True when no account holds this ID, ignoring case. */
+  available: boolean;
 };
 
 export type ApiErrorCode =
@@ -740,6 +783,13 @@ export const IDEMPOTENCY_HEADER = "x-idempotency-key";
 export const CLAIM_TOKEN_HEADER = "x-claim-token";
 
 /**
+ * The header the sign-up request carries its hashtag name in. The sign-in
+ * service creates the account; the app's own table records the hashtag name
+ * with the new account's id before the account is written.
+ */
+export const ACCOUNT_HASHTAG_HEADER = "x-account-hashtag";
+
+/**
  * Every API path the web app calls. The method decides what a path does.
  * Reading pod details, players, statistics and a player's page is public.
  */
@@ -790,10 +840,10 @@ export const API = {
    */
   claimLink: (slug: string, playerId: string) => `${API.player(slug, playerId)}/claim-link`,
   /**
-   * POST links a name to an account by that account's IGN (`LinkPlayerByIgnRequest`),
+   * POST links a name to an account by that account's ID (`LinkPlayerByAccountIdRequest`),
    * in place of a personal link. Owner only. It answers `PlayerResponse`.
    */
-  linkIgn: (slug: string, playerId: string) => `${API.player(slug, playerId)}/link`,
+  linkAccountId: (slug: string, playerId: string) => `${API.player(slug, playerId)}/link`,
   /** POST adds the signed-in visitor as an owner of the pod. Needs the owner key. */
   attachOwner: (slug: string) => `${API.pod(slug)}/owner`,
   /**
@@ -807,6 +857,17 @@ export const API = {
    * (`UpdateMeRequest`) saves the account's player card and answers `MeCardResponse`.
    */
   me: () => "/api/me",
+  /**
+   * The signed-in account's identity: GET answers `MyIdentityResponse`, and
+   * PATCH (`UpdateIdentityRequest`) changes both names and answers
+   * `UpdateIdentityResponse`.
+   */
+  myIdentity: () => `${API.me()}/identity`,
+  /** Whether an ID is free, asked by the sign-up form (`AccountIdCheckResponse`). Public. */
+  accountIdCheck: (displayName: string, hashtag: string) => {
+    const params = new URLSearchParams({ displayName, hashtag });
+    return `/api/account-id?${params.toString()}`;
+  },
   /** The pod's trophies (`PodTrophiesResponse`). */
   trophies: (slug: string) => `${API.pod(slug)}/trophies`,
   /** The pod leaderboard (`LeaderboardResponse`); `scope` is "all" or "season". */

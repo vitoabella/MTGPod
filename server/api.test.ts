@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import type {
   AccessResponse,
+  AccountIdCheckResponse,
+  AccountIdentity,
   ApiError,
   ClaimLinkResponse,
   ClaimStatusResponse,
@@ -22,6 +24,7 @@ import type {
   SaveGameResponse,
   SessionUser,
   StatsResponse,
+  UpdateIdentityResponse,
 } from "../shared/api";
 import { DEFAULT_PLAYER_CARD, LIMITS, type PlayerCard } from "../shared/api";
 import type { Accounts } from "./accounts";
@@ -109,45 +112,92 @@ const USERS = {
   cara: { id: "user-cara", email: "cara@example.com", name: "Cara" },
 } satisfies Record<string, SessionUser>;
 
-/** The IGN each test account has chosen, in the casing its person typed it. */
-const IGNS: Record<string, string> = { alice: "alice", bob: "Bobby", cara: "cara-99" };
+/** The hashtag name each test account chose, in the casing its person typed it. */
+const HASHTAGS: Record<string, string> = {
+  alice: "the_Archivist",
+  bob: "goblin",
+  cara: "99",
+};
 
 /** Reads a test-only header, so tests never touch Better Auth or a database. */
 function fakeAccounts(): Accounts {
+  const displayNames = new Map(Object.values(USERS).map((user) => [user.id, user.name]));
+  const hashtags = new Map(
+    Object.values(USERS).map((user) => [user.id, HASHTAGS[user.name.toLowerCase()] ?? ""]),
+  );
+
+  function identityOf(userId: string): AccountIdentity | null {
+    const displayName = displayNames.get(userId);
+    const hashtag = hashtags.get(userId);
+    if (!displayName || !hashtag) return null;
+    return { displayName, hashtag, accountId: `${displayName}#${hashtag}` };
+  }
+
+  function users(): SessionUser[] {
+    return Object.values(USERS).map((user) => ({
+      ...user,
+      name: displayNames.get(user.id) ?? user.name,
+    }));
+  }
+
   return {
     async sessionUser(headers) {
       const name = headers.get("x-test-user");
       if (!name) return null;
-      return (USERS as Record<string, SessionUser>)[name] ?? null;
+      const user = (USERS as Record<string, SessionUser>)[name];
+      if (!user) return null;
+      return { ...user, name: displayNames.get(user.id) ?? user.name };
     },
     async profiles(ids) {
       const wanted = new Set(ids);
-      const profiles = new Map<string, SessionUser>();
-      for (const user of Object.values(USERS)) {
-        if (wanted.has(user.id)) profiles.set(user.id, user);
-      }
-      return profiles;
+      return new Map(users().filter((user) => wanted.has(user.id)).map((user) => [user.id, user]));
     },
     async userByEmail(email) {
       const wanted = email.trim().toLowerCase();
-      return Object.values(USERS).find((user) => user.email.toLowerCase() === wanted) ?? null;
+      return users().find((user) => user.email.toLowerCase() === wanted) ?? null;
     },
-    async userByIgn(ign) {
-      const wanted = ign.trim().toLowerCase();
+    async userByAccountId(accountId) {
+      const wanted = accountId.trim().toLowerCase();
       return (
-        Object.values(USERS).find(
-          (user) => (IGNS[user.name.toLowerCase()] ?? "").toLowerCase() === wanted,
+        users().find(
+          (user) => identityOf(user.id)?.accountId.toLowerCase() === wanted,
         ) ?? null
       );
     },
-    async igns(ids) {
+    async identities(ids) {
       const wanted = new Set(ids);
-      const found = new Map<string, string>();
+      const found = new Map<string, AccountIdentity>();
       for (const user of Object.values(USERS)) {
-        const ign = IGNS[user.name.toLowerCase()];
-        if (ign && wanted.has(user.id)) found.set(user.id, ign);
+        const identity = identityOf(user.id);
+        if (identity && wanted.has(user.id)) found.set(user.id, identity);
       }
       return found;
+    },
+    async identity(userId) {
+      return identityOf(userId);
+    },
+    async accountIdTaken(accountId) {
+      const wanted = accountId.trim().toLowerCase();
+      return [...displayNames.keys()].some(
+        (userId) => identityOf(userId)?.accountId.toLowerCase() === wanted,
+      );
+    },
+    async rename(userId, displayName, hashtag) {
+      const accountId = `${displayName.trim()}#${hashtag.trim()}`;
+      const wanted = accountId.toLowerCase();
+      const taken = [...displayNames.keys()].some(
+        (other) => other !== userId && identityOf(other)?.accountId.toLowerCase() === wanted,
+      );
+      if (taken) return { ok: false, taken: true };
+
+      displayNames.set(userId, displayName.trim());
+      hashtags.set(userId, hashtag.trim());
+      const identity = identityOf(userId);
+      if (!identity) return { ok: false, taken: true };
+      return { ok: true, identity, headers: new Headers() };
+    },
+    async carryOverOldHandles() {
+      return 0;
     },
   };
 }
@@ -1466,8 +1516,8 @@ describe("claiming a name", () => {
   });
 });
 
-describe("linking a name by IGN", () => {
-  it("claims the name for the account whose IGN it is, and joins the pod", async () => {
+describe("linking a name by account ID", () => {
+  it("claims the name for the account whose ID it is, and joins the pod", async () => {
     const { app } = setup();
     const created = await createPod(app);
     const slug = created.pod.slug;
@@ -1479,32 +1529,32 @@ describe("linking a name by IGN", () => {
     const url = `/api/pods/${slug}/players/${ben.id}/link`;
 
     // Only the pod's owner may link a name this way.
-    const anonymous = await post(app, url, { ign: "bobby" });
+    const anonymous = await post(app, url, { accountId: "Bob#goblin" });
     expect(anonymous.status).toBe(401);
     expect((await asJson<ApiError>(anonymous)).code).toBe("owner_key_required");
 
-    const signedInStranger = await post(app, url, { ign: "bobby" }, asUser("alice"));
+    const signedInStranger = await post(app, url, { accountId: "Bob#goblin" }, asUser("alice"));
     expect(signedInStranger.status).toBe(403);
     expect((await asJson<ApiError>(signedInStranger)).code).toBe("not_allowed");
 
-    // An IGN no account has is named plainly, beside the field.
-    const unknown = await post(app, url, { ign: "nobody-here" }, key);
+    // An ID no account has is named plainly, beside the field.
+    const unknown = await post(app, url, { accountId: "Nobody#here" }, key);
     expect(unknown.status).toBe(404);
     const unknownError = await asJson<ApiError>(unknown);
-    expect(unknownError.fields).toHaveProperty("ign");
-    expect(unknownError.error).toMatch(/No account has that IGN/);
+    expect(unknownError.fields).toHaveProperty("accountId");
+    expect(unknownError.error).toMatch(/No account has that ID/);
 
-    // An IGN that breaks the shared rules is refused before any lookup.
-    const malformed = await post(app, url, { ign: "no spaces here" }, key);
+    // An ID that breaks the shared rules is refused before any lookup.
+    const malformed = await post(app, url, { accountId: "no spaces here" }, key);
     expect(malformed.status).toBe(400);
-    expect((await asJson<ApiError>(malformed)).fields).toHaveProperty("ign");
+    expect((await asJson<ApiError>(malformed)).fields).toHaveProperty("accountId");
 
-    // The lookup ignores case, and the answer carries the account's handle.
-    const linked = await post(app, url, { ign: "BOBBY" }, key);
+    // The lookup ignores case, and the answer carries the account's ID.
+    const linked = await post(app, url, { accountId: "BOB#GOBLIN" }, key);
     expect(linked.status).toBe(200);
     const claimed = (await asJson<PlayerResponse>(linked)).player;
     expect(claimed).toMatchObject({ id: ben.id, name: "Ben", claimed: true });
-    expect(claimed.progress?.ign).toBe("Bobby");
+    expect(claimed.progress?.accountId).toBe("Bob#goblin");
 
     // The account joins the pod as a member, exactly as a personal link would make it.
     expect(await accessAs(app, slug, "bob")).toEqual(
@@ -1512,23 +1562,131 @@ describe("linking a name by IGN", () => {
     );
 
     // Asking again changes nothing.
-    const again = await post(app, url, { ign: "bobby" }, key);
+    const again = await post(app, url, { accountId: "Bob#goblin" }, key);
     expect(again.status).toBe(200);
     expect((await asJson<PlayerResponse>(again)).player.claimed).toBe(true);
 
     // A name that is already claimed stays with its account.
-    const taken = await post(app, url, { ign: "alice" }, key);
+    const taken = await post(app, url, { accountId: "Alice#the_Archivist" }, key);
     expect(taken.status).toBe(409);
     expect((await asJson<ApiError>(taken)).error).toMatch(/already been claimed/);
 
     // And one account holds one name in a pod.
-    const secondName = await post(app, `/api/pods/${slug}/players/${cyd.id}/link`, { ign: "bobby" }, key);
+    const secondName = await post(app, `/api/pods/${slug}/players/${cyd.id}/link`, { accountId: "Bob#goblin" }, key);
     expect(secondName.status).toBe(409);
     expect((await asJson<ApiError>(secondName)).error).toMatch(/another name/);
 
     // The roster now says the name is claimed.
     const rosterNow = await roster(app, slug);
     expect(rosterNow.players.find((player) => player.id === ben.id)?.claimed).toBe(true);
+  });
+});
+
+describe("an account's display name and hashtag name", () => {
+  it("changes both names together, and the new ID links a name", async () => {
+    const { app } = setup();
+    const before = await asJson<MeResponse>(
+      await request(app, "/api/me", { headers: asUser("alice") }),
+    );
+    expect(before.identity?.accountId).toBe("Alice#the_Archivist");
+
+    const response = await patch(
+      app,
+      "/api/me/identity",
+      { displayName: "Alice the Bold", hashtag: "Archivist_2" },
+      asUser("alice"),
+    );
+    expect(response.status).toBe(200);
+    const body = await asJson<UpdateIdentityResponse>(response);
+    expect(body.identity).toEqual({
+      displayName: "Alice the Bold",
+      hashtag: "Archivist_2",
+      accountId: "Alice the Bold#Archivist_2",
+    });
+    expect(body.user.name).toBe("Alice the Bold");
+
+    // The profile and the session read the new name at once.
+    const after = await asJson<MeResponse>(
+      await request(app, "/api/me", { headers: asUser("alice") }),
+    );
+    expect(after.identity).toEqual(body.identity);
+    expect(after.user.name).toBe("Alice the Bold");
+
+    // The new ID, typed in any case, links a roster name to the account.
+    const created = await createPod(app);
+    const players = (await roster(app, created.pod.slug)).players;
+    const ben = players.find((player) => player.name === "Ben");
+    if (!ben) throw new Error("missing the roster");
+    const linked = await post(
+      app,
+      `/api/pods/${created.pod.slug}/players/${ben.id}/link`,
+      { accountId: "alice the bold#archivist_2" },
+      owner(created.ownerToken),
+    );
+    expect(linked.status).toBe(200);
+    expect((await asJson<PlayerResponse>(linked)).player.progress?.accountId).toBe(
+      "Alice the Bold#Archivist_2",
+    );
+  });
+
+  it("refuses an ID another account holds, even when only the case differs, and changes nothing", async () => {
+    const { app } = setup();
+
+    const anonymous = await request(app, "/api/me/identity", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ displayName: "Alice", hashtag: "the_Archivist" }),
+    });
+    expect(anonymous.status).toBe(401);
+
+    for (const hashtag of ["the_Archivist", "THE_ARCHIVIST"]) {
+      const refused = await patch(
+        app,
+        "/api/me/identity",
+        { displayName: hashtag === "the_Archivist" ? "Alice" : "ALICE", hashtag },
+        asUser("bob"),
+      );
+      expect(refused.status, hashtag).toBe(409);
+      const error = await asJson<ApiError>(refused);
+      expect(error.code).toBe("conflict");
+      expect(error.fields).toHaveProperty("hashtag");
+      expect(error.error).toMatch(/account ID is taken/);
+    }
+
+    // Both names are still the ones the account had.
+    const bob = await asJson<MeResponse>(
+      await request(app, "/api/me", { headers: asUser("bob") }),
+    );
+    expect(bob.identity?.accountId).toBe("Bob#goblin");
+
+    // A hashtag that breaks the rules is refused before any lookup.
+    const invalid = await patch(
+      app,
+      "/api/me/identity",
+      { displayName: "Bob", hashtag: "no spaces" },
+      asUser("bob"),
+    );
+    expect(invalid.status).toBe(400);
+    expect((await asJson<ApiError>(invalid)).fields).toHaveProperty("hashtag");
+  });
+
+  it("answers whether an ID is free as the sign-up form types it", async () => {
+    const { app } = setup();
+
+    const taken = await asJson<AccountIdCheckResponse>(
+      await request(app, "/api/account-id?displayName=Alice&hashtag=the_Archivist"),
+    );
+    expect(taken).toEqual({ accountId: "Alice#the_Archivist", available: false });
+
+    const caseOnly = await asJson<AccountIdCheckResponse>(
+      await request(app, "/api/account-id?displayName=alice&hashtag=THE_ARCHIVIST"),
+    );
+    expect(caseOnly.available).toBe(false);
+
+    const free = await asJson<AccountIdCheckResponse>(
+      await request(app, "/api/account-id?displayName=Alex&hashtag=goblin"),
+    );
+    expect(free).toEqual({ accountId: "Alex#goblin", available: true });
   });
 });
 
@@ -1550,7 +1708,7 @@ describe("levels and experience", () => {
       );
     }
 
-    // Alice claims Ana in both pods, by IGN in each.
+    // Alice claims Ana in both pods, by account ID in each.
     const anaOf = async (slug: string) =>
       (await roster(app, slug)).players.find((player) => player.name === "Ana");
     const firstAna = await anaOf(first.pod.slug);
@@ -1564,7 +1722,7 @@ describe("levels and experience", () => {
       const response = await post(
         app,
         `/api/pods/${slug}/players/${player.id}/link`,
-        { ign: "alice" },
+        { accountId: "Alice#the_Archivist" },
         owner(token),
       );
       expect(response.status).toBe(200);
@@ -1584,7 +1742,13 @@ describe("levels and experience", () => {
 
     // The standings carry the level beside the name, and an unclaimed name carries none.
     // The same facts fill the card: Ana's two games and two wins over both pods, and the four player trophies they earned.
-    const account = { ign: "alice", displayName: "Alice", games: 2, wins: 2, trophies: 4 };
+    const account = {
+      accountId: "Alice#the_Archivist",
+      displayName: "Alice",
+      games: 2,
+      wins: 2,
+      trophies: 4,
+    };
     const stats = await asJson<StatsResponse>(
       await request(app, `/api/pods/${first.pod.slug}/stats?season=all`),
     );
@@ -1605,7 +1769,7 @@ describe("levels and experience", () => {
     const list = await roster(app, first.pod.slug);
     expect(list.players.find((player) => player.id === firstAna.id)?.progress?.points).toBe(experience);
     const me = await asJson<MeResponse>(await request(app, "/api/me", { headers: asUser("alice") }));
-    expect(me.ign).toBe("alice");
+    expect(me.identity?.accountId).toBe("Alice#the_Archivist");
     expect(me.experience).toBe(experience);
   });
 
@@ -1625,7 +1789,7 @@ describe("levels and experience", () => {
     await post(
       app,
       `/api/pods/${created.pod.slug}/players/${ana.id}/link`,
-      { ign: "alice" },
+      { accountId: "Alice#the_Archivist" },
       owner(created.ownerToken),
     );
     const claimed = await roster(app, created.pod.slug);
@@ -1788,7 +1952,7 @@ describe("my profile", () => {
     const empty = await request(app, "/api/me", { headers: asUser("cara") });
     expect(await asJson<MeResponse>(empty)).toEqual({
       user: USERS.cara,
-      ign: "cara-99",
+      identity: { displayName: "Cara", hashtag: "99", accountId: "Cara#99" },
       experience: 0,
       card: DEFAULT_PLAYER_CARD,
       trophies: 0,

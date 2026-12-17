@@ -4,11 +4,9 @@ import {
   DEFAULT_NEXT,
   DISPLAY_NAME_MAX,
   WELCOME_PATH,
-  afterAuthHref,
   authHref,
   errorsForProblem,
   mapAuthError,
-  needsIgn,
   safeNextPath,
   validateDisplayName,
   validateEmail,
@@ -76,28 +74,12 @@ describe("where to go after signing in", () => {
     );
   });
 
-  it("builds the link to the form that asks for an IGN", () => {
+  it("builds the link to the form that asks for an account ID", () => {
     expect(WELCOME_PATH).toBe("/welcome");
     expect(welcomeHref()).toBe("/welcome");
     expect(welcomeHref(DEFAULT_NEXT)).toBe("/welcome");
     expect(welcomeHref("/me")).toBe("/welcome?next=%2Fme");
     expect(welcomeHref("/p/abc")).toBe("/welcome?next=%2Fp%2Fabc");
-  });
-});
-
-describe("an account without an IGN", () => {
-  it("is asked for one before anything else in the account", () => {
-    expect(needsIgn({ username: "priya" })).toBe(false);
-    expect(needsIgn({ username: null })).toBe(true);
-    expect(needsIgn({})).toBe(true);
-    expect(needsIgn(null)).toBe(false);
-
-    expect(afterAuthHref({ username: "priya" }, "/p/abc")).toBe("/p/abc");
-    expect(afterAuthHref({ username: null }, "/p/abc")).toBe(
-      "/welcome?next=%2Fp%2Fabc",
-    );
-    expect(afterAuthHref({ username: null }, DEFAULT_NEXT)).toBe("/welcome");
-    expect(afterAuthHref({ username: null }, "/me")).toBe("/welcome?next=%2Fme");
   });
 });
 
@@ -129,17 +111,10 @@ describe("Better Auth errors in plain words", () => {
     expect(mapAuthError(null).message).toMatch(/did not work/);
   });
 
-  it("puts a taken IGN, or one that breaks the rules, beside the IGN field", () => {
-    const taken = mapAuthError({ code: "USERNAME_IS_ALREADY_TAKEN" });
-    expect(taken.field).toBe("ign");
+  it("puts a taken account ID beside the hashtag field", () => {
+    const taken = mapAuthError({ code: "ACCOUNT_ID_TAKEN" });
+    expect(taken.field).toBe("hashtag");
     expect(taken.message).toMatch(/taken/);
-
-    for (const code of ["INVALID_USERNAME", "USERNAME_TOO_SHORT", "USERNAME_TOO_LONG"]) {
-      const problem = mapAuthError({ code });
-      expect(problem.field, code).toBe("ign");
-      expect(problem.message, code).toBeTruthy();
-    }
-
-    expect(mapAuthError({ code: "USERNAME_IS_IMMUTABLE" }).field).toBe("ign");
+    expect(errorsForProblem(taken)).toEqual({ hashtag: taken.message });
   });
 });
