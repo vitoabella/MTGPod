@@ -615,8 +615,12 @@ export type BracketTally = { bracket: number; games: number };
 /** A player and how many games they had a turn 1 Sol Ring in. */
 export type TurnOneSolRingTally = { player: PlayerSummary; games: number };
 
-/** One day of play and how many games it had. */
-export type NightTally = { playedOn: string; games: number };
+/**
+ * One day of play, the games it had, and the turns those games took. A night's
+ * figure is the turns played at all of its tables added together: each game's
+ * turns times the players at its table.
+ */
+export type NightTally = { playedOn: string; games: number; turns: number };
 
 /** A weekday and how many of the pod's nights fell on it. 0 is Sunday. */
 export type WeekdayTally = { weekday: number; nights: number };
@@ -626,7 +630,7 @@ export type WeekdayTally = { weekday: number; nights: number };
  * whoever may see the pod's games.
  */
 export type NightStatistics = {
-  /** The nights with the most games, most first, at most `LIMITS.busiestNights` of them. */
+  /** The nights with the most turns played, most first, at most `LIMITS.busiestNights` of them. */
   busiest: NightTally[];
   /** The weekday most of the pod's nights fell on, or null for a pod without games. */
   favoriteWeekday: WeekdayTally | null;
@@ -664,9 +668,9 @@ export type PodStatistics = {
 };
 
 /** The weekday most of these nights fell on. */
-function favoriteWeekdayOf(nights: ReadonlyMap<string, number>): WeekdayTally | null {
+function favoriteWeekdayOf(nights: Iterable<string>): WeekdayTally | null {
   const counts = new Map<number, number>();
-  for (const day of nights.keys()) {
+  for (const day of nights) {
     const weekday = weekdayOf(day);
     if (weekday === null) continue;
     counts.set(weekday, (counts.get(weekday) ?? 0) + 1);
@@ -723,7 +727,7 @@ export function computePodStatistics(input: {
   const turnCounts = new Map<number, number>();
   const bracketCounts = new Map<number, number>();
   const solRingCounts = new Map<string, number>();
-  const nightCounts = new Map<string, number>();
+  const nightRows = new Map<string, { games: number; turns: number }>();
 
   for (const game of games) {
     const seasonId = seasonIdOf(game);
@@ -752,7 +756,14 @@ export function computePodStatistics(input: {
       seasonRows.set(seasonId, row);
     }
 
-    nightCounts.set(game.playedOn, (nightCounts.get(game.playedOn) ?? 0) + 1);
+    const night = nightRows.get(game.playedOn) ?? { games: 0, turns: 0 };
+    night.games += 1;
+    // A night is measured by the turns played at all of its tables: each game's
+    // turns times the players at its table. A game without a recorded turn adds none.
+    if (game.turnCount !== null) {
+      night.turns += game.turnCount * new Set(game.table.map((seat) => seat.playerId)).size;
+    }
+    nightRows.set(game.playedOn, night);
     if (game.turnCount !== null) {
       turnCounts.set(game.turnCount, (turnCounts.get(game.turnCount) ?? 0) + 1);
     }
@@ -872,11 +883,11 @@ export function computePodStatistics(input: {
 
   const nights: NightStatistics | null = includeNights
     ? {
-        busiest: [...nightCounts.entries()]
-          .sort((first, second) => second[1] - first[1] || second[0].localeCompare(first[0]))
+        busiest: [...nightRows.entries()]
+          .sort((first, second) => second[1].turns - first[1].turns || second[0].localeCompare(first[0]))
           .slice(0, LIMITS.busiestNights)
-          .map(([playedOn, counted]) => ({ playedOn, games: counted })),
-        favoriteWeekday: favoriteWeekdayOf(nightCounts),
+          .map(([playedOn, row]) => ({ playedOn, games: row.games, turns: row.turns })),
+        favoriteWeekday: favoriteWeekdayOf(nightRows.keys()),
       }
     : null;
 

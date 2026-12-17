@@ -1,14 +1,16 @@
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 
 import { CommanderLabel } from "@/components/commander-label";
+import { Hint } from "@/components/hint";
+import { PlayerFace } from "@/components/player-face";
 import { RateBar } from "@/components/rate-bar";
 import { SectionHeading } from "@/components/section-heading";
 import { bracketShortLabel } from "@/lib/brackets";
-import { ACCENT_TEXT } from "@/lib/pod-skin";
+import { ACCENT_TEXT, resolveAccent } from "@/lib/pod-skin";
 import { formatGameDate } from "@/lib/pod-view";
 import { seasonLabel } from "@/lib/season-view";
 import { cn } from "@/lib/utils";
-import type { PlayerSummary } from "@shared/api";
+import type { PlayerSummary, PodAccent } from "@shared/api";
 import type { PodStatistics } from "@shared/stats";
 import { topPartners } from "@shared/stats";
 
@@ -40,18 +42,58 @@ function percent(value: number): string {
   return `${Math.round(value * 100)}%`;
 }
 
+const HEAD_TO_HEAD_PARAM = "pair";
+
+/**
+ * The two players the head to head section compares, from the page's address.
+ * Names the pod no longer has are ignored, so a stale link falls back to the
+ * fresh picker.
+ */
+function readHeadToHeadPair(params: URLSearchParams, players: readonly PlayerSummary[]): string[] {
+  const known = new Set(players.map((player) => player.id));
+  const ids = (params.get(HEAD_TO_HEAD_PARAM) ?? "")
+    .split(",")
+    .map((id) => id.trim())
+    .filter((id) => known.has(id));
+  return [...new Set(ids)].slice(0, 2);
+}
+
+/** Choosing a player: the first two stand, and a third replaces the first of them. */
+function chooseHeadToHeadPlayer(chosen: readonly string[], id: string): string[] {
+  if (chosen.includes(id)) return [...chosen];
+  if (chosen.length < 2) return [...chosen, id];
+  return [chosen[1] ?? id, id];
+}
+
+/**
+ * The address with exactly these players chosen, keeping anything else. One
+ * chosen player is kept too, so the picker survives a reload on its way to a
+ * pair; a link with two opens the section on their record.
+ */
+function writeHeadToHeadPair(params: URLSearchParams, ids: readonly string[]): URLSearchParams {
+  const next = new URLSearchParams(params);
+  if (ids.length > 0) next.set(HEAD_TO_HEAD_PARAM, ids.join(","));
+  else next.delete(HEAD_TO_HEAD_PARAM);
+  return next;
+}
+
 type PodStatisticsViewProps = {
   statistics: PodStatistics;
   players: readonly PlayerSummary[];
   playerHref: (playerId: string) => string;
+  /** The pod's accent, worn by a portrait of a player who has chosen none of their own. */
+  podAccent: PodAccent;
 };
 
 /**
  * The detailed statistics page: every season, commander, pairing, turn, bracket,
  * turn 1 Sol Ring, run of wins and night. `nights` is null for an outsider on a
- * private pod, and those rows are left out rather than printed as zero.
+ * private pod, and those rows are left out rather than printed as zero. The two
+ * players compared in Head to head live in the page's address, so a link can
+ * open the section on a pair.
  */
-export function PodStatisticsView({ statistics, players, playerHref }: PodStatisticsViewProps) {
+export function PodStatisticsView({ statistics, players, playerHref, podAccent }: PodStatisticsViewProps) {
+  const [searchParams, setSearchParams] = useSearchParams();
   const nights = statistics.nights;
   const showNights = statistics.seasons.some((season) => season.gameNights !== null);
   const partners = topPartners(
@@ -61,6 +103,31 @@ export function PodStatisticsView({ statistics, players, playerHref }: PodStatis
       games: pair.games,
     })),
   );
+
+  const pairIds = readHeadToHeadPair(searchParams, players);
+  const pair = pairIds.flatMap((id) => {
+    const player = players.find((candidate) => candidate.id === id);
+    return player ? [player] : [];
+  });
+  const pairFirst = pair[0];
+  const pairSecond = pair[1];
+  const pairLine =
+    pairFirst && pairSecond
+      ? statistics.headToHead.find((line) => {
+          const ids = [line.first.id, line.second.id];
+          return ids.includes(pairFirst.id) && ids.includes(pairSecond.id);
+        })
+      : undefined;
+  // The visitor's first choice reads first, whatever order the pair is listed in.
+  const firstWins = pairLine ? (pairLine.first.id === pairFirst?.id ? pairLine.firstWins : pairLine.secondWins) : 0;
+  const secondWins = pairLine ? (pairLine.first.id === pairFirst?.id ? pairLine.secondWins : pairLine.firstWins) : 0;
+  const neitherWins = pairLine ? pairLine.games - firstWins - secondWins : 0;
+
+  function choosePlayer(id: string) {
+    setSearchParams((previous) => writeHeadToHeadPair(previous, chooseHeadToHeadPlayer(pairIds, id)), {
+      replace: true,
+    });
+  }
 
   const nameLink = (player: { id: string; name: string }) => (
     <Link
@@ -189,52 +256,72 @@ export function PodStatisticsView({ statistics, players, playerHref }: PodStatis
 
       <section aria-labelledby="stats-head-to-head">
         <SectionHeading id="stats-head-to-head">Head to head</SectionHeading>
-        {statistics.headToHead.length === 0 ? (
+        {players.length < 2 ? (
           <p className="mt-3 text-[15px] text-ink-soft">No two players have shared a table yet.</p>
         ) : (
           <>
-            <ul aria-label="Each pair's record" className="mt-3 border-t-2 border-border sm:hidden">
-              {statistics.headToHead.map((pair) => (
-                <li key={`${pair.first.id}-${pair.second.id}`} className="border-b-2 border-border py-2">
-                  <p className="text-[15px]">
-                    {nameLink(pair.first)} <span className="text-ink-faint">and</span> {nameLink(pair.second)}
-                  </p>
-                  <p className="mt-0.5 text-[13px] text-ink-soft">
-                    {pair.games} {pair.games === 1 ? "game" : "games"} together · {pair.firstWins} to {pair.secondWins}
-                  </p>
-                </li>
-              ))}
+            <ul
+              aria-label="Choose two players to compare"
+              className="mt-3 flex flex-wrap gap-2 border-t-2 border-border pt-3"
+            >
+              {players.map((player) => {
+                const chosen = pairIds.includes(player.id);
+                return (
+                  <li key={player.id}>
+                    <button
+                      type="button"
+                      aria-pressed={chosen}
+                      aria-label={`${player.name}, ${chosen ? "chosen" : "not chosen"}`}
+                      onClick={() => choosePlayer(player.id)}
+                      className={cn(
+                        "flex w-[4.5rem] flex-col items-center gap-1.5 border-2 px-1.5 pb-1.5 pt-2 text-center",
+                        chosen ? "border-gold bg-gold/10" : "border-border hover:border-foreground",
+                      )}
+                    >
+                      <PlayerFace player={player} accent={resolveAccent(player.accent, podAccent)} />
+                      <span aria-hidden="true" className="w-full break-words text-[13px] leading-tight text-ink-soft">
+                        {player.name}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
-            <div className="mt-3 hidden overflow-x-auto sm:block">
-              <table className="w-full border-collapse">
-                <thead>
-                  <tr>
-                    <th scope="col" className={TH}>
-                      Pair
-                    </th>
-                    <th scope="col" className={TH}>
-                      Games together
-                    </th>
-                    <th scope="col" className={TH}>
-                      Wins
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {statistics.headToHead.map((pair) => (
-                    <tr key={`${pair.first.id}-${pair.second.id}`}>
-                      <td className={TD}>
-                        {nameLink(pair.first)} <span className="text-ink-faint">and</span> {nameLink(pair.second)}
-                      </td>
-                      <td className={TD}>{pair.games}</td>
-                      <td className={cn(TD, "whitespace-nowrap")}>
-                        {pair.firstWins} <span className="text-ink-faint">to</span> {pair.secondWins}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+
+            {pairFirst && pairSecond ? (
+              <div className="mt-4 flex w-fit max-w-full items-center gap-2 sm:gap-3">
+                <PlayerFace
+                  player={pairFirst}
+                  accent={resolveAccent(pairFirst.accent, podAccent)}
+                  className="shrink-0"
+                />
+                <div className="min-w-0 max-w-xs border-x-2 border-border px-2 text-center text-[15px] leading-snug sm:px-3">
+                  {pairLine ? (
+                    <>
+                      <p className="break-words">
+                        <span className="font-bold uppercase tracking-wide">{pairFirst.name}</span> won {firstWins}
+                      </p>
+                      <p className="break-words text-ink-soft">
+                        <span className="font-bold uppercase tracking-wide">{pairSecond.name}</span> won {secondWins}
+                      </p>
+                      <p className="break-words text-ink-soft">Neither won {neitherWins}</p>
+                      <p className="mt-1 text-[13px] text-ink-faint">
+                        {pairLine.games} {pairLine.games === 1 ? "game" : "games"} with both at the table
+                      </p>
+                    </>
+                  ) : (
+                    <p className="text-ink-soft">No games with both at the table yet.</p>
+                  )}
+                </div>
+                <PlayerFace
+                  player={pairSecond}
+                  accent={resolveAccent(pairSecond.accent, podAccent)}
+                  className="shrink-0"
+                />
+              </div>
+            ) : (
+              <p className="mt-3 text-[15px] text-ink-soft">Choose two players to compare them.</p>
+            )}
           </>
         )}
       </section>
@@ -338,11 +425,25 @@ export function PodStatisticsView({ statistics, players, playerHref }: PodStatis
       {nights ? (
         <div className="grid gap-x-8 gap-y-10 md:grid-cols-2">
           <section aria-labelledby="stats-nights" className="min-w-0">
-            <SectionHeading id="stats-nights">Busiest nights</SectionHeading>
+            <SectionHeading
+              id="stats-nights"
+              actions={
+                <Hint
+                  label="How a night's figure is worked out"
+                  // On a phone the hint sits at the window's edge, so its card opens leftwards.
+                  cardClassName="max-md:left-auto max-md:right-0"
+                >
+                  A night is measured by the turns played at all of its tables added together: a game&rsquo;s turns
+                  times the players at its table. A game with no recorded turn counts as none.
+                </Hint>
+              }
+            >
+              Busiest nights
+            </SectionHeading>
             {nights.busiest.length === 0 ? (
               <p className="mt-3 text-[15px] text-ink-soft">No games recorded yet.</p>
             ) : (
-              <ul aria-label="Nights with the most games" className="mt-3 border-t-2 border-border">
+              <ul aria-label="Nights with the most turns played" className="mt-3 border-t-2 border-border">
                 {nights.busiest.map((night) => (
                   <li
                     key={night.playedOn}
@@ -352,7 +453,10 @@ export function PodStatisticsView({ statistics, players, playerHref }: PodStatis
                       {formatGameDate(night.playedOn)}, {night.playedOn.slice(0, 4)}
                     </time>
                     <span className="text-ink-soft">
-                      {night.games} {night.games === 1 ? "game" : "games"}
+                      <span className="text-foreground">
+                        {night.turns} {night.turns === 1 ? "turn" : "turns"}
+                      </span>{" "}
+                      · {night.games} {night.games === 1 ? "game" : "games"}
                     </span>
                   </li>
                 ))}

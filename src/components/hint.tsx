@@ -8,6 +8,8 @@ type HintProps = {
   /** What the card says. */
   children: ReactNode;
   className?: string;
+  /** The card's own classes, such as where it hangs from a trigger at the window's edge. */
+  cardClassName?: string;
 };
 
 /**
@@ -15,9 +17,9 @@ type HintProps = {
  * tapping it opens the card that explains what it sits beside, so the page
  * itself can stay short.
  */
-export function Hint({ label, children, className }: HintProps) {
+export function Hint({ label, children, className, cardClassName }: HintProps) {
   return (
-    <PixelTooltip label={label} content={children} className={className}>
+    <PixelTooltip label={label} content={children} className={className} cardClassName={cardClassName}>
       <button
         type="button"
         aria-label={label}

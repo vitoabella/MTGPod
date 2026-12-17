@@ -61,6 +61,7 @@ export function DemoStatsPage() {
             statistics={statistics}
             players={DEMO_PLAYERS}
             playerHref={(playerId) => `/demo/players/${encodeURIComponent(playerId)}`}
+            podAccent={DEMO_SKIN.accent}
           />
         </div>
       </main>

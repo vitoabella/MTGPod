@@ -732,11 +732,61 @@ describe("computePodStatistics", () => {
 
     expect(stats.nights).toEqual({
       busiest: [
-        { playedOn: "2026-12-08", games: 1 },
-        { playedOn: "2026-12-01", games: 1 },
-        { playedOn: "2026-05-10", games: 1 },
+        { playedOn: "2026-12-08", games: 1, turns: 36 },
+        { playedOn: "2026-05-10", games: 1, turns: 30 },
+        { playedOn: "2026-12-01", games: 1, turns: 16 },
       ],
       favoriteWeekday: { weekday: 2, nights: 2 },
+    });
+  });
+
+  it("measures a night by the turns played at all of its tables", () => {
+    const night = [
+      game("n1", "alex", ["alex", "sam"], {}, { playedOn: "2026-12-04", turnCount: 8 }),
+      game("n2", "sam", ["sam", "alex", "priya"], {}, { playedOn: "2026-12-04", turnCount: 8 }),
+      game("n3", "alex", ["alex", "sam", "priya", "maya"], {}, { playedOn: "2026-12-04", turnCount: 8 }),
+      // A game with no recorded turn counts as no turns: the night stays at 72.
+      game("n4", "maya", ["maya", "priya"], {}, { playedOn: "2026-12-04", turnCount: null }),
+      // A quieter night with one long game.
+      game("n5", "sam", ["sam", "alex", "priya"], {}, { playedOn: "2026-12-11", turnCount: 20 }),
+      // A night whose only game has no turn keeps its game count and shows no turns.
+      game("n6", "priya", ["priya", "maya"], {}, { playedOn: "2026-12-18", turnCount: null }),
+    ];
+
+    const stats = computePodStatistics({ players, games: night, includeNights: true });
+
+    // 2×8 + 3×8 + 4×8 = 72, and the game without a turn adds nothing.
+    expect(stats.nights?.busiest).toEqual([
+      { playedOn: "2026-12-04", games: 4, turns: 72 },
+      { playedOn: "2026-12-11", games: 1, turns: 60 },
+      { playedOn: "2026-12-18", games: 1, turns: 0 },
+    ]);
+  });
+
+  it("counts a pair's wins in games of three and four players", () => {
+    const tables = [
+      // Three players: Alex wins with Sam at the table.
+      game("p1", "alex", ["alex", "sam", "priya"], {}, { playedOn: "2026-12-01" }),
+      // Three players: a third player wins, so neither of the pair does.
+      game("p2", "priya", ["alex", "sam", "priya"], {}, { playedOn: "2026-12-02" }),
+      // Four players: Sam wins with Alex at the table.
+      game("p3", "sam", ["alex", "sam", "priya", "maya"], {}, { playedOn: "2026-12-03" }),
+      // Four players: a fourth player wins, so neither of the pair does.
+      game("p4", "maya", ["alex", "sam", "priya", "maya"], {}, { playedOn: "2026-12-04" }),
+    ];
+
+    const stats = computePodStatistics({ players, games: tables, includeNights: true });
+    const alexVsSam = stats.headToHead.find(
+      (line) =>
+        [line.first.id, line.second.id].includes("alex") && [line.first.id, line.second.id].includes("sam"),
+    );
+
+    expect(alexVsSam).toMatchObject({
+      first: { id: "alex" },
+      second: { id: "sam" },
+      games: 4,
+      firstWins: 1,
+      secondWins: 1,
     });
   });
 

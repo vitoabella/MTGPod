@@ -2940,7 +2940,7 @@ describe("the statistics page", () => {
     ]);
     expect(stats.commanders).toHaveLength(2);
     expect(stats.headToHead[0]).toMatchObject({ games: 2, firstWins: 1, secondWins: 1 });
-    expect(stats.nights?.busiest).toEqual([{ playedOn: "2026-11-02", games: 2 }]);
+    expect(stats.nights?.busiest).toEqual([{ playedOn: "2026-11-02", games: 2, turns: 48 }]);
     expect(stats.nights?.favoriteWeekday).toEqual({ weekday: 1, nights: 1 });
   });
 
@@ -2988,7 +2988,7 @@ describe("the statistics page", () => {
 
     const ownerView = await statisticsOf(app, created.pod.slug, owner(created.ownerToken));
     expect(ownerView.seasons[0]).toMatchObject({ gameNights: 1 });
-    expect(ownerView.nights?.busiest).toEqual([{ playedOn: "2026-11-02", games: 1 }]);
+    expect(ownerView.nights?.busiest).toEqual([{ playedOn: "2026-11-02", games: 1, turns: 24 }]);
   });
 
   it("answers 404 for an unknown pod", async () => {

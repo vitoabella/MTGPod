@@ -77,7 +77,7 @@ Confirmed statistics:
 - An account's record over every pod it has a name in, counted together and then pod by pod, on My profile
 - The pod's record over every season: games and game nights, trophies and pod points, the average bracket, how many seasons and since when, the player with the most wins and their share of all wins, the pod's place among pods, the best win rate, the longest run of wins and the three rarest trophies, which also stand beside the pod's name.
 - How many ranked pods hold each trophy, shown only once at least five pods are ranked
-- A detailed statistics page at `/p/<slug>/stats`, with the demo's own at `/demo/stats`: each season, every commander, head-to-head pairs, how long games run, the brackets played, how many turn 1 Sol Rings each player had, runs of wins, the busiest nights, the favorite weekday and who each player has played most with
+- A detailed statistics page at `/p/<slug>/stats`, with the demo's own at `/demo/stats`: each season, every commander, head to head for any two chosen players, in the games where both were at the table, how long games run, the brackets played, how many turn 1 Sol Rings each player had, runs of wins, the busiest nights, measured by the turns played at all of their tables, the favorite weekday and who each player has played most with
 
 Confirmed ways to read the games:
 

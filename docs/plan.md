@@ -150,9 +150,9 @@ and to use.
 - **Most paired:** the pair's games together out of the games of the period,
   such as 13/22, so the figure follows the season on show or All time.
 - **A statistics page:** `/p/:slug/stats` (and `/demo/stats`) holds the detailed
-  tables: each season, every commander, head-to-head records, "Played most
+  tables: each season, every commander, head to head for any two chosen players, "Played most
   with", how long games run, the brackets, the flavor tags, runs of wins, the
-  busiest nights and the favorite weekday.
+  busiest nights, measured by the turns played at all of their tables, and the favorite weekday.
 
 The owner's decisions on the brief's open questions:
 

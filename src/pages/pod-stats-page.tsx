@@ -134,6 +134,7 @@ export function PodStatsPage() {
             statistics={statistics}
             players={players}
             playerHref={(playerId) => playerPagePath(slug, playerId)}
+            podAccent={skin.accent}
           />
         </div>
       </main>
