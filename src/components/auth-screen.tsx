@@ -2,15 +2,21 @@
  * Sign in and sign up share one screen: a few fields at most, the same rules
  * before sending, and the same safe return to wherever the visitor came from.
  * Signing up also chooses the display name and hashtag name that make the
- * account's ID.
+ * account's ID, and types its password twice.
+ *
+ * Signing in also offers Google, as a preview: Google is not connected yet, so
+ * the choice opens a stand-in for its window and then the profile the account
+ * would have (see src/lib/google-preview.ts).
  */
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 
 import { AccountIdFields } from "@/components/account-id-fields";
 import { Breadcrumbs } from "@/components/breadcrumbs";
+import { GoogleSignInDialog } from "@/components/google-sign-in-dialog";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
+import googleLogo from "@/assets/icons/google.png";
 import { api } from "@/lib/api";
 import { signIn, signUp, useSession } from "@/lib/auth-client";
 import {
@@ -20,10 +26,12 @@ import {
   validateDisplayName,
   validateEmail,
   validatePassword,
+  validatePasswordConfirmation,
   welcomeHref,
   type AuthErrorLike,
   type AuthErrors,
 } from "@/lib/auth-validation";
+import { createGooglePreview, PROFILE_PREVIEW_PATH, saveGooglePreview } from "@/lib/google-preview";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { cn } from "@/lib/utils";
 import { ACCOUNT_HASHTAG_HEADER, LIMITS } from "@shared/api";
@@ -58,8 +66,13 @@ export function AuthScreen({ mode }: { mode: AuthMode }) {
   const [hashtag, setHashtag] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  /** Typed only when signing up, and never sent: it has to match the password. */
+  const [confirmation, setConfirmation] = useState("");
   const [errors, setErrors] = useState<AuthErrors>({});
   const [busy, setBusy] = useState(false);
+  /** The stand-in for Google's window, and whether it is making the account. */
+  const [googleOpen, setGoogleOpen] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
 
   useDocumentTitle(`${signingIn ? "Sign in" : "Create an account"} · MTGPod`);
 
@@ -99,6 +112,7 @@ export function AuthScreen({ mode }: { mode: AuthMode }) {
     const found: AuthErrors = {
       email: validateEmail(email),
       password: validatePassword(password),
+      confirm: signingIn ? undefined : validatePasswordConfirmation(password, confirmation),
       name: signingIn ? undefined : validateDisplayName(name),
       hashtag: signingIn ? undefined : hashtagProblem(hashtag),
     };
@@ -134,6 +148,29 @@ export function AuthScreen({ mode }: { mode: AuthMode }) {
     }
   }
 
+  /**
+   * The preview of a Google sign-in: the name makes an account, kept for this
+   * tab only, and My profile is shown as that account would see it. The
+   * number after the first name is drawn again while an account has the ID.
+   */
+  async function continueWithGoogle(fullName: string) {
+    if (googleBusy) return;
+    setGoogleBusy(true);
+    try {
+      const account = await createGooglePreview(fullName, {
+        isFree: async (displayName, hashtag) =>
+          (await api.checkAccountId(displayName, hashtag)).available,
+      });
+      saveGooglePreview(account);
+      navigate(PROFILE_PREVIEW_PATH, { replace: true });
+    } catch {
+      setErrors({ form: "The preview could not be made. Try again." });
+      setGoogleOpen(false);
+    } finally {
+      setGoogleBusy(false);
+    }
+  }
+
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground">
       <SiteHeader action={<Link to="/" className="text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft hover:text-foreground">Front door</Link>} />
@@ -153,6 +190,25 @@ export function AuthScreen({ mode }: { mode: AuthMode }) {
         </p>
 
         <form onSubmit={handleSubmit} noValidate className="mt-7 space-y-5 border-2 border-foreground p-4 md:p-6">
+          {signingIn ? (
+            <>
+              <Button
+                type="button"
+                variant="pixel-outline"
+                size="lg"
+                className="h-11 w-full px-4 md:h-10"
+                onClick={() => setGoogleOpen(true)}
+              >
+                <img src={googleLogo} alt="" width={20} height={20} className="size-5" />
+                Continue with Google
+              </Button>
+              <div aria-hidden="true" className="flex items-center gap-3">
+                <span className="h-0.5 flex-1 bg-border" />
+                <span className="text-[13px] font-bold uppercase tracking-[0.08em] text-ink-faint">or</span>
+                <span className="h-0.5 flex-1 bg-border" />
+              </div>
+            </>
+          ) : null}
           {signingIn ? null : (
             <AccountIdFields
               idPrefix="auth"
@@ -222,6 +278,29 @@ export function AuthScreen({ mode }: { mode: AuthMode }) {
             </p>
           </div>
 
+          {signingIn ? null : (
+            <div className="space-y-2">
+              <label htmlFor="auth-confirm" className={LABEL}>
+                Confirm password
+              </label>
+              <input
+                id="auth-confirm"
+                type="password"
+                value={confirmation}
+                maxLength={LIMITS.passwordMax}
+                autoComplete="new-password"
+                onChange={(event) => {
+                  setConfirmation(event.target.value);
+                  setErrors((current) => ({ ...current, confirm: undefined }));
+                }}
+                aria-invalid={Boolean(errors.confirm)}
+                aria-describedby={errors.confirm ? "auth-confirm-error" : undefined}
+                className={cn(FIELD, errors.confirm && "border-destructive")}
+              />
+              <FieldError id="auth-confirm-error" message={errors.confirm} />
+            </div>
+          )}
+
           {errors.form ? (
             <p role="alert" className={FIELD_ERROR}>
               {errors.form}
@@ -243,6 +322,16 @@ export function AuthScreen({ mode }: { mode: AuthMode }) {
             </p>
           </div>
         </form>
+
+        {/* Outside the form: a form may not sit inside another one. */}
+        {signingIn ? (
+          <GoogleSignInDialog
+            open={googleOpen}
+            busy={googleBusy}
+            onCancel={() => setGoogleOpen(false)}
+            onContinue={continueWithGoogle}
+          />
+        ) : null}
       </main>
 
       <SiteFooter>

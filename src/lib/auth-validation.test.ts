@@ -11,6 +11,7 @@ import {
   validateDisplayName,
   validateEmail,
   validatePassword,
+  validatePasswordConfirmation,
   welcomeHref,
 } from "./auth-validation";
 import { LIMITS } from "@shared/api";
@@ -28,6 +29,12 @@ describe("form checks", () => {
     expect(validatePassword("short")).toMatch(/at least 8/);
     expect(validatePassword("x".repeat(LIMITS.passwordMax + 1))).toMatch(/at most/);
     expect(validatePassword("correct horse")).toBeUndefined();
+  });
+
+  it("asks for the password a second time, and for the same one", () => {
+    expect(validatePasswordConfirmation("correct horse", "")).toMatch(/Enter the password again/);
+    expect(validatePasswordConfirmation("correct horse", "correct hors")).toMatch(/do not match/);
+    expect(validatePasswordConfirmation("correct horse", "correct horse")).toBeUndefined();
   });
 
   it("asks for a display name", () => {

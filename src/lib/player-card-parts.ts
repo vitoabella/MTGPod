@@ -76,21 +76,22 @@ export function characterOf(card: PlayerCard): CharacterParts {
   return { body: card.body, hair: card.hair, skin: card.skin };
 }
 
-function pick<T>(values: readonly T[]): T {
-  return values[Math.floor(Math.random() * values.length)] ?? values[0]!;
+function pick<T>(values: readonly T[], random: () => number): T {
+  return values[Math.floor(random() * values.length)] ?? values[0]!;
 }
 
 /**
  * A roll of the character: a random body, hair and skin, each different from
  * the one it replaces so that every roll shows. Everything else on the card
- * (the art, the mana colors and the flavor text) is left as it is.
+ * (the art, the mana colors and the flavor text) is left as it is. `random`
+ * is Math.random, or a stand-in for a test.
  */
-export function randomCharacter(current: CharacterParts): CharacterParts {
+export function randomCharacter(current: CharacterParts, random: () => number = Math.random): CharacterParts {
   const others = <T,>(values: readonly T[], avoid: T): T[] => values.filter((value) => value !== avoid);
   return {
-    body: pick(others(CARD_BODIES, current.body)),
-    hair: pick(others(CARD_HAIRS, current.hair)),
-    skin: pick(others(CARD_SKINS, current.skin)),
+    body: pick(others(CARD_BODIES, current.body), random),
+    hair: pick(others(CARD_HAIRS, current.hair), random),
+    skin: pick(others(CARD_SKINS, current.skin), random),
   };
 }
 

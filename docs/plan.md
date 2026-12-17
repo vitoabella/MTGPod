@@ -97,6 +97,11 @@ Status: built on 16 and 17 December 2026.
 - **Changed on 17 December 2026:** the IGN was replaced by a display name and a hashtag
   name, which together form the account's ID, such as Vito#the_Powerful. On the player card it
   reads "Vito, the Powerful". Display names may repeat; the ID is unique ignoring case.
+- **Changed on 17 December 2026, later that night:** signing up asks for a username, typed on one
+  line as the display name, a # and the hashtag name, with no label of its own on the hashtag name,
+  and for the password a second time. Signing in offers Google, as a preview until Google is
+  connected: the last name becomes the display name, and the first name followed by a random
+  number becomes the hashtag name.
 - **Titles:** every ten levels bring a new title, and the title uses the
   vocabulary of the game. The ladder was confirmed by the owner on 16 December 2026:
   - Levels 1 to 9: Precon Pilot

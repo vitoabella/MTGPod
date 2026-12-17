@@ -1,7 +1,9 @@
 /**
- * The two names an account chooses: a display name and a hashtag name. Together
- * they make the account's ID, shown as the visitor types, and the ID's title
- * form says how it will read on the player card. The rules live in
+ * The two names an account chooses: a display name and a hashtag name. They
+ * stand on one line with the `#` that joins them, so the line itself is the
+ * account's ID, and only the first name has a label of its own: the line is
+ * called Username. A quiet line under it says how the ID will read on the
+ * player card and, when asked, whether it is free. The rules live in
  * shared/account-name.ts, which the API uses too.
  */
 import { useEffect, useState } from "react";
@@ -11,7 +13,6 @@ import { cn } from "@/lib/utils";
 import {
   DISPLAY_NAME_MAX,
   HASHTAG_MAX,
-  accountIdFor,
   displayNameProblem,
   hashtagProblem,
   titleForAccount,
@@ -19,9 +20,11 @@ import {
 
 const LABEL = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft";
 const FIELD =
-  "h-11 w-full border-2 border-border bg-background px-2 text-base text-foreground placeholder:text-ink-faint focus-visible:border-foreground md:h-10";
+  "h-11 w-full min-w-0 border-2 border-border bg-background px-2 text-base text-foreground placeholder:text-ink-faint focus-visible:border-foreground md:h-10";
 const FIELD_ERROR = "border-2 border-destructive px-2 py-1.5 text-[13px] leading-snug text-destructive";
 const HINT = "text-[13px] leading-snug text-ink-faint";
+/** Two fields and the # between them, each field's message under its own field. */
+const LINE = "grid grid-cols-[minmax(0,3fr)_auto_minmax(0,2fr)] items-center gap-x-2 gap-y-2";
 
 type CheckStatus = "idle" | "checking" | "free" | "taken";
 
@@ -58,7 +61,6 @@ export function AccountIdFields({
   const nameProblem = displayNameProblem(displayName);
   const tagProblem = hashtagProblem(hashtag);
   const valid = nameProblem === undefined && tagProblem === undefined;
-  const accountId = accountIdFor(displayName, hashtag);
   const title = titleForAccount(displayName, hashtag);
 
   // A changed ID starts its question again; the answer for the old one is gone.
@@ -87,7 +89,11 @@ export function AccountIdFields({
   }, [checkAvailability, valid, displayName, hashtag]);
 
   const taken = status === "taken";
-  const shownHashtagError = hashtagError ?? (taken ? "That account ID is taken. Try another hashtag name." : undefined);
+  const nameMessage = displayNameError ?? (displayName.length > 0 ? nameProblem : undefined);
+  const hashtagMessage =
+    hashtagError ??
+    (taken ? "That account ID is taken. Try another hashtag name." : undefined) ??
+    (hashtag.length > 0 ? tagProblem : undefined);
   const statusLine =
     !valid
       ? undefined
@@ -100,82 +106,67 @@ export function AccountIdFields({
         : undefined;
 
   return (
-    <div className="space-y-4">
-      <div className="space-y-2">
-        <label htmlFor={nameInputId} className={LABEL}>
-          Display name
-        </label>
+    <fieldset className="min-w-0 space-y-2">
+      {/* A legend places its own margins unreliably, so the label's air comes from a span inside it. */}
+      <legend className="w-full p-0">
+        <span className={cn(LABEL, "block pb-2")}>Username</span>
+      </legend>
+      <div className={LINE}>
         <input
           id={nameInputId}
           type="text"
+          aria-label="Display name"
+          placeholder="Krenko"
           value={displayName}
           maxLength={DISPLAY_NAME_MAX}
           autoComplete="name"
           autoFocus={autoFocus}
           onChange={(event) => onDisplayNameChange(event.target.value)}
-          aria-invalid={Boolean(displayNameError || (displayName.length > 0 && nameProblem))}
-          aria-describedby={
-            displayNameError || (displayName.length > 0 && nameProblem)
-              ? `${nameInputId}-error`
-              : `${idPrefix}-preview`
-          }
-          className={cn(FIELD, (displayNameError || (displayName.length > 0 && nameProblem)) && "border-destructive")}
+          aria-invalid={Boolean(nameMessage)}
+          aria-describedby={nameMessage ? `${nameInputId}-error` : `${idPrefix}-preview`}
+          className={cn(FIELD, nameMessage && "border-destructive")}
         />
-        {displayNameError || (displayName.length > 0 && nameProblem) ? (
-          <p id={`${nameInputId}-error`} className={FIELD_ERROR}>
-            {displayNameError ?? nameProblem}
-          </p>
-        ) : null}
-      </div>
-
-      <div className="space-y-2">
-        <label htmlFor={hashtagInputId} className={LABEL}>
-          Hashtag name
-        </label>
+        <span aria-hidden="true" className="text-2xl font-bold leading-none text-ink-soft">
+          #
+        </span>
         <input
           id={hashtagInputId}
           type="text"
+          aria-label="Hashtag name"
+          placeholder="Mob_Boss"
           value={hashtag}
           maxLength={HASHTAG_MAX}
           autoComplete="off"
           spellCheck={false}
           onChange={(event) => onHashtagChange(event.target.value)}
-          aria-invalid={Boolean(shownHashtagError || (hashtag.length > 0 && tagProblem))}
-          aria-describedby={
-            shownHashtagError || (hashtag.length > 0 && tagProblem)
-              ? `${hashtagInputId}-error`
-              : `${idPrefix}-preview`
-          }
-          className={cn(
-            FIELD,
-            (shownHashtagError || (hashtag.length > 0 && tagProblem)) && "border-destructive",
-          )}
+          aria-invalid={Boolean(hashtagMessage)}
+          aria-describedby={hashtagMessage ? `${hashtagInputId}-error` : `${idPrefix}-preview`}
+          className={cn(FIELD, hashtagMessage && "border-destructive")}
         />
-        {shownHashtagError || (hashtag.length > 0 && tagProblem) ? (
-          <p id={`${hashtagInputId}-error`} className={FIELD_ERROR}>
-            {shownHashtagError ?? tagProblem}
+        {nameMessage ? (
+          <p id={`${nameInputId}-error`} className={cn(FIELD_ERROR, "col-start-1 row-start-2")}>
+            {nameMessage}
           </p>
-        ) : (
-          <p className={HINT}>1 to {HASHTAG_MAX} letters, digits, hyphens or underscores.</p>
-        )}
+        ) : null}
+        {hashtagMessage ? (
+          <p id={`${hashtagInputId}-error`} className={cn(FIELD_ERROR, "col-start-3 row-start-2")}>
+            {hashtagMessage}
+          </p>
+        ) : null}
       </div>
 
       <div id={`${idPrefix}-preview`} aria-live="polite" className="border-2 border-border p-3">
-        {displayName.trim() && hashtag.trim() ? (
-          <>
-            <p className="text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft">Your account ID</p>
-            <p className="mt-1 break-all text-base font-bold tracking-wide text-foreground">{accountId}</p>
-            <p className="mt-1 text-[15px] leading-snug text-ink-soft">
-              On your player card this reads <span className="text-foreground">“{title}”</span>.
-            </p>
-          </>
+        {valid ? (
+          <p className="text-[15px] leading-snug text-ink-soft">
+            On your player card this reads <span className="text-foreground">“{title}”</span>.
+          </p>
         ) : (
           <p className="text-[15px] leading-snug text-ink-soft">
             A display name and a hashtag name make your account ID, like Vito#the_Powerful.
           </p>
         )}
-        {statusLine ? <p className="mt-2 text-[13px] leading-snug text-ink-faint">{statusLine}</p> : null}
+        {statusLine ? <p className={cn(HINT, "mt-1")}>{statusLine}</p> : null}
       </div>
-    </div>
+    </fieldset>
   );
 }

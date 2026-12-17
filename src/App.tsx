@@ -16,6 +16,7 @@ import { PlayerPage } from "@/pages/player-page";
 import { PodPage } from "@/pages/pod-page";
 import { PodSettingsPage } from "@/pages/pod-settings";
 import { PodStatsPage } from "@/pages/pod-stats-page";
+import { ProfilePreviewPage } from "@/pages/profile-preview-page";
 import { ProfilePage } from "@/pages/profile-page";
 import { PublicProfilePage } from "@/pages/public-profile-page";
 import { SignInPage } from "@/pages/sign-in";
@@ -87,6 +88,8 @@ function App() {
             </RequireIdentity>
           }
         />
+        {/* The preview of a Google sign-in, for a visitor who is not signed in: it sits beside the guard, not behind it. */}
+        <Route path="/me/preview" element={<ProfilePreviewPage />} />
         <Route path="/p/:slug/settings" element={<PodSettingsPage />} />
         <Route path="/p/:slug/stats" element={<PodStatsPage />} />
         <Route

@@ -6,7 +6,7 @@
 import { LIMITS } from "@shared/api";
 import { DISPLAY_NAME_MAX, displayNameProblem } from "@shared/account-name";
 
-export type AuthField = "name" | "hashtag" | "email" | "password";
+export type AuthField = "name" | "hashtag" | "email" | "password" | "confirm";
 export type AuthErrors = Partial<Record<AuthField | "form", string>>;
 
 /**
@@ -34,6 +34,13 @@ export function validatePassword(value: string): string | undefined {
   if (!value) return "Enter a password.";
   if (value.length < LIMITS.passwordMin) return `Use at least ${LIMITS.passwordMin} characters.`;
   if (value.length > LIMITS.passwordMax) return `Use at most ${LIMITS.passwordMax} characters.`;
+  return undefined;
+}
+
+/** The second typing of a new password. It never leaves the form: it only has to match. */
+export function validatePasswordConfirmation(password: string, confirmation: string): string | undefined {
+  if (!confirmation) return "Enter the password again.";
+  if (confirmation !== password) return "The two passwords do not match.";
   return undefined;
 }
 
