@@ -9,7 +9,7 @@ import { api, isApiRequestError, messageForError } from "@/lib/api";
 import { accentStyle } from "@/lib/pod-skin";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { useReducedMotion } from "@/lib/use-reduced-motion";
-import { titleForAccount } from "@shared/account-name";
+import { hashtagForDisplay, titleForAccount } from "@shared/account-name";
 import type { PublicProfile } from "@shared/public-profile";
 
 type ProfileStatus = "loading" | "ready" | "missing" | "error";
@@ -72,7 +72,7 @@ export function PublicProfilePage() {
           {hashtag ? (
             <>
               {" "}
-              with the hashtag name <span className="break-all text-foreground">{hashtag}</span>
+              with the hashtag name <span className="break-all text-foreground">{hashtagForDisplay(hashtag)}</span>
             </>
           ) : null}
           . Check the two names you were given, or open the pod the name plays in.

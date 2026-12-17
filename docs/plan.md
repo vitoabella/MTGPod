@@ -102,6 +102,10 @@ Status: built on 16 and 17 December 2026.
   and for the password a second time. Signing in offers Google, as a preview until Google is
   connected: the last name becomes the display name, and the first name followed by a random
   number becomes the hashtag name.
+- **Changed on 17 December 2026, later again:** a hashtag name may be typed with spaces. Each
+  space is kept as an underscore, so `Vito#the_Powerful` is what is stored and `Vito#the Powerful` is
+  what is shown, on the player card, in the editor, in the pod settings and in the field that links a
+  name by account ID. The sentence that explained the two names under the username line is gone.
 - **Titles:** every ten levels bring a new title, and the title uses the
   vocabulary of the game. The ladder was confirmed by the owner on 16 December 2026:
   - Levels 1 to 9: Precon Pilot

@@ -11,7 +11,7 @@ import { api, isApiRequestError, messageForError } from "@/lib/api";
 import { playTap } from "@/lib/sound";
 import { cn } from "@/lib/utils";
 import type { PlayerSummary } from "@shared/api";
-import { DISPLAY_NAME_MAX, HASHTAG_MAX, accountIdProblem } from "@shared/account-name";
+import { DISPLAY_NAME_MAX, HASHTAG_MAX, accountIdForStorage, typedAccountIdProblem } from "@shared/account-name";
 
 const FIELD =
   "h-11 w-full border-2 border-border bg-background px-2 text-base text-foreground placeholder:text-ink-faint focus-visible:border-foreground md:h-10 sm:w-64";
@@ -36,7 +36,8 @@ export function LinkNameByAccountId({ slug, player, ownerKey, onLinked }: LinkNa
     event.preventDefault();
     if (busy) return;
 
-    const problem = accountIdProblem(accountId);
+    // The ID may be typed as it is shown, with a space in the hashtag name.
+    const problem = typedAccountIdProblem(accountId);
     if (problem) {
       setError(problem);
       return;
@@ -45,7 +46,12 @@ export function LinkNameByAccountId({ slug, player, ownerKey, onLinked }: LinkNa
     setError(null);
     setBusy(true);
     try {
-      const response = await api.linkPlayerByAccountId(slug, player.id, accountId.trim(), ownerKey);
+      const response = await api.linkPlayerByAccountId(
+        slug,
+        player.id,
+        accountIdForStorage(accountId) ?? accountId.trim(),
+        ownerKey,
+      );
       onLinked(response.player);
       setAccountId("");
       playTap();
@@ -76,7 +82,7 @@ export function LinkNameByAccountId({ slug, player, ownerKey, onLinked }: LinkNa
             maxLength={DISPLAY_NAME_MAX + 1 + HASHTAG_MAX}
             autoComplete="off"
             spellCheck={false}
-            placeholder="Vito#the_Powerful"
+            placeholder="Vito#the Powerful"
             onChange={(event) => {
               setAccountId(event.target.value);
               setError(null);

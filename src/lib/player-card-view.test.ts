@@ -56,7 +56,8 @@ describe("the card of a claimed name", () => {
     expect(view).not.toBeNull();
     expect(view?.claimed).toBe(true);
     expect(view?.title).toBe("Vito, the Powerful");
-    expect(view?.accountId).toBe("Vito#the_Powerful");
+    // The ID is shown with the hashtag name's spaces, never the underscores it is kept with.
+    expect(view?.accountId).toBe("Vito#the Powerful");
     // The colors come once each and in the order of a cost.
     expect(view?.cost).toEqual({ generic: 3, colors: ["R", "G"] });
     expect(view?.subtype).toBe("Precon Pilot");
@@ -96,7 +97,7 @@ describe("the card of a claimed name", () => {
   it("is read out in one sentence", () => {
     const view = claimedPlayerCard(player(), "gold")!;
     expect(playerCardLabel(view)).toBe(
-      "Player card for Vito, the Powerful (Vito#the_Powerful): mana cost 3, red mana, green mana, Creature — Precon Pilot, 4 wins in 17 games, 12 trophies, flavor text: If one goblin is a problem, twenty are a solution.",
+      "Player card for Vito, the Powerful (Vito#the Powerful): mana cost 3, red mana, green mana, Creature — Precon Pilot, 4 wins in 17 games, 12 trophies, flavor text: If one goblin is a problem, twenty are a solution.",
     );
     expect(manaCostLabel({ generic: 2, colors: ["W"] })).toBe("2, white mana");
     expect(manaCostLabel({ generic: 1, colors: [] })).toBe("1");
@@ -153,7 +154,7 @@ describe("the account's own card on My profile", () => {
   it("is built from the profile's facts and the card on show", () => {
     const view = profilePlayerCard(profile);
     expect(view.title).toBe("Vito, the Powerful");
-    expect(view.accountId).toBe("Vito#the_Powerful");
+    expect(view.accountId).toBe("Vito#the Powerful");
     expect(view.cost).toEqual({ generic: 13, colors: ["U"] });
     expect(view.subtype).toBe("Netdecker");
     expect([view.power, view.toughness, view.trophies]).toEqual([11, 40, 7]);

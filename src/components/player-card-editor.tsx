@@ -29,7 +29,9 @@ import { DEFAULT_PLAYER_CARD } from "@shared/api";
 import {
   accountIdFor,
   displayNameProblem,
-  hashtagProblem,
+  hashtagForDisplay,
+  hashtagForStorage,
+  typedHashtagProblem,
 } from "@shared/account-name";
 
 type SaveStatus = "idle" | "saving" | "saved" | "error";
@@ -65,7 +67,8 @@ export function PlayerCardEditor({
   const [previewRef, previewWidth] = useElementWidth<HTMLDivElement>();
   const [draft, setDraft] = useState<PlayerCardData>(profile.card);
   const [displayName, setDisplayName] = useState(profile.identity?.displayName ?? profile.user.name);
-  const [hashtag, setHashtag] = useState(profile.identity?.hashtag ?? "");
+  // The hashtag name is typed and shown with spaces; it is kept without them.
+  const [hashtag, setHashtag] = useState(profile.identity ? hashtagForDisplay(profile.identity.hashtag) : "");
   const [nameError, setNameError] = useState("");
   const [hashtagError, setHashtagError] = useState("");
   const [status, setStatus] = useState<SaveStatus>("idle");
@@ -76,7 +79,7 @@ export function PlayerCardEditor({
   const cardChanged = !sameCard(draft, saved);
   const identityChanged =
     displayName.trim() !== (profile.identity?.displayName ?? profile.user.name) ||
-    hashtag.trim() !== (profile.identity?.hashtag ?? "");
+    hashtagForStorage(hashtag) !== (profile.identity?.hashtag ?? "");
   const changed = cardChanged || identityChanged;
 
   // A card saved on the page replaces the draft, so the two never drift apart.
@@ -117,7 +120,7 @@ export function PlayerCardEditor({
     if (status === "saving" || !changed) return;
 
     const foundName = displayNameProblem(displayName);
-    const foundHashtag = hashtagProblem(hashtag);
+    const foundHashtag = typedHashtagProblem(hashtag);
     if (foundName || foundHashtag) {
       setNameError(foundName ?? "");
       setHashtagError(foundHashtag ?? "");
@@ -134,7 +137,7 @@ export function PlayerCardEditor({
       // The names go first: a taken ID is refused here, before the card is
       // written, so a refused change leaves both names and card as they were.
       if (identityChanged) {
-        const answer = await api.updateMyIdentity(displayName.trim(), hashtag.trim());
+        const answer = await api.updateMyIdentity(displayName.trim(), hashtagForStorage(hashtag));
         onIdentitySaved(answer.identity, answer.user);
       }
       if (cardChanged) {
@@ -156,10 +159,11 @@ export function PlayerCardEditor({
     }
   }
 
+  // The card shows the ID as the API will keep it, and prints it as it reads.
   const draftIdentity = {
     displayName: displayName.trim(),
-    hashtag: hashtag.trim(),
-    accountId: accountIdFor(displayName, hashtag),
+    hashtag: hashtagForStorage(hashtag),
+    accountId: accountIdFor(displayName, hashtagForStorage(hashtag)),
   };
   const view = profilePlayerCard(profile, draft, accent, draftIdentity);
   const level = levelFor(profile.experience);

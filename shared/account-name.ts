@@ -6,6 +6,10 @@
  * `Vito#the_Powerful`. The ID is unique ignoring case, while the display name
  * may repeat and a hashtag name may repeat under another display name.
  *
+ * A hashtag name is typed with spaces and kept without them: each space is
+ * kept as an underscore, and every underscore is shown again as a space. So
+ * the ID above is kept as `Vito#the_Powerful` and shown as `Vito#the Powerful`.
+ *
  * On a player card the ID reads as a title: the display name, a comma, and the
  * hashtag name with its underscores and hyphens turned into spaces, in the
  * casing the person typed (`Vito, the Powerful`).
@@ -55,6 +59,52 @@ export function hashtagProblem(value: string): string | undefined {
 /** The account's ID as it is typed: the display name, a `#`, and the hashtag name. */
 export function accountIdFor(displayName: string, hashtag: string): string {
   return `${displayName.trim()}#${hashtag.trim()}`;
+}
+
+/**
+ * A hashtag name as it is kept. A person may type a space in one, but a space
+ * cannot stand in an account ID or in an address, so each space typed is kept
+ * as an underscore: `Mob Boss` is kept as `Mob_Boss`. The web app sends this
+ * form and the API keeps it; the person never sees it.
+ */
+export function hashtagForStorage(typed: string): string {
+  return typed.trim().replace(/\s/g, "_");
+}
+
+/** A hashtag name as it is shown: every underscore it was kept with stands for the space the person typed. */
+export function hashtagForDisplay(kept: string): string {
+  return kept.replace(/_/g, " ");
+}
+
+/**
+ * The first problem with a hashtag name as it was typed, in plain words, or
+ * undefined when it may be used. Spaces are allowed: each is kept as an
+ * underscore, so `Mob Boss` and `Mob_Boss` are one name.
+ */
+export function typedHashtagProblem(typed: string): string | undefined {
+  return hashtagProblem(hashtagForStorage(typed));
+}
+
+/** A typed account ID as it is kept, or null when it is not shaped like one. The hashtag name's spaces are kept as underscores. */
+export function accountIdForStorage(typed: string): string | null {
+  const parts = splitAccountId(typed);
+  return parts ? accountIdFor(parts.displayName, hashtagForStorage(parts.hashtag)) : null;
+}
+
+/**
+ * The first problem with an account ID as it was typed, in plain words, or
+ * undefined when it is shaped like one and both halves follow their rules. The
+ * hashtag name may be typed with spaces.
+ */
+export function typedAccountIdProblem(typed: string): string | undefined {
+  const kept = accountIdForStorage(typed);
+  return kept === null ? "Enter an account ID, like Vito#the Powerful." : accountIdProblem(kept);
+}
+
+/** An account ID as it is shown: the hashtag name's underscores stand for the spaces they keep. An ID that is not shaped like one is shown as it is. */
+export function accountIdForDisplay(kept: string): string {
+  const parts = splitAccountId(kept);
+  return parts ? accountIdFor(parts.displayName, hashtagForDisplay(parts.hashtag)) : kept.trim();
 }
 
 /** The two halves of a typed account ID, or null when it is not shaped like one. */

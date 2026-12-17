@@ -21,7 +21,7 @@ import {
   type AuthErrors,
 } from "@/lib/auth-validation";
 import { useDocumentTitle } from "@/lib/use-document-title";
-import { hashtagProblem } from "@shared/account-name";
+import { hashtagForStorage, typedHashtagProblem } from "@shared/account-name";
 
 const LABEL = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft";
 const FIELD_ERROR = "border-2 border-destructive px-2 py-1.5 text-[13px] leading-snug text-destructive";
@@ -78,7 +78,7 @@ export function WelcomePage() {
 
     const found: AuthErrors = {
       name: validateDisplayName(name),
-      hashtag: hashtagProblem(hashtag),
+      hashtag: typedHashtagProblem(hashtag),
     };
     if (Object.values(found).some(Boolean)) {
       setErrors(found);
@@ -88,7 +88,7 @@ export function WelcomePage() {
     setErrors({});
     setBusy(true);
     try {
-      await api.updateMyIdentity(name.trim(), hashtag.trim());
+      await api.updateMyIdentity(name.trim(), hashtagForStorage(hashtag));
       navigate(next, { replace: true });
     } catch (error) {
       if (isApiRequestError(error)) {

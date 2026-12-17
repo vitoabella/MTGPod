@@ -9,6 +9,7 @@ import { PlayerTrophyShelf } from "@/components/trophy-case";
 import { ACCENT_TEXT, playerTagline, resolveAccent } from "@/lib/pod-skin";
 import { seasonLabel } from "@/lib/season-view";
 import { cn } from "@/lib/utils";
+import { accountIdForDisplay } from "@shared/account-name";
 import type { PlayerSummary, PodAccent, PodTrophiesResponse, TrophyState } from "@shared/api";
 import type { PlayerOverview } from "@shared/stats";
 
@@ -94,7 +95,7 @@ export function PlayerProfile({
           {progress.accountId ? (
             <div className="flex items-baseline gap-1.5">
               <dt className={FACT_LABEL}>Account ID</dt>
-              <dd className="break-all tracking-wide text-foreground">{progress.accountId}</dd>
+              <dd className="break-all tracking-wide text-foreground">{accountIdForDisplay(progress.accountId)}</dd>
             </div>
           ) : null}
         </dl>

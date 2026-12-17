@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { loadGooglePreview } from "@/lib/google-preview";
 import { accountPlayerCard } from "@/lib/player-card-view";
 import { accentStyle } from "@/lib/pod-skin";
+import { hashtagForDisplay } from "@shared/account-name";
 import { useDocumentTitle } from "@/lib/use-document-title";
 
 /** The accent every profile wears: the look the design starts with. */
@@ -63,7 +64,7 @@ export function ProfilePreviewPage() {
           is not connected yet, so this account is not saved. Signed in as{" "}
           <span className="text-foreground">{account.fullName}</span>, the display name is{" "}
           <span className="text-foreground">{identity.displayName}</span> and the hashtag name{" "}
-          <span className="text-foreground">{identity.hashtag}</span>.
+          <span className="text-foreground">{hashtagForDisplay(identity.hashtag)}</span>.
         </p>
 
         <section aria-label="Your player card" className="mt-6">

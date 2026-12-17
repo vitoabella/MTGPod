@@ -22,7 +22,7 @@ import type {
   PodAccent,
 } from "@shared/api";
 import { DEFAULT_PLAYER_CARD } from "@shared/api";
-import { titleForAccountId } from "@shared/account-name";
+import { accountIdForDisplay, titleForAccountId } from "@shared/account-name";
 import { levelFor, titleFor } from "@shared/level";
 import type { PublicProfile } from "@shared/public-profile";
 import type { PlayerRecord } from "@shared/stats";
@@ -51,7 +51,11 @@ export type PlayerCardView = {
   claimed: boolean;
   /** The ID reads as a title: `Vito, the Powerful`. */
   title: string;
-  /** The account's ID in the casing it was typed, printed once in small type. Null for an unclaimed name. */
+  /**
+   * The account's ID as it is shown, in the casing it was typed, printed once
+   * in small type: the hashtag name's underscores stand for the spaces they
+   * keep. Null for an unclaimed name.
+   */
   accountId: string | null;
   /** The generic mana, which is a level, then the colored mana after it. */
   cost: { generic: number; colors: ManaColor[] };
@@ -92,7 +96,7 @@ export function claimedPlayerCard(player: PlayerSummary, accent: PodAccent): Pla
     title: progress.accountId
       ? titleForAccountId(progress.accountId)
       : progress.displayName || player.name,
-    accountId: progress.accountId,
+    accountId: progress.accountId ? accountIdForDisplay(progress.accountId) : null,
     cost: { generic: progress.level, colors },
     subtype: progress.title,
     flavor: card.flavor,
@@ -189,7 +193,7 @@ export function accountPlayerCard(
   return {
     claimed: true,
     title: identity ? titleForAccountId(identity.accountId) : facts.displayName,
-    accountId: identity?.accountId ?? null,
+    accountId: identity ? accountIdForDisplay(identity.accountId) : null,
     cost: { generic: level, colors },
     subtype: titleFor(level),
     flavor: card.flavor,

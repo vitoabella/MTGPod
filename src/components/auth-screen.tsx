@@ -35,7 +35,7 @@ import { createGooglePreview, PROFILE_PREVIEW_PATH, saveGooglePreview } from "@/
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { cn } from "@/lib/utils";
 import { ACCOUNT_HASHTAG_HEADER, LIMITS } from "@shared/api";
-import { hashtagProblem } from "@shared/account-name";
+import { hashtagForStorage, typedHashtagProblem } from "@shared/account-name";
 
 type AuthMode = "signin" | "signup";
 
@@ -114,7 +114,7 @@ export function AuthScreen({ mode }: { mode: AuthMode }) {
       password: validatePassword(password),
       confirm: signingIn ? undefined : validatePasswordConfirmation(password, confirmation),
       name: signingIn ? undefined : validateDisplayName(name),
-      hashtag: signingIn ? undefined : hashtagProblem(hashtag),
+      hashtag: signingIn ? undefined : typedHashtagProblem(hashtag),
     };
     if (Object.values(found).some(Boolean)) {
       setErrors(found);
@@ -130,9 +130,10 @@ export function AuthScreen({ mode }: { mode: AuthMode }) {
             email: email.trim(),
             password,
             name: name.trim(),
-            // The app's own table files the hashtag name with the new account.
+            // The app's own table files the hashtag name with the new account,
+            // kept without the spaces the visitor typed.
             fetchOptions: {
-              headers: { [ACCOUNT_HASHTAG_HEADER]: hashtag.trim() },
+              headers: { [ACCOUNT_HASHTAG_HEADER]: hashtagForStorage(hashtag) },
             },
           });
 

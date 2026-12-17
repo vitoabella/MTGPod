@@ -44,6 +44,7 @@ import { POD_SETTINGS_SECTIONS } from "@/lib/section-pill";
 import { STANDINGS_NAME } from "@/lib/standings-view";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { cn } from "@/lib/utils";
+import { accountIdForDisplay } from "@shared/account-name";
 import {
   LIMITS,
   type CommanderCard,
@@ -1163,7 +1164,7 @@ export function PodSettingsPage() {
                           ) : null}
                         </p>
                         <p className="mt-0.5 break-all text-[15px] tracking-wide text-foreground">
-                          {member.accountId ?? "No account ID yet"}
+                          {member.accountId ? accountIdForDisplay(member.accountId) : "No account ID yet"}
                         </p>
                         <p className="break-all text-[13px] text-ink-faint">{member.email}</p>
                         <p className="mt-1 text-[15px] text-ink-soft">

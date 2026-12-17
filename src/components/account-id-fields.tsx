@@ -2,9 +2,13 @@
  * The two names an account chooses: a display name and a hashtag name. They
  * stand on one line with the `#` that joins them, so the line itself is the
  * account's ID, and only the first name has a label of its own: the line is
- * called Username. A quiet line under it says how the ID will read on the
- * player card and, when asked, whether it is free. The rules live in
- * shared/account-name.ts, which the API uses too.
+ * called Username. Once both names follow their rules, a quiet line under it
+ * says how the ID will read on the player card and, when asked, whether it is
+ * free.
+ *
+ * A hashtag name is typed and shown with spaces; the underscore it is kept
+ * with never appears here. The rules live in shared/account-name.ts, which the
+ * API uses too.
  */
 import { useEffect, useState } from "react";
 
@@ -14,8 +18,10 @@ import {
   DISPLAY_NAME_MAX,
   HASHTAG_MAX,
   displayNameProblem,
-  hashtagProblem,
+  hashtagForDisplay,
+  hashtagForStorage,
   titleForAccount,
+  typedHashtagProblem,
 } from "@shared/account-name";
 
 const LABEL = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft";
@@ -59,7 +65,7 @@ export function AccountIdFields({
   const hashtagInputId = `${idPrefix}-hashtag`;
 
   const nameProblem = displayNameProblem(displayName);
-  const tagProblem = hashtagProblem(hashtag);
+  const tagProblem = typedHashtagProblem(hashtag);
   const valid = nameProblem === undefined && tagProblem === undefined;
   const title = titleForAccount(displayName, hashtag);
 
@@ -75,7 +81,7 @@ export function AccountIdFields({
     setStatus("checking");
     const timer = window.setTimeout(() => {
       void api
-        .checkAccountId(displayName.trim(), hashtag.trim(), controller.signal)
+        .checkAccountId(displayName.trim(), hashtagForStorage(hashtag), controller.signal)
         .then((answer) => setStatus(answer.available ? "free" : "taken"))
         .catch(() => {
           if (!controller.signal.aborted) setStatus("idle");
@@ -123,7 +129,7 @@ export function AccountIdFields({
           autoFocus={autoFocus}
           onChange={(event) => onDisplayNameChange(event.target.value)}
           aria-invalid={Boolean(nameMessage)}
-          aria-describedby={nameMessage ? `${nameInputId}-error` : `${idPrefix}-preview`}
+          aria-describedby={nameMessage ? `${nameInputId}-error` : valid ? `${idPrefix}-preview` : undefined}
           className={cn(FIELD, nameMessage && "border-destructive")}
         />
         <span aria-hidden="true" className="text-2xl font-bold leading-none text-ink-soft">
@@ -133,14 +139,17 @@ export function AccountIdFields({
           id={hashtagInputId}
           type="text"
           aria-label="Hashtag name"
-          placeholder="Mob_Boss"
+          placeholder="Mob Boss"
           value={hashtag}
           maxLength={HASHTAG_MAX}
           autoComplete="off"
           spellCheck={false}
-          onChange={(event) => onHashtagChange(event.target.value)}
+          // An underscore typed here is the space it will be shown as, so the field always shows the name as it reads.
+          onChange={(event) => onHashtagChange(hashtagForDisplay(event.target.value))}
           aria-invalid={Boolean(hashtagMessage)}
-          aria-describedby={hashtagMessage ? `${hashtagInputId}-error` : `${idPrefix}-preview`}
+          aria-describedby={
+            hashtagMessage ? `${hashtagInputId}-error` : valid ? `${idPrefix}-preview` : undefined
+          }
           className={cn(FIELD, hashtagMessage && "border-destructive")}
         />
         {nameMessage ? (
@@ -155,18 +164,14 @@ export function AccountIdFields({
         ) : null}
       </div>
 
-      <div id={`${idPrefix}-preview`} aria-live="polite" className="border-2 border-border p-3">
-        {valid ? (
+      {valid ? (
+        <div id={`${idPrefix}-preview`} aria-live="polite" className="border-2 border-border p-3">
           <p className="text-[15px] leading-snug text-ink-soft">
             On your player card this reads <span className="text-foreground">“{title}”</span>.
           </p>
-        ) : (
-          <p className="text-[15px] leading-snug text-ink-soft">
-            A display name and a hashtag name make your account ID, like Vito#the_Powerful.
-          </p>
-        )}
-        {statusLine ? <p className={cn(HINT, "mt-1")}>{statusLine}</p> : null}
-      </div>
+          {statusLine ? <p className={cn(HINT, "mt-1")}>{statusLine}</p> : null}
+        </div>
+      ) : null}
     </fieldset>
   );
 }
