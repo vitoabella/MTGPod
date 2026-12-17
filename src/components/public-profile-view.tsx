@@ -1,7 +1,8 @@
 /**
- * A loaded account profile: the player card, the account's level and title, its
- * record over every pod and one row for each pod it has a name in. It is the
- * body both the public profile page and the demo's copy draw.
+ * A loaded account profile: the player card with the account's games, wins
+ * and trophies over every pod beside it, and one row for each pod it has a
+ * name in. It is the body both the public profile page and the demo's copy
+ * draw.
  */
 import { PlayerCard, cardScaleFor } from "@/components/player-card";
 import { LevelTag } from "@/components/level-tag";
@@ -31,21 +32,15 @@ export function PublicProfileView({
         <LevelTag progress={progress} className="mb-1" />
       </div>
 
-      <section aria-label="Player card" className="mt-6">
-        <div className="mx-auto w-full max-w-82">
+      {/* The quick figures stand beside the card, as they do on My profile; each pod's own record follows under Pods. */}
+      <div className="mt-6 grid items-start gap-6 md:grid-cols-[20.5rem_minmax(0,1fr)] lg:gap-10">
+        <section aria-label="Player card" className="mx-auto w-full min-w-0 max-w-82">
           <PlayerCard view={publicProfilePlayerCard(profile)} scale={cardScaleFor(324)} className="mx-auto" />
-        </div>
-      </section>
-
-      <section aria-labelledby="public-record-heading" className="mt-10">
-        <SectionHeading id="public-record-heading" actions={<span className="text-[15px] text-ink-soft">{count}</span>}>
-          Every pod
-        </SectionHeading>
-        <p className="mt-2 text-[15px] text-ink-soft">
-          Every game recorded under a name this account has claimed, in every pod.
-        </p>
-        <AccountTotals totals={totals} trophies={progress.trophies} className="mt-4" />
-      </section>
+        </section>
+        <section aria-label="Games, wins and trophies over every pod" className="min-w-0">
+          <AccountTotals totals={totals} trophies={progress.trophies} showRate={false} />
+        </section>
+      </div>
 
       <section aria-labelledby="public-pods-heading" className="mt-10">
         <SectionHeading id="public-pods-heading" actions={<span className="text-[15px] text-ink-soft">{count}</span>}>
