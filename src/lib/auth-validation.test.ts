@@ -7,6 +7,7 @@ import {
   authHref,
   errorsForProblem,
   mapAuthError,
+  passwordChangeMessage,
   safeNextPath,
   validateDisplayName,
   validateEmail,
@@ -123,5 +124,14 @@ describe("Better Auth errors in plain words", () => {
     expect(taken.field).toBe("hashtag");
     expect(taken.message).toMatch(/taken/);
     expect(errorsForProblem(taken)).toEqual({ hashtag: taken.message });
+  });
+
+  it("says why a new password was refused, and tells a wrong current password from a weak new one", () => {
+    expect(passwordChangeMessage({ code: "INVALID_PASSWORD" })).toBe("The current password is not right.");
+    expect(passwordChangeMessage({ code: "PASSWORD_TOO_SHORT" })).toMatch(/at least 8/);
+    expect(passwordChangeMessage({ code: "PASSWORD_TOO_LONG" })).toMatch(/at most/);
+    expect(passwordChangeMessage({ code: "CREDENTIAL_ACCOUNT_NOT_FOUND" })).toMatch(/no password to change/);
+    expect(passwordChangeMessage({ code: "SOMETHING_NEW", message: "Try again later." })).toBe("Try again later.");
+    expect(passwordChangeMessage(null)).toMatch(/did not work/);
   });
 });

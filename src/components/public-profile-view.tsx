@@ -21,7 +21,7 @@ export function PublicProfileView({
   /** False under reduced motion, which stops the banners' figures. */
   animate?: boolean;
 }) {
-  const { identity, progress, totals, pods, extendedStats } = profile;
+  const { identity, progress, totals, pods, podsShown, extendedStats } = profile;
   const count = `${pods.length} ${pods.length === 1 ? "pod" : "pods"}`;
 
   return (
@@ -51,23 +51,26 @@ export function PublicProfileView({
         </section>
       )}
 
-      <section aria-labelledby="public-pods-heading" className="mt-10">
-        <SectionHeading id="public-pods-heading" actions={<span className="text-[15px] text-ink-soft">{count}</span>}>
-          Pods
-        </SectionHeading>
+      {/* The account may keep its pods from this visitor; the account itself always sees them. */}
+      {podsShown ? (
+        <section aria-labelledby="public-pods-heading" className="mt-10">
+          <SectionHeading id="public-pods-heading" actions={<span className="text-[15px] text-ink-soft">{count}</span>}>
+            Pods
+          </SectionHeading>
 
-        {pods.length === 0 ? (
-          <p className="mt-4 border-2 border-border p-5 text-[15px] text-ink-soft">
-            This account has not claimed a roster name in a pod yet.
-          </p>
-        ) : (
-          <ul aria-label="Pods this account has a name in" className="mt-4 border-t-2 border-foreground">
-            {pods.map((entry) => (
-              <AccountPodRow key={entry.pod.slug} entry={entry} animate={animate} />
-            ))}
-          </ul>
-        )}
-      </section>
+          {pods.length === 0 ? (
+            <p className="mt-4 border-2 border-border p-5 text-[15px] text-ink-soft">
+              This account has not claimed a roster name in a pod yet.
+            </p>
+          ) : (
+            <ul aria-label="Pods this account has a name in" className="mt-4 border-t-2 border-foreground">
+              {pods.map((entry) => (
+                <AccountPodRow key={entry.pod.slug} entry={entry} animate={animate} />
+              ))}
+            </ul>
+          )}
+        </section>
+      ) : null}
     </>
   );
 }

@@ -46,7 +46,6 @@ import {
   type PublicProfileResponse,
   type SaveGameRequest,
   type SaveGameResponse,
-  type StatsVisibility,
   type UpdateMySettingsRequest,
   type UpdateMySettingsResponse,
   type UpdatePlayerRequest,
@@ -74,6 +73,7 @@ const FALLBACK_MESSAGES: Record<RequestFailureCode, string> = {
   scryfall_unavailable: "Commander search is unavailable right now. Scryfall did not answer.",
   sign_in_required: "Sign in to do that.",
   not_allowed: "Your account is not allowed to do that in this pod.",
+  private_profile: "This profile is open only to its account and to the players in its pods.",
   invalid_claim_link: "This personal link is missing or no longer valid.",
   network: NETWORK_ERROR_MESSAGE,
   unexpected: "The server returned something unexpected. Try again.",
@@ -136,7 +136,8 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 
   let response: Response;
   try {
-    response = await fetch(path, {
+    // "same-origin" is the fetch option that sends the session cookie, not a secret.
+    response = await fetch(path, { // nosemgrep: hardcoded-secret-in-source
       method: options.method ?? "GET",
       headers,
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
@@ -192,7 +193,12 @@ async function requestCsv(
 
   let response: Response;
   try {
-    response = await fetch(path, { headers, signal, credentials: "same-origin" });
+    // "same-origin" is the fetch option that sends the session cookie, not a secret.
+    response = await fetch(path, { // nosemgrep: hardcoded-secret-in-source
+      headers,
+      signal,
+      credentials: "same-origin",
+    });
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") throw error;
     throw new ApiRequestError(NETWORK_ERROR_MESSAGE, { code: "network" });
@@ -532,14 +538,11 @@ export const api = {
     return request<MySettingsResponse>(API.mySettings(), { signal });
   },
 
-  /** Sets who may see the signed-in account's extended stats on its public profile. */
-  async updateMyStatsVisibility(
-    statsVisibility: StatsVisibility,
-    signal?: AbortSignal,
-  ): Promise<AccountSettings> {
+  /** Saves the signed-in account's settings together: who may open its profile, whether it lists its pods, and who sees its extended stats. */
+  async updateMySettings(settings: AccountSettings, signal?: AbortSignal): Promise<AccountSettings> {
     const answer = await request<UpdateMySettingsResponse>(API.mySettings(), {
       method: "PATCH",
-      body: { statsVisibility } satisfies UpdateMySettingsRequest,
+      body: settings satisfies UpdateMySettingsRequest,
       signal,
     });
     return answer.settings;

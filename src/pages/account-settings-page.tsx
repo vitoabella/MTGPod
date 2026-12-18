@@ -1,7 +1,12 @@
 /**
- * Settings: the account's privacy settings, starting with who may see the
- * extended stats on its public profile. The page sits behind the identity
- * guard, like My profile, and is dressed in the default gold.
+ * Settings: the account's profile facts, its privacy settings and the ways it
+ * signs in. The page sits behind the identity guard, like My profile, and is
+ * dressed in the default gold.
+ *
+ * The privacy settings are saved together. The password is changed through
+ * the sign-in service, which also signs out every other device at the same
+ * time. Google sign-in is not connected on this site yet, so there is no
+ * account to link and its action says so.
  */
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router";
@@ -11,13 +16,26 @@ import { SectionHeading } from "@/components/section-heading";
 import { ErrorPanel, LoadingPanel } from "@/components/status-panels";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
+import { useAccountSummary } from "@/lib/account-summary";
 import { api, isApiRequestError, messageForError } from "@/lib/api";
-import { authHref } from "@/lib/auth-validation";
-import { useSession } from "@/lib/auth-client";
+import { authClient, useSession } from "@/lib/auth-client";
+import {
+  authHref,
+  passwordChangeMessage,
+  validatePassword,
+  validatePasswordConfirmation,
+  type AuthErrorLike,
+} from "@/lib/auth-validation";
 import { accentStyle } from "@/lib/pod-skin";
 import { playSaveChime } from "@/lib/sound";
 import { useDocumentTitle } from "@/lib/use-document-title";
-import type { StatsVisibility } from "@shared/api";
+import {
+  LIMITS,
+  type AccountSettings,
+  type ProfileVisibility,
+  type StatsVisibility,
+} from "@shared/api";
+import { accountIdForDisplay } from "@shared/account-name";
 
 type SettingsStatus = "loading" | "ready" | "signedOut" | "error";
 
@@ -25,7 +43,22 @@ type SettingsStatus = "loading" | "ready" | "signedOut" | "error";
 const SETTINGS_ACCENT = "gold";
 
 const LABEL = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft";
+const FIELD =
+  "h-11 w-full border-2 border-border bg-background px-2 text-base text-foreground placeholder:text-ink-faint focus-visible:border-foreground md:h-10";
 const FIELD_ERROR = "border-2 border-destructive px-2 py-1.5 text-[13px] leading-snug text-destructive";
+/** One choice or one switch: a bordered row that takes the gold frame while it is chosen. */
+const CHOICE = "flex min-h-11 cursor-pointer items-start gap-3 border-2 border-border p-3 has-[:checked]:border-gold has-[:checked]:bg-gold/10";
+const SECTION = "mt-10 border-t-2 border-border pt-8";
+
+/** Who may open the profile, each choice with the line that says what it means. */
+export const PROFILE_VISIBILITY_CHOICES: readonly {
+  value: ProfileVisibility;
+  label: string;
+  note: string;
+}[] = [
+  { value: "everyone", label: "Everyone", note: "Anyone may open your profile." },
+  { value: "pods", label: "My pods", note: "Only players who are in one of your pods may open it." },
+];
 
 /** Who may see the extended stats, each choice with the line that says what it means. */
 export const STATS_VISIBILITY_CHOICES: readonly {
@@ -50,16 +83,29 @@ export const STATS_VISIBILITY_CHOICES: readonly {
   },
 ];
 
+type PasswordErrors = { current?: string; next?: string; confirm?: string; form?: string };
+
 export function AccountSettingsPage() {
   const { data: session, isPending } = useSession();
+  // The account's ID, already read for the top bar; asking again costs no request.
+  const summary = useAccountSummary(Boolean(session?.user));
   const [status, setStatus] = useState<SettingsStatus>("loading");
-  const [statsVisibility, setStatsVisibility] = useState<StatsVisibility | null>(null);
-  const [savedVisibility, setSavedVisibility] = useState<StatsVisibility | null>(null);
+  const [settings, setSettings] = useState<AccountSettings | null>(null);
+  const [savedSettings, setSavedSettings] = useState<AccountSettings | null>(null);
   const [pageError, setPageError] = useState("");
   const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [reload, setReload] = useState(0);
+
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const [passwordErrors, setPasswordErrors] = useState<PasswordErrors>({});
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [passwordChanged, setPasswordChanged] = useState(false);
+  const [signingOutEverywhere, setSigningOutEverywhere] = useState(false);
+  const [signOutError, setSignOutError] = useState("");
 
   useDocumentTitle("Settings · MTGPod");
 
@@ -78,8 +124,8 @@ export function AccountSettingsPage() {
       try {
         const answer = await api.getMySettings(controller.signal);
         if (controller.signal.aborted) return;
-        setStatsVisibility(answer.settings.statsVisibility);
-        setSavedVisibility(answer.settings.statsVisibility);
+        setSettings(answer.settings);
+        setSavedSettings(answer.settings);
         setStatus("ready");
       } catch (error) {
         if (controller.signal.aborted) return;
@@ -95,16 +141,23 @@ export function AccountSettingsPage() {
     return () => controller.abort();
   }, [session?.user, isPending, reload]);
 
+  /** A changed setting puts the form back to unsaved, and clears what a refused save said. */
+  function patch(change: Partial<AccountSettings>) {
+    setSettings((current) => (current ? { ...current, ...change } : current));
+    setSaved(false);
+    setFormError("");
+  }
+
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (saving || statsVisibility === null) return;
+    if (saving || settings === null) return;
 
     setSaving(true);
     setFormError("");
     try {
-      const settings = await api.updateMyStatsVisibility(statsVisibility);
-      setStatsVisibility(settings.statsVisibility);
-      setSavedVisibility(settings.statsVisibility);
+      const answer = await api.updateMySettings(settings);
+      setSettings(answer);
+      setSavedSettings(answer);
       setSaved(true);
       playSaveChime();
     } catch (error) {
@@ -115,6 +168,72 @@ export function AccountSettingsPage() {
       );
     } finally {
       setSaving(false);
+    }
+  }
+
+  /**
+   * Changes the password. The sign-in service is asked to sign out every
+   * other device at the same time, so a password changed because it leaked
+   * closes the door behind it.
+   */
+  async function changePassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (changingPassword) return;
+
+    const found: PasswordErrors = {
+      current: currentPassword ? undefined : "Enter your current password.",
+      next: validatePassword(newPassword),
+      confirm: validatePasswordConfirmation(newPassword, confirmation),
+    };
+    if (Object.values(found).some(Boolean)) {
+      setPasswordErrors(found);
+      return;
+    }
+
+    setChangingPassword(true);
+    setPasswordErrors({});
+    setPasswordChanged(false);
+    try {
+      const answer = await authClient.changePassword({
+        currentPassword,
+        newPassword,
+        revokeOtherSessions: true,
+      });
+      if (answer.error) {
+        setPasswordErrors({ form: passwordChangeMessage(answer.error as AuthErrorLike) });
+        return;
+      }
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmation("");
+      setPasswordChanged(true);
+      playSaveChime();
+    } catch (error) {
+      setPasswordErrors({ form: passwordChangeMessage(error as AuthErrorLike) });
+    } finally {
+      setChangingPassword(false);
+    }
+  }
+
+  /**
+   * Signs out every device, this one included: the sign-in service forgets
+   * every session, and a full load leaves nothing of the account on screen.
+   */
+  async function signOutEverywhere() {
+    if (signingOutEverywhere) return;
+    setSigningOutEverywhere(true);
+    setSignOutError("");
+    try {
+      const answer = await authClient.revokeSessions();
+      if (answer.error) {
+        setSignOutError(passwordChangeMessage(answer.error as AuthErrorLike));
+        setSigningOutEverywhere(false);
+        return;
+      }
+      window.location.assign("/");
+    } catch (error) {
+      setSignOutError(passwordChangeMessage(error as AuthErrorLike));
+      setSigningOutEverywhere(false);
     }
   }
 
@@ -147,7 +266,7 @@ export function AccountSettingsPage() {
     );
   }
 
-  if (status !== "ready" || statsVisibility === null || savedVisibility === null) {
+  if (status !== "ready" || settings === null || savedSettings === null) {
     return (
       <div className="flex min-h-dvh flex-col bg-background text-foreground">
         <SiteHeader />
@@ -159,14 +278,16 @@ export function AccountSettingsPage() {
               onRetry={() => setReload((current) => current + 1)}
             />
           ) : (
-            <LoadingPanel label="Loading your settings" note="Reading who may see your extended stats." />
+            <LoadingPanel label="Loading your settings" note="Reading your account's settings." />
           )}
         </main>
       </div>
     );
   }
 
-  const changed = statsVisibility !== savedVisibility;
+  const changed = !sameSettings(settings, savedSettings);
+  const identity = summary.profile?.identity ?? null;
+  const email = session?.user.email ?? "";
 
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground" style={accentStyle(SETTINGS_ACCENT)}>
@@ -176,42 +297,63 @@ export function AccountSettingsPage() {
         <Breadcrumbs items={[{ label: "Home", to: "/" }, { label: "Settings" }]} className="mb-4" />
         <h1 className="font-display text-4xl leading-none md:text-5xl">Settings</h1>
 
-        <section aria-labelledby="settings-privacy-heading" className="mt-8">
+        <section aria-labelledby="settings-profile-heading" className="mt-8">
+          <SectionHeading id="settings-profile-heading">Profile</SectionHeading>
+          {identity ? (
+            <dl className="mt-4 grid gap-x-6 gap-y-3 sm:grid-cols-[10rem_minmax(0,1fr)]">
+              <dt className={LABEL}>Account ID</dt>
+              <dd className="break-all text-base text-foreground">{accountIdForDisplay(identity.accountId)}</dd>
+              <dt className={LABEL}>Email</dt>
+              <dd className="break-all text-base text-foreground">{email}</dd>
+            </dl>
+          ) : (
+            <p className="mt-4 text-[15px] text-ink-soft">Reading your account…</p>
+          )}
+          <p className="mt-4 text-[15px] text-ink-soft">
+            <Link
+              to="/me"
+              className="font-bold uppercase tracking-[0.06em] text-foreground underline underline-offset-4 hover:no-underline"
+            >
+              Change your names and your card on My profile
+            </Link>
+          </p>
+        </section>
+
+        <section aria-labelledby="settings-privacy-heading" className={SECTION}>
           <SectionHeading id="settings-privacy-heading">Privacy</SectionHeading>
 
           <form onSubmit={save} noValidate className="mt-4 space-y-5">
-            <fieldset className="space-y-2">
-              <legend className={LABEL}>Who can see your extended stats?</legend>
-              <p className="text-[15px] leading-snug text-ink-soft">
-                Your extended stats are your record in each pod and your win rate. The figures on your player card
-                are always shown.
-              </p>
-              <div className="space-y-2">
-                {STATS_VISIBILITY_CHOICES.map((choice) => (
-                  <label
-                    key={choice.value}
-                    className="flex min-h-11 cursor-pointer items-start gap-3 border-2 border-border p-3 has-[:checked]:border-gold has-[:checked]:bg-gold/10"
-                  >
-                    <input
-                      type="radio"
-                      name="settings-stats-visibility"
-                      value={choice.value}
-                      className="pixel-check mt-0.5"
-                      checked={statsVisibility === choice.value}
-                      onChange={() => {
-                        setStatsVisibility(choice.value);
-                        setSaved(false);
-                        setFormError("");
-                      }}
-                    />
-                    <span className="min-w-0 text-base leading-snug">
-                      <span className="font-bold uppercase tracking-wide">{choice.label}</span>
-                      <span className="mt-0.5 block text-[15px] text-ink-soft">{choice.note}</span>
-                    </span>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
+            <Choices
+              name="settings-profile-visibility"
+              legend="Who can open your profile?"
+              choices={PROFILE_VISIBILITY_CHOICES}
+              value={settings.profileVisibility}
+              onChoose={(profileVisibility) => patch({ profileVisibility })}
+            />
+
+            <label className={CHOICE}>
+              <input
+                type="checkbox"
+                className="pixel-check mt-0.5"
+                checked={settings.showPods}
+                onChange={(event) => patch({ showPods: event.target.checked })}
+              />
+              <span className="min-w-0 text-base leading-snug">
+                <span className="font-bold uppercase tracking-wide">Show the pods you are in</span>
+                <span className="mt-0.5 block text-[15px] text-ink-soft">
+                  Your profile lists each pod you have a name in. You always see them yourself.
+                </span>
+              </span>
+            </label>
+
+            <Choices
+              name="settings-stats-visibility"
+              legend="Who can see your extended stats?"
+              note="Your extended stats are your record in each pod and your win rate. The figures on your player card are always shown."
+              choices={STATS_VISIBILITY_CHOICES}
+              value={settings.statsVisibility}
+              onChoose={(statsVisibility) => patch({ statsVisibility })}
+            />
 
             {formError ? (
               <p role="alert" className={FIELD_ERROR}>
@@ -235,11 +377,215 @@ export function AccountSettingsPage() {
             </div>
           </form>
         </section>
+
+        <section aria-labelledby="settings-signin-heading" className={SECTION}>
+          <SectionHeading id="settings-signin-heading">Sign-in</SectionHeading>
+
+          <form onSubmit={changePassword} noValidate className="mt-6 space-y-4">
+            <h3 className="font-display text-2xl leading-none md:text-3xl">Password</h3>
+            <div className="grid gap-4 md:grid-cols-3">
+              <PasswordField
+                id="settings-current-password"
+                label="Current password"
+                type="password"
+                autoComplete="current-password"
+                value={currentPassword}
+                error={passwordErrors.current}
+                onChange={(value) => {
+                  setCurrentPassword(value);
+                  setPasswordErrors((current) => ({ ...current, current: undefined, form: undefined }));
+                  setPasswordChanged(false);
+                }}
+              />
+              <PasswordField
+                id="settings-new-password"
+                label="New password"
+                type="password"
+                autoComplete="new-password"
+                hint={`At least ${LIMITS.passwordMin} characters.`}
+                value={newPassword}
+                error={passwordErrors.next}
+                onChange={(value) => {
+                  setNewPassword(value);
+                  setPasswordErrors((current) => ({ ...current, next: undefined, confirm: undefined, form: undefined }));
+                  setPasswordChanged(false);
+                }}
+              />
+              <PasswordField
+                id="settings-confirm-password"
+                label="Confirm new password"
+                type="password"
+                autoComplete="new-password"
+                value={confirmation}
+                error={passwordErrors.confirm}
+                onChange={(value) => {
+                  setConfirmation(value);
+                  setPasswordErrors((current) => ({ ...current, confirm: undefined, form: undefined }));
+                  setPasswordChanged(false);
+                }}
+              />
+            </div>
+
+            {passwordErrors.form ? (
+              <p role="alert" className={FIELD_ERROR}>
+                {passwordErrors.form}
+              </p>
+            ) : null}
+
+            <div className="flex flex-wrap items-center justify-end gap-3 border-t-2 border-border pt-4">
+              <p role="status" className="mr-auto text-[13px] text-ink-faint">
+                {passwordChanged ? "Your password is changed, and other devices have been signed out." : ""}
+              </p>
+              <Button
+                type="submit"
+                variant="pixel"
+                size="lg"
+                className="h-11 px-4 md:h-10"
+                disabled={changingPassword}
+              >
+                {changingPassword ? "Changing…" : "Change password"}
+              </Button>
+            </div>
+          </form>
+
+          <div className="mt-8 border-2 border-border p-4">
+            <h3 className="font-display text-2xl leading-none md:text-3xl">Google account</h3>
+            <p className="mt-2 text-[15px] leading-snug text-ink-soft">
+              Google sign-in is not connected on this site yet, so there is no Google account to link.
+            </p>
+            <Button variant="pixel-outline" size="lg" className="mt-3 h-11 px-4 md:h-10" disabled>
+              Link a Google account
+            </Button>
+          </div>
+
+          <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t-2 border-border pt-4">
+            <div className="min-w-0">
+              <h3 className="font-display text-2xl leading-none md:text-3xl">Sign out of every device</h3>
+              <p className="mt-1 text-[15px] leading-snug text-ink-soft">
+                Every session of this account is forgotten, on this device too.
+              </p>
+            </div>
+            <Button
+              variant="pixel-outline"
+              size="lg"
+              className="h-11 px-4 text-destructive hover:border-destructive hover:bg-destructive/10 md:h-10"
+              disabled={signingOutEverywhere}
+              onClick={signOutEverywhere}
+            >
+              {signingOutEverywhere ? "Signing out…" : "Sign out everywhere"}
+            </Button>
+          </div>
+          {signOutError ? (
+            <p role="alert" className={FIELD_ERROR}>
+              {signOutError}
+            </p>
+          ) : null}
+        </section>
       </main>
 
       <SiteFooter>
         <p>MTGPod · Your account&rsquo;s settings.</p>
       </SiteFooter>
     </div>
+  );
+}
+
+/** A labeled group of choices with a sentence under each, in the manner of the pod's privacy rows. */
+function Choices<T extends string>({
+  name,
+  legend,
+  note,
+  choices,
+  value,
+  onChoose,
+}: {
+  name: string;
+  legend: string;
+  note?: string;
+  choices: readonly { value: T; label: string; note: string }[];
+  value: T;
+  onChoose: (value: T) => void;
+}) {
+  return (
+    <fieldset className="space-y-2">
+      <legend className="w-full p-0">
+        <span className={LABEL}>{legend}</span>
+      </legend>
+      {note ? <p className="text-[15px] leading-snug text-ink-soft">{note}</p> : null}
+      <div className="space-y-2">
+        {choices.map((choice) => (
+          <label key={choice.value} className={CHOICE}>
+            <input
+              type="radio"
+              name={name}
+              value={choice.value}
+              className="pixel-check mt-0.5"
+              checked={value === choice.value}
+              onChange={() => onChoose(choice.value)}
+            />
+            <span className="min-w-0 text-base leading-snug">
+              <span className="font-bold uppercase tracking-wide">{choice.label}</span>
+              <span className="mt-0.5 block text-[15px] text-ink-soft">{choice.note}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+function PasswordField({
+  id,
+  label,
+  type,
+  autoComplete,
+  value,
+  error,
+  hint,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  type: "password";
+  autoComplete: "current-password" | "new-password";
+  value: string;
+  error?: string;
+  hint?: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="min-w-0 space-y-2">
+      <label htmlFor={id} className={LABEL}>
+        {label}
+      </label>
+      <input
+        id={id}
+        type={type}
+        value={value}
+        maxLength={LIMITS.passwordMax}
+        autoComplete={autoComplete}
+        onChange={(event) => onChange(event.target.value)}
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined}
+        className={`${FIELD} ${error ? "border-destructive" : ""}`}
+      />
+      {error ? (
+        <p id={`${id}-error`} className={FIELD_ERROR}>
+          {error}
+        </p>
+      ) : hint ? (
+        <p id={`${id}-hint`} className="text-[13px] leading-snug text-ink-faint">
+          {hint}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function sameSettings(first: AccountSettings, second: AccountSettings): boolean {
+  return (
+    first.profileVisibility === second.profileVisibility &&
+    first.showPods === second.showPods &&
+    first.statsVisibility === second.statsVisibility
   );
 }

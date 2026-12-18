@@ -3,11 +3,26 @@ import { describe, expect, it } from "vitest";
 import { normalizeAccountId } from "./account-name";
 import {
   extendedStatsVisibleFor,
+  profileVisibleFor,
   publicProfileParts,
   publicProfilePartsFromPath,
   publicProfilePath,
   publicProfilePathForAccountId,
 } from "./public-profile";
+
+describe("who may open an account's public profile", () => {
+  it("is everyone until the account keeps it to its pods", () => {
+    expect(profileVisibleFor("everyone", null)).toBe(true);
+    expect(profileVisibleFor("everyone", { isSelf: false, sharesPod: false })).toBe(true);
+  });
+
+  it("is the account itself and the accounts in one of its pods at My pods, and nobody else", () => {
+    expect(profileVisibleFor("pods", { isSelf: true, sharesPod: false })).toBe(true);
+    expect(profileVisibleFor("pods", { isSelf: false, sharesPod: true })).toBe(true);
+    expect(profileVisibleFor("pods", { isSelf: false, sharesPod: false })).toBe(false);
+    expect(profileVisibleFor("pods", null)).toBe(false);
+  });
+});
 
 describe("who may see an account's extended stats", () => {
   it("is everyone until the account chooses otherwise", () => {

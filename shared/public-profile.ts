@@ -13,6 +13,7 @@ import type {
   PlayerProgress,
   PlayerSummary,
   PodSummary,
+  ProfileVisibility,
   StatsVisibility,
 } from "./api";
 import { splitAccountId } from "./account-name";
@@ -90,12 +91,29 @@ export type PublicProfile = {
    * the card and the pods alone.
    */
   extendedStats: boolean;
+  /**
+   * True when the public profile lists the pods the account is in. The account
+   * itself always sees them; for everyone else the account may leave them out,
+   * and the API then sends no pods.
+   */
+  podsShown: boolean;
   /** Newest pod first, one entry for each pod the account has a name in. */
   pods: ProfilePod[];
 };
 
 /** The visitor reading a public profile: nobody, or a signed-in account and whether it plays in one of the profile's pods. */
 export type ProfileViewer = { isSelf: boolean; sharesPod: boolean } | null;
+
+/**
+ * Whether the visitor may open an account's public profile. Everyone may
+ * until the account says otherwise; then only the account itself and the
+ * accounts that play in one of its pods.
+ */
+export function profileVisibleFor(setting: ProfileVisibility, viewer: ProfileViewer): boolean {
+  if (setting === "everyone") return true;
+  if (!viewer) return false;
+  return viewer.isSelf || viewer.sharesPod;
+}
 
 /**
  * Whether the visitor may see an account's extended stats. Everyone may until

@@ -1,17 +1,18 @@
 import { Hono } from "hono";
 
-import { DEFAULT_PLAYER_CARD, DEFAULT_STATS_VISIBILITY, type StatsVisibility } from "../../shared/api";
+import { DEFAULT_PLAYER_CARD } from "../../shared/api";
 import { accountIdFor, displayNameProblem, hashtagProblem } from "../../shared/account-name";
 import { progressFor } from "../../shared/level";
 import {
   extendedStatsVisibleFor,
+  profileVisibleFor,
   type ProfilePod,
   type ProfileViewer,
   type PublicProfile,
   type PublicProfileResponse,
 } from "../../shared/public-profile";
 import { combineRecords, computePlayerOverview, recordOf } from "../../shared/stats";
-import type { Store } from "../store";
+import { accountSettingsOf, type Store } from "../store";
 import {
   accountCardsFor,
   accountProgressFor,
@@ -22,7 +23,7 @@ import {
   commanderIdsInGames,
   commanderIdsInPlayers,
 } from "../views";
-import { notFound, type RouteDeps } from "./support";
+import { notFound, privateProfile, type RouteDeps } from "./support";
 
 /** Every pod an account is in: those it has a role in and those where it has claimed a name. */
 async function podsOfAccount(store: Store, userId: string): Promise<Set<string>> {
@@ -48,30 +49,32 @@ async function shareAPod(store: Store, first: string, second: string): Promise<b
 /**
  * Who the visitor is to the account whose profile is read: nobody, or a
  * signed-in account and whether it is that account or plays in one of its
- * pods. The pods are only read when the setting makes them matter.
+ * pods. The pods are only read when a setting makes them matter.
  */
 async function viewerOf(
   deps: RouteDeps,
   headers: Headers,
   userId: string,
-  setting: StatsVisibility,
+  needsPods: boolean,
 ): Promise<ProfileViewer> {
   const viewer = await deps.accounts.sessionUser(headers);
   if (!viewer) return null;
   if (viewer.id === userId) return { isSelf: true, sharesPod: false };
-  const sharesPod = setting === "pods" && (await shareAPod(deps.store, viewer.id, userId));
+  const sharesPod = needsPods && (await shareAPod(deps.store, viewer.id, userId));
   return { isSelf: false, sharesPod };
 }
 
 /**
  * An account's public profile, at `/api/u/:displayName/:hashtag`. It is not
  * attached to any pod: it gathers the names the account has claimed in every
- * pod and counts their games together and pod by pod. It is public, and it
- * carries only what a pod's own public pages already show: no email, no role
- * and no member list. A private pod's game log stays private; its standings,
- * and so this player's games and wins there, were already public. The record
- * in each pod, the extended stats, is withheld from visitors the account's
- * settings leave out.
+ * pod and counts their games together and pod by pod. It carries only what a
+ * pod's own public pages already show: no email, no role and no member list.
+ * A private pod's game log stays private; its standings, and so this player's
+ * games and wins there, were already public.
+ *
+ * The account's settings decide who may open it, whether it lists the pods,
+ * and who may see the extended stats (the record in each pod). The account
+ * itself always sees all of it.
  */
 export function createPublicProfileRoutes(deps: RouteDeps) {
   const app = new Hono();
@@ -128,18 +131,21 @@ export function createPublicProfileRoutes(deps: RouteDeps) {
     ]);
     const trophies = trophyCounts.get(user.id) ?? 0;
 
-    // The extended stats, the record in each pod, are for everyone until the
-    // account says otherwise: then for the account itself and, while the
-    // choice is "pods", for the accounts that play in one of its pods. The
-    // card's own figures stay, as a pod's standings already show them.
-    const savedSettings = await store.findAccountSettings(user.id);
-    const statsVisibility = savedSettings?.statsVisibility ?? DEFAULT_STATS_VISIBILITY;
-    const extendedStats =
-      statsVisibility === "everyone" ||
-      extendedStatsVisibleFor(
-        statsVisibility,
-        await viewerOf(deps, c.req.raw.headers, user.id, statsVisibility),
-      );
+    // The settings are the account's own until it changes them: a profile
+    // open to everyone, listing its pods, with its extended stats (the record
+    // in each pod) for everyone. The account itself always sees all of it;
+    // the card's own figures always stay, as a pod's standings already show
+    // them.
+    const settings = accountSettingsOf(await store.findAccountSettings(user.id));
+    const needsPods = settings.profileVisibility === "pods" || settings.statsVisibility === "pods";
+    // Who is asking only matters once a setting leaves someone out.
+    const needsViewer =
+      needsPods || settings.statsVisibility !== "everyone" || !settings.showPods;
+    const viewer = needsViewer ? await viewerOf(deps, c.req.raw.headers, user.id, needsPods) : null;
+    if (!profileVisibleFor(settings.profileVisibility, viewer)) return privateProfile(c);
+
+    const extendedStats = extendedStatsVisibleFor(settings.statsVisibility, viewer);
+    const podsShown = settings.showPods || viewer?.isSelf === true;
 
     const profile: PublicProfile = {
       identity,
@@ -153,8 +159,10 @@ export function createPublicProfileRoutes(deps: RouteDeps) {
       card: savedCard?.card ?? DEFAULT_PLAYER_CARD,
       totals,
       extendedStats,
-      // A visitor who may not see the extended stats gets the pods without their records.
-      pods: extendedStats ? rows : rows.map((row) => ({ ...row, record: null })),
+      podsShown,
+      // A visitor who may not see the extended stats gets the pods without
+      // their records, and one who may not see the pods gets none.
+      pods: !podsShown ? [] : extendedStats ? rows : rows.map((row) => ({ ...row, record: null })),
     };
 
     const body: PublicProfileResponse = { profile };

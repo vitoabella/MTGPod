@@ -153,8 +153,8 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
       return accountSettingRows.get(userId) ?? null;
     },
 
-    async setAccountStatsVisibility(userId, visibility, updatedAt) {
-      const saved: StoredAccountSettings = { userId, statsVisibility: visibility, updatedAt };
+    async setAccountSettings(userId, settings, updatedAt) {
+      const saved: StoredAccountSettings = { userId, ...settings, updatedAt };
       accountSettingRows.set(userId, saved);
       return saved;
     },

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type {
   AccountIdentity,
+  AccountSettings,
   ApiError,
   CreatePodResponse,
   MySettingsResponse,
@@ -12,7 +13,7 @@ import type {
   SessionUser,
   UpdateMySettingsResponse,
 } from "../shared/api";
-import { DEFAULT_PLAYER_CARD } from "../shared/api";
+import { DEFAULT_ACCOUNT_SETTINGS, DEFAULT_PLAYER_CARD } from "../shared/api";
 import { levelFor, pointsToNextLevel, titleFor } from "../shared/level";
 import type { Accounts } from "./accounts";
 import { createApp } from "./app";
@@ -360,11 +361,16 @@ describe("the extended stats on a public profile", () => {
     await saveGame(app, created.pod.slug, created.ownerToken, players, ben.id, "2026-11-09");
   }
 
-  async function choose(app: App, statsVisibility: string, user = "alice") {
+  /** The account's settings as the page sends them: all together, with the default for any the test leaves out. A test may also send what is not a setting, to see it refused. */
+  async function choose(
+    app: App,
+    changes: Record<string, unknown>,
+    user: keyof typeof USERS = "alice",
+  ) {
     return app.request("/api/me/settings", {
       method: "PATCH",
-      headers: { ...json, ...asUser(user as keyof typeof USERS) },
-      body: JSON.stringify({ statsVisibility }),
+      headers: { ...json, ...asUser(user) },
+      body: JSON.stringify({ ...DEFAULT_ACCOUNT_SETTINGS, ...changes }),
     });
   }
 
@@ -374,11 +380,11 @@ describe("the extended stats on a public profile", () => {
     return (await asJson<PublicProfileResponse>(response)).profile;
   }
 
-  it("answer the settings with the default until the account changes them", async () => {
+  it("answer the settings with the defaults until the account changes them", async () => {
     const { app } = setup();
     const response = await app.request("/api/me/settings", { headers: asUser("alice") });
     expect(response.status).toBe(200);
-    expect((await asJson<MySettingsResponse>(response)).settings).toEqual({ statsVisibility: "everyone" });
+    expect((await asJson<MySettingsResponse>(response)).settings).toEqual(DEFAULT_ACCOUNT_SETTINGS);
   });
 
   it("are for everyone until the account keeps them to itself", async () => {
@@ -389,9 +395,12 @@ describe("the extended stats on a public profile", () => {
     expect(shown.extendedStats).toBe(true);
     expect(shown.pods[0]?.record).toEqual({ games: 2, wins: 1, rate: 0.5 });
 
-    const saved = await choose(app, "private");
+    const saved = await choose(app, { statsVisibility: "private" });
     expect(saved.status).toBe(200);
-    expect((await asJson<UpdateMySettingsResponse>(saved)).settings).toEqual({ statsVisibility: "private" });
+    expect((await asJson<UpdateMySettingsResponse>(saved)).settings).toEqual({
+      ...DEFAULT_ACCOUNT_SETTINGS,
+      statsVisibility: "private",
+    });
 
     // A visitor who is not signed in, and another account, get the pod without its record.
     for (const headers of [{}, asUser("bob")]) {
@@ -412,13 +421,60 @@ describe("the extended stats on a public profile", () => {
   it("are shown to the accounts in one of the account's pods at My pods, and to nobody else", async () => {
     const { app } = setup();
     await sharedPod(app);
-    expect((await choose(app, "pods")).status).toBe(200);
+    expect((await choose(app, { statsVisibility: "pods" })).status).toBe(200);
 
     // Bob has a name in Alice's pod; Dave is signed in but shares no pod with her.
     expect((await aliceAs(app, asUser("bob"))).extendedStats).toBe(true);
     expect((await aliceAs(app, asUser("dave"))).extendedStats).toBe(false);
     expect((await aliceAs(app)).extendedStats).toBe(false);
     expect((await aliceAs(app, asUser("alice"))).extendedStats).toBe(true);
+  });
+
+  it("keeps the whole profile from everyone but the account and the players in its pods at My pods", async () => {
+    const { app } = setup();
+    await sharedPod(app);
+    expect((await choose(app, { profileVisibility: "pods" })).status).toBe(200);
+
+    // Bob has a name in Alice's pod; Dave is signed in but shares no pod with her.
+    expect((await aliceAs(app, asUser("bob"))).identity.accountId).toBe("Alice#the_Archivist");
+    expect((await aliceAs(app, asUser("alice"))).identity.accountId).toBe("Alice#the_Archivist");
+
+    for (const headers of [asUser("dave"), {}]) {
+      const closed = await app.request("/api/u/Alice/the_Archivist", { headers });
+      expect(closed.status, JSON.stringify(headers)).toBe(403);
+      const text = await closed.text();
+      expect((JSON.parse(text) as ApiError).code).toBe("private_profile");
+      // Nothing of the profile travels with the refusal.
+      expect(text).not.toContain("Ana");
+    }
+  });
+
+  it("leaves the pods out of the profile for everyone but the account, while the pods are not shown", async () => {
+    const { app } = setup();
+    await sharedPod(app);
+    expect((await choose(app, { showPods: false })).status).toBe(200);
+
+    const hidden = await aliceAs(app, asUser("bob"));
+    expect(hidden.podsShown).toBe(false);
+    expect(hidden.pods).toEqual([]);
+    // The card's figures and the cells over every pod stay.
+    expect(hidden.totals).toEqual({ games: 2, wins: 1, rate: 0.5 });
+    expect(hidden.extendedStats).toBe(true);
+
+    const own = await aliceAs(app, asUser("alice"));
+    expect(own.podsShown).toBe(true);
+    expect(own.pods).toHaveLength(1);
+  });
+
+  it("saves every setting together and answers them as they were saved", async () => {
+    const { app } = setup();
+    const saved = await choose(app, { profileVisibility: "pods", showPods: false, statsVisibility: "private" });
+    expect(saved.status).toBe(200);
+    const expected: AccountSettings = { profileVisibility: "pods", showPods: false, statsVisibility: "private" };
+    expect((await asJson<UpdateMySettingsResponse>(saved)).settings).toEqual(expected);
+
+    const read = await app.request("/api/me/settings", { headers: asUser("alice") });
+    expect((await asJson<MySettingsResponse>(read)).settings).toEqual(expected);
   });
 
   it("refuse a choice that is not one of the three, and a visitor who is not signed in", async () => {
@@ -432,6 +488,16 @@ describe("the extended stats on a public profile", () => {
       });
       expect(refused.status, JSON.stringify(body)).toBe(400);
       expect((await asJson<ApiError>(refused)).fields).toHaveProperty("statsVisibility");
+    }
+
+    for (const [change, field] of [
+      [{ profileVisibility: "friends" }, "profileVisibility"],
+      [{ profileVisibility: null }, "profileVisibility"],
+      [{ showPods: "yes" }, "showPods"],
+    ] as const) {
+      const refused = await choose(app, change);
+      expect(refused.status, JSON.stringify(change)).toBe(400);
+      expect((await asJson<ApiError>(refused)).fields).toHaveProperty(field);
     }
 
     expect((await app.request("/api/me/settings")).status).toBe(401);

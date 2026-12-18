@@ -11,10 +11,11 @@ import type {
   UpdateIdentityResponse,
   UpdateMySettingsResponse,
 } from "../../shared/api";
-import { DEFAULT_PLAYER_CARD, DEFAULT_STATS_VISIBILITY } from "../../shared/api";
+import { DEFAULT_PLAYER_CARD } from "../../shared/api";
 import { accountIdFor, normalizeAccountId } from "../../shared/account-name";
 import { combineRecords, computePlayerOverview, recordOf } from "../../shared/stats";
 import { validateIdentityInput, validateSettingsInput, validateUpdateMeInput } from "../validation";
+import { accountSettingsOf } from "../store";
 import {
   accountCardsFor,
   accountProgressFor,
@@ -166,15 +167,15 @@ export function createMeRoutes(deps: RouteDeps) {
 
   /**
    * The signed-in account's settings. GET answers them as they stand, with
-   * the default for any the account has not changed; PATCH changes them.
+   * the default for any the account has not changed; PATCH changes them,
+   * all together.
    */
   app.get("/me/settings", async (c) => {
     const user = await deps.accounts.sessionUser(c.req.raw.headers);
     if (!user) return signInRequired(c);
 
-    const saved = await store.findAccountSettings(user.id);
     const body: MySettingsResponse = {
-      settings: { statsVisibility: saved?.statsVisibility ?? DEFAULT_STATS_VISIBILITY },
+      settings: accountSettingsOf(await store.findAccountSettings(user.id)),
     };
     return c.json(body);
   });
@@ -186,10 +187,8 @@ export function createMeRoutes(deps: RouteDeps) {
     const draft = validateSettingsInput(await readJson(c));
     if (!draft.ok) return invalid(c, draft.fields);
 
-    const saved = await store.setAccountStatsVisibility(user.id, draft.value, now());
-    const body: UpdateMySettingsResponse = {
-      settings: { statsVisibility: saved.statsVisibility },
-    };
+    const saved = await store.setAccountSettings(user.id, draft.value, now());
+    const body: UpdateMySettingsResponse = { settings: accountSettingsOf(saved) };
     return c.json(body);
   });
 

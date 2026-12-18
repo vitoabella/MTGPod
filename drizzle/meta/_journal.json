@@ -127,6 +127,13 @@
       "when": 1797546105288,
       "tag": "0017_loose_molten_man",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797625942669,
+      "tag": "0018_wet_scarecrow",
+      "breakpoints": true
     }
   ]
 }

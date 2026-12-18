@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, ne, sql } from "drizzle-orm";
 
 import type {
+  AccountSettings,
   BannerScene,
   CommanderCard,
   ManaColor,
@@ -9,10 +10,12 @@ import type {
   PodAccent,
   PodPattern,
   PodRole,
+  ProfileVisibility,
   StatsVisibility,
   TrophyRarity,
 } from "../shared/api";
 import { BUILT_TROPHIES, type TrophyOwner } from "../shared/trophies";
+import { DEFAULT_ACCOUNT_SETTINGS } from "../shared/api";
 import type { Database } from "./db";
 import {
   accountCards,
@@ -106,9 +109,22 @@ export type StoredAccountCard = {
 /** An account's settings. There is one for each account that has changed a setting. */
 export type StoredAccountSettings = {
   userId: string;
+  profileVisibility: ProfileVisibility;
+  showPods: boolean;
   statsVisibility: StatsVisibility;
   updatedAt: Date;
 };
+
+/** The settings the API answers for a saved row, or the defaults while the account has changed none. */
+export function accountSettingsOf(saved: StoredAccountSettings | null): AccountSettings {
+  return saved
+    ? {
+        profileVisibility: saved.profileVisibility,
+        showPods: saved.showPods,
+        statsVisibility: saved.statsVisibility,
+      }
+    : { ...DEFAULT_ACCOUNT_SETTINGS };
+}
 
 export type StoredMember = {
   podId: string;
@@ -213,10 +229,10 @@ export interface Store {
   setAccountCard(userId: string, card: PlayerCard, updatedAt: Date): Promise<StoredAccountCard>;
   /** The account's settings, or null while every one of them is still the default. */
   findAccountSettings(userId: string): Promise<StoredAccountSettings | null>;
-  /** Sets who may see the account's extended stats. */
-  setAccountStatsVisibility(
+  /** Saves the account's settings. They are always saved together. */
+  setAccountSettings(
     userId: string,
-    visibility: StatsVisibility,
+    settings: AccountSettings,
     updatedAt: Date,
   ): Promise<StoredAccountSettings>;
 
@@ -613,13 +629,20 @@ export function createStore(db: Database): Store {
       return row ?? null;
     },
 
-    async setAccountStatsVisibility(userId, visibility, updatedAt) {
+    async setAccountSettings(userId, settings, updatedAt) {
+      // The settings are saved as a whole, so every column of the row is replaced at once.
+      const changed = {
+        profileVisibility: settings.profileVisibility,
+        showPods: settings.showPods,
+        statsVisibility: settings.statsVisibility,
+        updatedAt,
+      };
       const [row] = await db
         .insert(accountSettings)
-        .values({ userId, statsVisibility: visibility, updatedAt })
+        .values({ userId, ...changed })
         .onConflictDoUpdate({
           target: [accountSettings.userId],
-          set: { statsVisibility: visibility, updatedAt },
+          set: changed,
         })
         .returning();
       if (!row) throw new Error("The settings were not saved.");

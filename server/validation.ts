@@ -13,13 +13,16 @@ import {
   ONE_SIDEDNESS_MIN,
   POD_ACCENTS,
   POD_PATTERNS,
+  PROFILE_VISIBILITIES,
   STATS_VISIBILITIES,
+  type AccountSettings,
   type BannerScene,
   type ManaColor,
   type PodAccent,
   type PodPattern,
   type PodRole,
   type PlayerCard,
+  type ProfileVisibility,
   type StatsVisibility,
 } from "../shared/api";
 import {
@@ -616,16 +619,41 @@ export function validateIdentityInput(body: unknown): Validation<IdentityDraft> 
   return { ok: true, value: { displayName, hashtag } };
 }
 
-/** Who may see the signed-in account's extended stats, in an UpdateSettingsRequest. */
-export function validateSettingsInput(body: unknown): Validation<StatsVisibility> {
+/** The signed-in account's settings, all together, in an UpdateMySettingsRequest. */
+export function validateSettingsInput(body: unknown): Validation<AccountSettings> {
   if (!isRecord(body)) return { ok: false, fields: { body: "Send a JSON object." } };
 
-  const visibility = body.statsVisibility;
-  if (typeof visibility !== "string" || !(STATS_VISIBILITIES as readonly string[]).includes(visibility)) {
-    return { ok: false, fields: { statsVisibility: "Choose who may see your extended stats." } };
+  const fields: FieldErrors = {};
+
+  const statsVisibility = body.statsVisibility;
+  if (typeof statsVisibility !== "string" || !(STATS_VISIBILITIES as readonly string[]).includes(statsVisibility)) {
+    fields.statsVisibility = "Choose who may see your extended stats.";
   }
 
-  return { ok: true, value: visibility as StatsVisibility };
+  const profileVisibility = body.profileVisibility;
+  if (
+    typeof profileVisibility !== "string" ||
+    !(PROFILE_VISIBILITIES as readonly string[]).includes(profileVisibility)
+  ) {
+    fields.profileVisibility = "Choose who may open your profile.";
+  }
+
+  const showPods = typeof body.showPods === "boolean" ? body.showPods : null;
+  if (showPods === null) {
+    fields.showPods = "Choose whether your profile lists your pods.";
+  }
+
+  if (Object.keys(fields).length > 0) return { ok: false, fields };
+
+  return {
+    ok: true,
+    value: {
+      profileVisibility: profileVisibility as ProfileVisibility,
+      // Every field was checked above, and any problem returned before this line.
+      showPods: showPods as boolean,
+      statsVisibility: statsVisibility as StatsVisibility,
+    },
+  };
 }
 
 /** The role in a MemberRoleRequest. */

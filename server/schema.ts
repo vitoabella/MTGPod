@@ -30,6 +30,7 @@ import type {
   CardSkin,
   PodAccent,
   PodPattern,
+  ProfileVisibility,
   StatsVisibility,
 } from "../shared/api";
 import { LIMITS } from "../shared/api";
@@ -146,17 +147,23 @@ export const accountNames = pgTable(
 
 /**
  * An account's settings. There is a row for each account that has changed
- * one of them; until then the defaults stand in.
+ * one of them; until then the defaults stand in, and so each column has the
+ * default written into it.
  */
 export const accountSettings = pgTable(
   "account_settings",
   {
     userId: text("user_id").primaryKey(),
+    /** Who may open the account's public profile. */
+    profileVisibility: text("profile_visibility").$type<ProfileVisibility>().notNull().default("everyone"),
+    /** Whether the public profile lists the pods the account is in. */
+    showPods: boolean("show_pods").notNull().default(true),
     /** Who may see the account's extended stats on its public profile. */
-    statsVisibility: text("stats_visibility").$type<StatsVisibility>().notNull(),
+    statsVisibility: text("stats_visibility").$type<StatsVisibility>().notNull().default("everyone"),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
+    check("account_settings_profile_visibility_valid", sql`${table.profileVisibility} in ('everyone', 'pods')`),
     check(
       "account_settings_stats_visibility_valid",
       sql`${table.statsVisibility} in ('everyone', 'pods', 'private')`,

@@ -142,3 +142,24 @@ export function mapAuthError(error: AuthErrorLike | null | undefined): AuthProbl
 export function errorsForProblem(problem: AuthProblem): AuthErrors {
   return problem.field ? { [problem.field]: problem.message } : { form: problem.message };
 }
+
+/**
+ * The sign-in service's refusal of a new password, in plain words. One code
+ * means two things there: at a change of password, INVALID_PASSWORD says the
+ * current password is not right.
+ */
+export function passwordChangeMessage(error: AuthErrorLike | null | undefined): string {
+  if (!error) return mapAuthError(error).message;
+  switch (error.code) {
+    case "PASSWORD_TOO_SHORT":
+      return `Use at least ${LIMITS.passwordMin} characters.`;
+    case "PASSWORD_TOO_LONG":
+      return `Use at most ${LIMITS.passwordMax} characters.`;
+    case "INVALID_PASSWORD":
+      return "The current password is not right.";
+    case "CREDENTIAL_ACCOUNT_NOT_FOUND":
+      return "This account has no password to change: it signs in another way.";
+    default:
+      return mapAuthError(error).message;
+  }
+}

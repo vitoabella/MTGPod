@@ -14,10 +14,12 @@ import { DEMO_GAMES, DEMO_PLAYERS, DEMO_POD } from "@/lib/demo";
 const DEMO_PROFILES = new Map<string, PublicProfile>();
 
 /**
- * The demo account that keeps its extended stats to itself, so the demo shows
- * a profile with them and one without. Its visitor is never signed in, so
- * "only me" and "my pods" read the same here.
+ * What three of the demo's sample accounts chose in Settings, so the demo
+ * shows each state a profile can be in. Its visitor is never signed in, so a
+ * profile open only to its pods is closed to them.
  */
+const DEMO_CLOSED_PROFILES = new Set(["maya#meren"]);
+const DEMO_HIDDEN_PODS = new Set(["priya#the_archivist"]);
 const DEMO_PRIVATE_STATS = new Set(["theo#rhys"]);
 
 for (const player of DEMO_PLAYERS) {
@@ -30,8 +32,10 @@ for (const player of DEMO_PLAYERS) {
   // of a lifetime and the record in the pod are the same.
   const record = recordOf(computePlayerOverview(player, DEMO_PLAYERS, DEMO_GAMES));
   const accountId = progress.accountId;
-  const hidden = DEMO_PRIVATE_STATS.has(normalizeAccountId(accountId));
-  DEMO_PROFILES.set(normalizeAccountId(accountId), {
+  const key = normalizeAccountId(accountId);
+  const hiddenStats = DEMO_PRIVATE_STATS.has(key);
+  const hiddenPods = DEMO_HIDDEN_PODS.has(key);
+  DEMO_PROFILES.set(key, {
     identity: {
       displayName: parts.displayName,
       hashtag: parts.hashtag,
@@ -40,15 +44,24 @@ for (const player of DEMO_PLAYERS) {
     progress,
     card: player.card ?? DEFAULT_PLAYER_CARD,
     totals: record,
-    extendedStats: !hidden,
-    // As the API does for a visitor who may not see them, the pod comes without its record.
-    pods: [{ pod: DEMO_POD, player, players: DEMO_PLAYERS, record: hidden ? null : record }],
+    extendedStats: !hiddenStats,
+    podsShown: !hiddenPods,
+    // As the API does for a visitor who may not see them, a pod comes without
+    // its record, or not at all.
+    pods: hiddenPods
+      ? []
+      : [{ pod: DEMO_POD, player, players: DEMO_PLAYERS, record: hiddenStats ? null : record }],
   });
 }
 
 /** The demo public profile at an address's two names, matched ignoring case. */
 export function demoPublicProfile(displayName: string, hashtag: string): PublicProfile | null {
   return DEMO_PROFILES.get(normalizeAccountId(`${displayName}#${hashtag}`)) ?? null;
+}
+
+/** True when the visitor of the demo, who is never signed in, may open this demo profile. */
+export function demoProfileIsOpen(displayName: string, hashtag: string): boolean {
+  return !DEMO_CLOSED_PROFILES.has(normalizeAccountId(`${displayName}#${hashtag}`));
 }
 
 /** The demo pod's public profile address for an account's two names. */

@@ -3,16 +3,19 @@ import { Link, useParams } from "react-router";
 
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { PublicProfileView } from "@/components/public-profile-view";
+import { RestrictedProfileScreen } from "@/components/restricted-profile";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { ErrorPanel, LoadingPanel, MissingScreen } from "@/components/status-panels";
 import { api, isApiRequestError, messageForError } from "@/lib/api";
+import { useSession } from "@/lib/auth-client";
 import { accentStyle } from "@/lib/pod-skin";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { useReducedMotion } from "@/lib/use-reduced-motion";
 import { hashtagForDisplay, titleForAccount } from "@shared/account-name";
 import type { PublicProfile } from "@shared/public-profile";
+import { publicProfilePath } from "@shared/public-profile";
 
-type ProfileStatus = "loading" | "ready" | "missing" | "error";
+type ProfileStatus = "loading" | "ready" | "missing" | "restricted" | "error";
 
 /** The accent every profile wears: the look the design starts with. */
 const PROFILE_ACCENT = "gold";
@@ -26,6 +29,7 @@ export function PublicProfilePage() {
   const params = useParams<{ displayName: string; hashtag: string }>();
   const displayName = params.displayName ?? "";
   const hashtag = params.hashtag ?? "";
+  const { data: session, isPending: sessionPending } = useSession();
   const reducedMotion = useReducedMotion();
 
   const [status, setStatus] = useState<ProfileStatus>("loading");
@@ -56,6 +60,11 @@ export function PublicProfilePage() {
           setStatus("missing");
           return;
         }
+        // The account keeps this profile from this visitor, who is told so and shown nothing else.
+        if (isApiRequestError(error) && error.code === "private_profile") {
+          setStatus("restricted");
+          return;
+        }
         setPageError(messageForError(error));
         setStatus("error");
       }
@@ -84,6 +93,15 @@ export function PublicProfilePage() {
           to find a pod, or open the demo pod to see how a profile reads.
         </p>
       </MissingScreen>
+    );
+  }
+
+  if (status === "restricted") {
+    return (
+      <RestrictedProfileScreen
+        signedOut={!sessionPending && !session?.user}
+        openAfterSignIn={publicProfilePath(displayName, hashtag)}
+      />
     );
   }
 

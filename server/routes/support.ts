@@ -47,6 +47,9 @@ export const conflict = (c: Context, error = "That name is already taken.") =>
 export const privateGames = (c: Context) =>
   fail(c, 403, "private_games", "This pod's game log is visible only to its owner and members.");
 
+export const privateProfile = (c: Context) =>
+  fail(c, 403, "private_profile", "This profile is open only to its account and to the players in its pods.");
+
 export const scryfallUnavailable = (c: Context) =>
   fail(c, 503, "scryfall_unavailable", "Commanders can't be looked up right now.");
 

@@ -2,10 +2,11 @@ import { Link, useParams } from "react-router";
 
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { PublicProfileView } from "@/components/public-profile-view";
+import { RestrictedProfileScreen } from "@/components/restricted-profile";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { MissingScreen } from "@/components/status-panels";
 import { Button } from "@/components/ui/button";
-import { demoPublicProfile } from "@/lib/demo-profile";
+import { demoProfileIsOpen, demoPublicProfile } from "@/lib/demo-profile";
 import { accentStyle } from "@/lib/pod-skin";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { useReducedMotion } from "@/lib/use-reduced-motion";
@@ -39,6 +40,26 @@ export function DemoProfilePage() {
           to start again.
         </p>
       </MissingScreen>
+    );
+  }
+
+  // A sample account keeps its profile to the players in its pods, and nobody is signed in to the demo.
+  if (!demoProfileIsOpen(params.displayName ?? "", params.hashtag ?? "")) {
+    return (
+      <RestrictedProfileScreen
+        signedOut={false}
+        account={false}
+        actions={
+          <Button variant="pixel" size="lg" className="h-11 px-4 md:h-10" asChild>
+            <Link to="/demo">Open the demo pod</Link>
+          </Button>
+        }
+      >
+        <p>
+          {profile.identity.displayName} keeps this profile to the players in the demo pod. The demo never signs
+          anyone in, so it stays closed here.
+        </p>
+      </RestrictedProfileScreen>
     );
   }
 

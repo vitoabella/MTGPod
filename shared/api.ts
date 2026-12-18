@@ -737,11 +737,15 @@ export const STATS_VISIBILITIES = ["everyone", "pods", "private"] as const;
 
 export type StatsVisibility = (typeof STATS_VISIBILITIES)[number];
 
-/** What an account's settings are until the account changes them. */
-export const DEFAULT_STATS_VISIBILITY: StatsVisibility = "everyone";
-
 /** The signed-in account's settings. */
 export type AccountSettings = {
+  /**
+   * Who may open the account's public profile: `everyone`, or `pods`, only
+   * the accounts that play in one of its pods.
+   */
+  profileVisibility: ProfileVisibility;
+  /** Whether the public profile lists the pods the account is in, for everyone but the account itself. */
+  showPods: boolean;
   /**
    * Who may see the account's extended stats: `everyone`; `pods`, only the
    * accounts that play in one of its pods; or `private`, only the account
@@ -750,15 +754,28 @@ export type AccountSettings = {
   statsVisibility: StatsVisibility;
 };
 
+/**
+ * Who may open an account's public profile. The account itself may always
+ * open it.
+ */
+export const PROFILE_VISIBILITIES = ["everyone", "pods"] as const;
+
+export type ProfileVisibility = (typeof PROFILE_VISIBILITIES)[number];
+
+/** What an account's settings are until the account changes them. */
+export const DEFAULT_ACCOUNT_SETTINGS: Readonly<AccountSettings> = {
+  profileVisibility: "everyone",
+  showPods: true,
+  statsVisibility: "everyone",
+};
+
 /** The signed-in account's settings. */
 export type MySettingsResponse = {
   settings: AccountSettings;
 };
 
-/** A change to the signed-in account's settings. */
-export type UpdateMySettingsRequest = {
-  statsVisibility: StatsVisibility;
-};
+/** A change to the signed-in account's settings: all of them, saved together. */
+export type UpdateMySettingsRequest = AccountSettings;
 
 /** The account's settings after a change. */
 export type UpdateMySettingsResponse = {
@@ -795,6 +812,11 @@ export type ApiErrorCode =
   | "sign_in_required"
   /** The visitor is signed in but may not do this. */
   | "not_allowed"
+  /**
+   * The profile is open only to its own account and, while its owner chose
+   * so, to the players in its pods, and the caller is neither.
+   */
+  | "private_profile"
   /** The personal link for claiming a name is missing or no longer valid. */
   | "invalid_claim_link";
 
