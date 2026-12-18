@@ -2,6 +2,7 @@ import { Pool } from "pg";
 import { betterAuth } from "better-auth";
 import { APIError } from "better-auth/api";
 import { drizzle } from "drizzle-orm/node-postgres";
+import { randomBytes } from "node:crypto";
 
 import { ACCOUNT_HASHTAG_HEADER } from "../shared/api";
 import { displayNameProblem, hashtagProblem } from "../shared/account-name";
@@ -19,6 +20,11 @@ const pool = new Pool({ connectionString: databaseUrl });
 // connection the account itself is created on.
 const orm = drizzle({ client: pool, schema });
 
+/** A new account's id, where the sign-up step below needs it before the sign-in service would make one. */
+function newAccountId(): string {
+  return randomBytes(16).toString("hex");
+}
+
 // Keep this file at server/auth.ts and export `auth`: the Better Auth CLI
 // (`bunx auth migrate`) looks for it here.
 export const auth = betterAuth({
@@ -35,6 +41,11 @@ export const auth = betterAuth({
          * The sign-up form sends its hashtag name in a header. Recording it
          * before the user row is written lets the unique index on the ID refuse
          * a second account racing for the same ID; the account is never created.
+         *
+         * The sign-in service gives an account its id only as it writes that
+         * row, which is after this step, and the row of names needs the id. So
+         * the id is made here and handed over with the names: the service then
+         * writes the account under the id the names were saved with.
          */
         before: async (user, context) => {
           const hashtag = context?.headers?.get(ACCOUNT_HASHTAG_HEADER)?.trim() ?? "";
@@ -46,7 +57,8 @@ export const auth = betterAuth({
             });
           }
 
-          const written = await writeAccountName(orm, user.id, user.name, hashtag);
+          const id = typeof user.id === "string" && user.id.length > 0 ? user.id : newAccountId();
+          const written = await writeAccountName(orm, id, user.name, hashtag);
           if (written === "taken") {
             throw new APIError("CONFLICT", {
               message: "That account ID is taken. Try another.",
@@ -54,7 +66,7 @@ export const auth = betterAuth({
             });
           }
 
-          return { data: user };
+          return { data: { ...user, id } };
         },
       },
     },
