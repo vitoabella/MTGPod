@@ -2,10 +2,15 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 
 import { SiteFooter, SiteHeader } from "@/components/site-header";
+import { SeasonStrip } from "@/components/season-strip";
 import { LoadingPanel } from "@/components/status-panels";
 import { Button } from "@/components/ui/button";
 import { useSession } from "@/lib/auth-client";
+import { ACCENT_BORDER, ACCENT_TEXT, accentStyle } from "@/lib/pod-skin";
 import { saveOwnerKey, readOwnerToken } from "@/lib/owner-key";
+import { currentSeasonLook, seasonTitle } from "@/lib/season-look";
+import { useSite } from "@/lib/site";
+import { cn } from "@/lib/utils";
 import { parsePodReference, podPath } from "@/lib/pod-view";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { LeaderboardPage } from "@/pages/leaderboard-page";
@@ -43,6 +48,9 @@ function FrontDoor() {
   const [reference, setReference] = useState("");
   const [error, setError] = useState<string | null>(null);
   const season = currentSeason();
+  // The look of the season that is running, when the administrator gave it one.
+  const { site } = useSite();
+  const look = currentSeasonLook(site.seasons);
 
   useDocumentTitle("MTGPod · Commander games, kept season by season");
 
@@ -64,8 +72,13 @@ function FrontDoor() {
   }
 
   return (
-    <div className="flex min-h-dvh flex-col bg-background text-foreground">
+    <div
+      className="flex min-h-dvh flex-col bg-background text-foreground"
+      style={accentStyle(look?.accent ?? "gold")}
+    >
       <SiteHeader demo />
+      {/* While the running season has a look, the front door wears its scene above its title. */}
+      {look ? <SeasonStrip scene={look.scene} /> : null }
 
       <main id="content" className="mx-auto w-full max-w-6xl flex-1 px-4 py-10 md:px-6 md:py-16">
         <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-14">
@@ -128,9 +141,10 @@ function FrontDoor() {
           </div>
 
           <aside className="min-w-0">
-            <div className="border-2 border-foreground p-4">
-              <h2 className={LABEL}>This season</h2>
-              <p className="mt-2 font-display text-3xl leading-none">{season.label}</p>
+            {/* With a look for the running season, the panel is framed in its color scheme; without one, as before. */}
+            <div className={cn("border-2 p-4", look ? ACCENT_BORDER : "border-foreground")}>
+              <h2 className={cn(LABEL, look && ACCENT_TEXT)}>This season</h2>
+              <p className="mt-2 font-display text-3xl leading-none">{seasonTitle(season, site.seasons)}</p>
               <p className="mt-3 text-[15px] leading-relaxed text-ink-soft">
                 Seasons are fixed on the calendar: January–April, May–August and September–December. Each one keeps its
                 own standings and its own games.

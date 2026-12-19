@@ -29,6 +29,7 @@ export const EMPTY_SITE: SiteResponse = {
   fonts: [],
   pictures: [],
   pixelIcons: [],
+  seasons: [],
 };
 
 /** The uploaded picture standing in for a picture icon, as the address the page loads it from, or null. */

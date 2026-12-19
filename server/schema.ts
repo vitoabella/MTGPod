@@ -504,6 +504,34 @@ export const sitePixelIcons = pgTable(
   (table) => [check("site_pixel_icons_cells_array", sql`jsonb_typeof(${table.cells}) = 'array'`)],
 );
 
+/**
+ * The seasons the administrator set up: a number, and the look (one color
+ * scheme and one scene) that dresses the front door and the Pods board while
+ * the season runs. The calendar of the seasons stays in shared/season.ts; a
+ * season with no row here has no number and no look.
+ */
+export const siteSeasons = pgTable(
+  "site_seasons",
+  {
+    /** The season's id, the month it starts in as YYYY-MM. */
+    id: text("id").primaryKey(),
+    number: integer("number").notNull().unique(),
+    accent: text("accent").$type<PodAccent>().notNull(),
+    scene: text("scene").$type<BannerScene>().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    // A season starts in January, May or September.
+    check("site_seasons_id_valid", sql`${table.id} ~ '^[0-9]{4}-(01|05|09)$'`),
+    check("site_seasons_number_positive", sql`${table.number} >= 1`),
+    check("site_seasons_accent_valid", sql`${table.accent} in ('gold', 'white', 'blue', 'black', 'red', 'green')`),
+    check(
+      "site_seasons_scene_valid",
+      sql`${table.scene} in ('void', 'plains', 'island', 'swamp', 'mountain', 'forest', 'city')`,
+    ),
+  ],
+);
+
 export type PodRow = typeof pods.$inferSelect;
 export type PlayerRow = typeof players.$inferSelect;
 export type CommanderRow = typeof commanders.$inferSelect;

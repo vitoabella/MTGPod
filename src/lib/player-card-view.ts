@@ -20,8 +20,10 @@ import type {
   PlayerCard,
   PlayerSummary,
   PodAccent,
+  SeasonLook,
 } from "@shared/api";
 import { DEFAULT_PLAYER_CARD } from "@shared/api";
+import { seasonIdForDate } from "@/lib/season-view";
 import { accountIdForDisplay, titleForAccountId } from "@shared/account-name";
 import { levelFor, titleFor } from "@shared/level";
 import type { PublicProfile } from "@shared/public-profile";
@@ -113,9 +115,22 @@ export function claimedPlayerCard(player: PlayerSummary, accent: PodAccent): Pla
 }
 
 /**
+ * The season an unclaimed name's card belongs to: the number of the season
+ * its first game was played in, when the administrator numbered that season.
+ * A name with no game, or one whose season has no number, belongs to the
+ * first season.
+ */
+export function firstSeasonOf(player: Pick<PlayerSummary, "firstPlayedOn">, seasons: readonly SeasonLook[]): number {
+  const seasonId = player.firstPlayedOn ? seasonIdForDate(player.firstPlayedOn) : null;
+  const look = seasonId ? seasons.find((season) => season.id === seasonId) : null;
+  return look?.number ?? FIRST_SEASON;
+}
+
+/**
  * The card of a name nobody has claimed yet: what the pod alone knows about
  * it. `record` is its record in this pod, `trophies` how many it earned here
- * and `points` the trophy points it counts for here.
+ * and `points` the trophy points it counts for here. `season` is the number
+ * of the season the name first played in, shown on its set symbol.
  */
 export function unclaimedPlayerCard(
   player: Pick<PlayerSummary, "name">,
@@ -123,6 +138,7 @@ export function unclaimedPlayerCard(
   trophies: number,
   points: number,
   accent: PodAccent,
+  season: number = FIRST_SEASON,
 ): PlayerCardView {
   return {
     claimed: false,
@@ -136,7 +152,7 @@ export function unclaimedPlayerCard(
     trophies,
     art: "void",
     avatar: null,
-    symbol: { kind: "core", season: FIRST_SEASON },
+    symbol: { kind: "core", season },
     frame: COLORLESS_FRAME,
     accent,
   };

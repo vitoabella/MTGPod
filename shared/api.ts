@@ -304,6 +304,12 @@ export type PlayerSummary = {
    * when nobody has claimed it: an unclaimed name carries no level.
    */
   progress: PlayerProgress | null;
+  /**
+   * The date of the first game this name sat down for in its pod, as
+   * YYYY-MM-DD, or null before its first game. It says which season an
+   * unclaimed name's card belongs to.
+   */
+  firstPlayedOn?: string | null;
 };
 
 export type GamePlayer = {
@@ -922,6 +928,8 @@ export type SiteResponse = {
   pictures: SitePicture[];
   /** The uploaded pixel icons standing in for the app's own glyphs and card symbols. */
   pixelIcons: SitePixelIcon[];
+  /** The seasons the administrator set up, oldest first. A season that is not here has no number and no look. */
+  seasons: SeasonLook[];
 };
 
 /**
@@ -942,6 +950,7 @@ export type AdminSiteResponse = {
   fonts: SiteFont[];
   pictures: SitePicture[];
   pixelIcons: SitePixelIcon[];
+  seasons: SeasonLook[];
 };
 
 /** The font after it was uploaded, or null for the slot after it was removed. */
@@ -982,6 +991,32 @@ export type UploadPixelIconRequest = {
 /** The pixel icon after it was saved, or null for the slot after it was removed. */
 export type AdminPixelIconResponse = {
   icon: SitePixelIcon | null;
+};
+
+/**
+ * A season the administrator set up: its number, and the look that dresses
+ * the front door and the Pods board while it runs. Seasons keep the fixed
+ * calendar of `shared/season.ts`; `id` is a season's id, such as "2026-09".
+ */
+export type SeasonLook = {
+  id: string;
+  /** The season's number, unique among the seasons that are set up. */
+  number: number;
+  accent: PodAccent;
+  scene: BannerScene;
+  updatedAt: string;
+};
+
+/** A SetSeasonRequest: a season's number and its look. Null removes the season's setup. */
+export type SetSeasonRequest = {
+  number: number;
+  accent: PodAccent;
+  scene: BannerScene;
+} | null;
+
+/** The season after it was set up, or null after its setup was removed. */
+export type AdminSeasonResponse = {
+  season: SeasonLook | null;
 };
 
 /** How many days the site's recent figures cover. */
@@ -1276,4 +1311,6 @@ export const API = {
   adminPicture: (slot: string) => `${API.adminSite()}/pictures/${encodeURIComponent(slot)}`,
   /** `adminPixelIcon(slot)` answers PUT (`UploadPixelIconRequest`) and DELETE with `AdminPixelIconResponse`. */
   adminPixelIcon: (slot: string) => `${API.adminSite()}/pixel-icons/${encodeURIComponent(slot)}`,
+  /** `adminSeason(id)` answers PUT (`SetSeasonRequest`) and DELETE with `AdminSeasonResponse`. `id` is a season's id, such as "2026-09". */
+  adminSeason: (id: string) => `${API.adminSite()}/seasons/${encodeURIComponent(id)}`,
 } as const;

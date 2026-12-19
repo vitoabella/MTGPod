@@ -572,6 +572,19 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
       return [...new Set([...gameRows.values()].filter((game) => game.podId === podId).map((game) => game.playedOn))];
     },
 
+    async firstPlayedOnByPlayer(podId) {
+      // The same grouped count the Drizzle store makes.
+      const first = new Map<string, string>();
+      for (const game of gameRows.values()) {
+        if (game.podId !== podId) continue;
+        for (const seat of game.table) {
+          const known = first.get(seat.playerId);
+          if (known === undefined || game.playedOn < known) first.set(seat.playerId, game.playedOn);
+        }
+      }
+      return first;
+    },
+
     async commandersByIds(ids) {
       return [...new Set(ids)]
         .map((id) => commanderRows.get(id))

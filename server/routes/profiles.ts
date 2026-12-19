@@ -108,7 +108,8 @@ export function createPublicProfileRoutes(deps: RouteDeps) {
       ]);
       const savedCards = await accountCardsFor(store, roster);
       const progress = await accountProgressFor(store, deps.accounts, roster);
-      const players = roster.map((entry) => buildPlayerSummary(entry, cards, savedCards, progress));
+      const firstPlayedOn = await store.firstPlayedOnByPlayer(pod.id);
+      const players = roster.map((entry) => buildPlayerSummary(entry, cards, savedCards, progress, firstPlayedOn));
       const summary = players.find((entry) => entry.id === player.id);
       if (!summary) continue;
 

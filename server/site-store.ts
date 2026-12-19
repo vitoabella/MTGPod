@@ -6,9 +6,9 @@
  * The Drizzle implementation lives here; tests use the in-memory one, which
  * keeps the same promises and never touches a database.
  */
-import { desc, eq } from "drizzle-orm";
+import { asc, desc, eq } from "drizzle-orm";
 
-import type { SiteAnnouncement } from "../shared/api";
+import type { BannerScene, PodAccent, SiteAnnouncement } from "../shared/api";
 import type {
   FontFormat,
   FontSlot,
@@ -17,7 +17,7 @@ import type {
 } from "../shared/site";
 import { NO_SITE_SWITCHES, type SiteSwitches } from "../shared/site";
 import type { Database } from "./db";
-import { siteAdmins, siteFonts, sitePictures, sitePixelIcons, siteSettings } from "./schema";
+import { siteAdmins, siteFonts, sitePictures, sitePixelIcons, siteSeasons, siteSettings } from "./schema";
 
 export type StoredAdministrator = {
   userId: string;
@@ -73,7 +73,23 @@ export interface SiteStore {
   setPixelIcon(icon: StoredPixelIcon): Promise<StoredPixelIcon>;
   /** Removes a slot's pixel icon. False when there was none. */
   removePixelIcon(slot: PixelIconSlot): Promise<boolean>;
+
+  /** Every season that is set up, oldest first. */
+  seasons(): Promise<StoredSeason[]>;
+  /** Sets up a season, or changes its setup: its number and its look. */
+  setSeason(season: StoredSeason): Promise<StoredSeason>;
+  /** Removes a season's setup. False when it had none. */
+  removeSeason(id: string): Promise<boolean>;
 }
+
+/** A season as it is stored: its number and its look. The calendar itself stays in shared/season.ts. */
+export type StoredSeason = {
+  id: string;
+  number: number;
+  accent: PodAccent;
+  scene: BannerScene;
+  updatedAt: Date;
+};
 
 /** An uploaded picture as it is stored. */
 export type StoredPicture = {
@@ -253,6 +269,29 @@ export function createSiteStore(db: Database): SiteStore {
       const removed = await db.delete(sitePixelIcons).where(eq(sitePixelIcons.slot, slot)).returning();
       return removed.length > 0;
     },
+    async seasons() {
+      return db.select().from(siteSeasons).orderBy(asc(siteSeasons.id));
+    },
+    async setSeason(season) {
+      const values = {
+        id: season.id,
+        number: season.number,
+        accent: season.accent,
+        scene: season.scene,
+        updatedAt: season.updatedAt,
+      };
+      const [row] = await db
+        .insert(siteSeasons)
+        .values(values)
+        .onConflictDoUpdate({ target: siteSeasons.id, set: values })
+        .returning();
+      if (!row) throw new Error("The season was not saved.");
+      return row;
+    },
+    async removeSeason(id) {
+      const removed = await db.delete(siteSeasons).where(eq(siteSeasons.id, id)).returning();
+      return removed.length > 0;
+    },
   };
 }
 
@@ -310,6 +349,7 @@ export function createMemorySiteStore(): SiteStore {
   const fonts = new Map<FontSlot, StoredFont>();
   const pictures = new Map<PictureIconSlot, StoredPicture>();
   const pixelIcons = new Map<PixelIconSlot, StoredPixelIcon>();
+  const seasons = new Map<string, StoredSeason>();
 
   return {
     async listAdministrators() {
@@ -396,6 +436,17 @@ export function createMemorySiteStore(): SiteStore {
     },
     async removePixelIcon(slot) {
       return pixelIcons.delete(slot);
+    },
+    async seasons() {
+      return [...seasons.values()].sort((first, second) => first.id.localeCompare(second.id));
+    },
+    async setSeason(season) {
+      const stored: StoredSeason = { ...season };
+      seasons.set(season.id, stored);
+      return { ...stored };
+    },
+    async removeSeason(id) {
+      return seasons.delete(id);
     },
   };
 }

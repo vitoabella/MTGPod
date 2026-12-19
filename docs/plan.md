@@ -284,8 +284,8 @@ Left as they were, for the owner to decide:
 
 ## Phase 9: Site administration
 
-Status: being built, started on 19 December 2026. Steps 1 to 8 are built;
-the other steps follow in the order below.
+Status: being built, started on 19 December 2026. Steps 1 to 9 are built;
+step 10 follows below.
 
 The site's administration stands apart from any one pod and is open to the
 site's administrators only. The owner's decisions of 19 December 2026:
@@ -418,7 +418,27 @@ The steps, in the order they are built:
      stamped in one ink where the app stamps a glyph.
    - **Never replaced:** the 22 trophy motifs, the Mana and Keyrune symbols
      and the Google mark are listed for viewing only.
-9. **Seasons:** their numbers and their look.
+9. **Seasons (built):** seasons keep the fixed calendar. In the Seasons
+   section of the Admin page the administrator gives a season a number and a
+   look, one color scheme and one scene. The page offers the two seasons
+   before the one running now, that one, the two after it, and any other
+   season that is already set up; it suggests the next free number. A number
+   belongs to one season, and the table itself refuses a second season with
+   the same number. The setups are the rows of the `site_seasons` table.
+   - **Numbers:** a season that has one is named by it in the season
+     switchers of a pod's page ("Season 3 · Sep–Dec 2026"), in the countdown
+     ("Season 3 ends in"), on the front door and on the Pods board. A season
+     with no number keeps its calendar name.
+   - **The look:** while a season with a look is running, the front door and
+     the Pods board show its scene as a strip under the top bar, drawn at a
+     whole number of pixels a cell, and take its color scheme in the accents
+     that frame the board's choices. A season that is not set up leaves both
+     pages as they were. Pod pages and account pages are not dressed by it.
+   - **Unclaimed cards:** a card for a name nobody has claimed shows the
+     number of the season the name first played in on its set symbol. A name
+     with no game, or one whose first season has no number, shows the first
+     season, as before. The API now tells each name the date of its first
+     game in its pod.
 10. **Viewing:** the three galleries, open to the administrator on the live
     site.
 

@@ -63,8 +63,9 @@ export function createMeRoutes(deps: RouteDeps) {
       ]);
       const savedCards = await accountCardsFor(store, roster);
       const progress = await accountProgressFor(store, deps.accounts, roster);
+      const firstPlayedOn = await store.firstPlayedOnByPlayer(pod.id);
 
-      const players = roster.map((entry) => buildPlayerSummary(entry, cards, savedCards, progress));
+      const players = roster.map((entry) => buildPlayerSummary(entry, cards, savedCards, progress, firstPlayedOn));
       const summary = player ? players.find((entry) => entry.id === player.id) : undefined;
       items.push({
         pod: await buildPodSummary(store, pod, now()),

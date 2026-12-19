@@ -1,9 +1,9 @@
 import { Hono } from "hono";
 
-import type { SiteFont, SitePicture, SitePixelIcon, SiteResponse } from "../../shared/api";
+import type { SeasonLook, SiteFont, SitePicture, SitePixelIcon, SiteResponse } from "../../shared/api";
 import { FONT_CONTENT_TYPES, siteOptionsOf, type FontFormat, type FontSlot } from "../../shared/site";
 import { isPictureIconSlot } from "../../shared/site";
-import type { SiteStore, StoredFont, StoredPicture } from "../site-store";
+import type { SiteStore, StoredFont, StoredPicture, StoredSeason } from "../site-store";
 
 /** A stored font as the pages read it: everything but the bytes, which have their own address built from the id. */
 export function siteFontOf(font: StoredFont): SiteFont {
@@ -39,6 +39,17 @@ export function sitePixelIconOf(icon: {
   return { slot: icon.slot as SitePixelIcon["slot"], cells: icon.cells.map((row) => [...row]), updatedAt: icon.updatedAt.toISOString() };
 }
 
+/** A season's setup as the pages read it. */
+export function seasonLookOf(season: StoredSeason): SeasonLook {
+  return {
+    id: season.id,
+    number: season.number,
+    accent: season.accent,
+    scene: season.scene,
+    updatedAt: season.updatedAt.toISOString(),
+  };
+}
+
 /** True when the slot is one of the app's two text fonts. */
 export function isFontSlot(value: string): value is FontSlot {
   return value === "display" || value === "body";
@@ -63,18 +74,21 @@ export function createSiteRoutes({ site }: { site: SiteStore }) {
   const app = new Hono();
 
   app.get("/site", async (c) => {
-    const [switches, fonts, pictures, pixelIcons] = await Promise.all([
+    const [announcement, switches, fonts, pictures, pixelIcons, seasons] = await Promise.all([
+      site.announcement(),
       site.switches(),
       site.fonts(),
       site.pictures(),
       site.pixelIcons(),
+      site.seasons(),
     ]);
     const body: SiteResponse = {
-      announcement: await site.announcement(),
+      announcement,
       options: siteOptionsOf(switches),
       fonts: fonts.map(siteFontOf),
       pictures: pictures.map(sitePictureOf),
       pixelIcons: pixelIcons.map(sitePixelIconOf),
+      seasons: seasons.map(seasonLookOf),
     };
     return c.json(body);
   });

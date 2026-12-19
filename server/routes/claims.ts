@@ -55,7 +55,8 @@ export function createClaimRoutes(deps: RouteDeps) {
     const cards = await commanderCards(deps.commanders, commanderIdsInPlayers([player]));
     const savedCards = await accountCardsFor(deps.store, [player]);
     const progress = await accountProgressFor(deps.store, deps.accounts, [player]);
-    return buildPlayerSummary(player, cards, savedCards, progress);
+    const firstPlayedOn = await deps.store.firstPlayedOnByPlayer(player.podId);
+    return buildPlayerSummary(player, cards, savedCards, progress, firstPlayedOn);
   }
 
   app.get("/pods/:slug/players/:playerId/claim", async (c) => {

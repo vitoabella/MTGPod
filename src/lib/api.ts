@@ -18,6 +18,7 @@ import {
   type AdminPodResponse,
   type AdminPodsResponse,
   type AdminResponse,
+  type AdminSeasonResponse,
   type AdminSiteResponse,
   type AdministratorResponse,
   type ApiError,
@@ -57,6 +58,7 @@ import {
   type SaveGameRequest,
   type SaveGameResponse,
   type SetPodHiddenRequest,
+  type SetSeasonRequest,
   type SiteResponse,
   type UpdateMySettingsRequest,
   type UpdateSiteRequest,
@@ -726,5 +728,10 @@ export const api = {
   /** Removes an uploaded pixel icon, so the app's own stands in again. The contract names no response body. */
   async removePixelIcon(slot: PixelIconSlot, signal?: AbortSignal): Promise<void> {
     await requestBytes<unknown>(API.adminPixelIcon(slot), { method: "DELETE", contentType: "application/json", signal });
+  },
+
+  /** Sets up a season with its number and its look, or removes its setup with null. */
+  setSeason(id: string, setup: SetSeasonRequest, signal?: AbortSignal): Promise<AdminSeasonResponse> {
+    return request<AdminSeasonResponse>(API.adminSeason(id), { method: "PUT", body: setup, signal });
   },
 };

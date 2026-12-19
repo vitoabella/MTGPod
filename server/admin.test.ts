@@ -8,6 +8,7 @@ import type {
   AdminPodResponse,
   AdminPodsResponse,
   AdminResponse,
+  AdminSeasonResponse,
   AdminSiteResponse,
   AdministratorResponse,
   ApiError,
@@ -877,6 +878,99 @@ describe("icons", () => {
     expect((await put(app, "/api/admin/site/pictures/logo", png(16, 16), as("vito"), true)).status).toBe(404);
     expect((await put(app, "/api/admin/site/pictures/sound-on", png(16, 16), as("sam"), true)).status).toBe(403);
     expect(await site.pictures()).toEqual([]);
+  });
+});
+
+describe("seasons", () => {
+  const put = (app: ReturnType<typeof createApp>, id: string, body: unknown, headers: Record<string, string>) =>
+    app.request(`/api/admin/site/seasons/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify(body),
+    });
+
+  it("sets up a season with a number and a look, and hands it to every page", async () => {
+    const { app, site } = setup();
+    await site.addAdministrator(USERS.vito.id, NOW);
+
+    const saved = await put(app, "2026-09", { number: 3, accent: "green", scene: "forest" }, as("vito"));
+
+    expect(saved.status).toBe(200);
+    const season = ((await saved.json()) as AdminSeasonResponse).season;
+    expect(season).toMatchObject({ id: "2026-09", number: 3, accent: "green", scene: "forest" });
+
+    await put(app, "2026-05", { number: 2, accent: "blue", scene: "island" }, as("vito"));
+    // A season that is set up again is changed, not added twice.
+    const changed = await put(app, "2026-09", { number: 4, accent: "red", scene: "mountain" }, as("vito"));
+    expect(((await changed.json()) as AdminSeasonResponse).season).toMatchObject({ number: 4, scene: "mountain" });
+
+    const shared = (await (await app.request("/api/site")).json()) as SiteResponse;
+    expect(shared.seasons.map((look) => [look.id, look.number])).toEqual([
+      ["2026-05", 2],
+      ["2026-09", 4],
+    ]);
+  });
+
+  it("gives a number to one season only, and refuses a season that is not on the calendar or a bad setup", async () => {
+    const { app, site } = setup();
+    await site.addAdministrator(USERS.vito.id, NOW);
+    await put(app, "2026-09", { number: 3, accent: "green", scene: "forest" }, as("vito"));
+
+    const taken = await put(app, "2027-01", { number: 3, accent: "gold", scene: "city" }, as("vito"));
+    expect(taken.status).toBe(409);
+    expect((await errorBody(taken)).error).toContain("Season 3 is already Sep–Dec 2026");
+
+    // March is inside a season, but no season starts in it.
+    expect((await put(app, "2026-03", { number: 1, accent: "gold", scene: "city" }, as("vito"))).status).toBe(400);
+    const bad = await put(app, "2027-01", { number: 0, accent: "pink", scene: "moon" }, as("vito"));
+    expect(bad.status).toBe(400);
+    expect(Object.keys((await errorBody(bad)).fields ?? {}).sort()).toEqual(["accent", "number", "scene"]);
+    expect((await site.seasons()).map((season) => season.id)).toEqual(["2026-09"]);
+  });
+
+  it("removes a season's setup with null, and stands behind the gate", async () => {
+    const { app, site } = setup();
+    await site.addAdministrator(USERS.vito.id, NOW);
+    await put(app, "2026-09", { number: 3, accent: "green", scene: "forest" }, as("vito"));
+
+    const removed = await put(app, "2026-09", null, as("vito"));
+    expect(removed.status).toBe(200);
+    expect(((await removed.json()) as AdminSeasonResponse).season).toBeNull();
+    expect((await put(app, "2026-09", null, as("vito"))).status).toBe(404);
+    expect(await site.seasons()).toEqual([]);
+
+    expect((await put(app, "2026-09", { number: 3, accent: "green", scene: "forest" }, {})).status).toBe(401);
+    expect((await put(app, "2026-09", { number: 3, accent: "green", scene: "forest" }, as("sam"))).status).toBe(403);
+  });
+});
+
+describe("a name's first game", () => {
+  it("is the date of its earliest game, and null before the name has played", async () => {
+    const { app, store } = setup();
+    const created = await store.createPod({
+      slug: "first-game-pod",
+      name: "First Game",
+      tagline: null,
+      isPrivate: false,
+      ownerKeyHash: hashOwnerKey("first-game-key"),
+      players: [
+        { name: "Ana", commanderCardId: null },
+        { name: "Ben", commanderCardId: null },
+        { name: "Cyd", commanderCardId: null },
+      ],
+    });
+    const [ana, ben] = created.players;
+    if (!ana || !ben) throw new Error("The roster was not built.");
+    await store.createGame(created.pod.id, gameAt("2026-10-20", [ana.id, ben.id]), null);
+    await store.createGame(created.pod.id, gameAt("2026-09-03", [ana.id, ben.id]), null);
+
+    const roster = (await (await app.request("/api/pods/first-game-pod/players")).json()) as PlayerListResponse;
+
+    expect(roster.players.map((player) => [player.name, player.firstPlayedOn])).toEqual([
+      ["Ana", "2026-09-03"],
+      ["Ben", "2026-09-03"],
+      ["Cyd", null],
+    ]);
   });
 });
 

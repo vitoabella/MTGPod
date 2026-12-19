@@ -340,6 +340,12 @@ export interface Store {
   deleteGame(podId: string, gameId: string): Promise<boolean>;
   /** The distinct days on which this pod recorded games. Seasons follow from these. */
   playedOnDates(podId: string): Promise<string[]>;
+  /**
+   * The date of the first game of each name on the pod's roster that has
+   * played one, by player id, in one grouped query. Names with no game are
+   * left out.
+   */
+  firstPlayedOnByPlayer(podId: string): Promise<Map<string, string>>;
 
   commandersByIds(ids: string[]): Promise<CommanderCard[]>;
   saveCommander(card: CommanderCard): Promise<void>;
@@ -1271,6 +1277,17 @@ export function createStore(db: Database): Store {
         .from(games)
         .where(eq(games.podId, podId));
       return rows.map((row) => row.playedOn);
+    },
+
+    async firstPlayedOnByPlayer(podId) {
+      // One row per seat, joined to its game: the earliest date of each name is its first game.
+      const rows = await db
+        .select({ playerId: gamePlayers.playerId, first: sql<string>`min(${games.playedOn})` })
+        .from(gamePlayers)
+        .innerJoin(games, eq(games.id, gamePlayers.gameId))
+        .where(eq(games.podId, podId))
+        .groupBy(gamePlayers.playerId);
+      return new Map(rows.map((row) => [row.playerId, row.first]));
     },
 
     async commandersByIds(ids) {

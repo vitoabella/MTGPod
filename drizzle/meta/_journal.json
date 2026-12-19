@@ -176,6 +176,13 @@
       "when": 1797714532252,
       "tag": "0024_early_turbo",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797714911481,
+      "tag": "0025_nosy_longshot",
+      "breakpoints": true
     }
   ]
 }

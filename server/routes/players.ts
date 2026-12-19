@@ -39,8 +39,9 @@ export function createPlayerRoutes(deps: RouteDeps) {
     const cards = await commanderCards(deps.commanders, commanderIdsInPlayers(roster));
     const savedCards = await accountCardsFor(store, roster);
     const progress = await accountProgressFor(store, deps.accounts, roster);
+    const firstPlayedOn = await store.firstPlayedOnByPlayer(pod.id);
     const body: PlayerListResponse = {
-      players: roster.map((player) => buildPlayerSummary(player, cards, savedCards, progress)),
+      players: roster.map((player) => buildPlayerSummary(player, cards, savedCards, progress, firstPlayedOn)),
     };
     return c.json(body);
   });
@@ -62,8 +63,9 @@ export function createPlayerRoutes(deps: RouteDeps) {
     ]);
     const savedCards = await accountCardsFor(store, roster);
     const progress = await accountProgressFor(store, deps.accounts, roster);
+    const firstPlayedOn = await store.firstPlayedOnByPlayer(pod.id);
 
-    const players = roster.map((entry) => buildPlayerSummary(entry, cards, savedCards, progress));
+    const players = roster.map((entry) => buildPlayerSummary(entry, cards, savedCards, progress, firstPlayedOn));
     const records = games.map((game) => buildGameRecord(game, cards));
     const summary = players.find((entry) => entry.id === player.id);
     if (!summary) return notFound(c);
@@ -166,7 +168,8 @@ export function createPlayerRoutes(deps: RouteDeps) {
     const cards = await commanderCards(deps.commanders, commanderIdsInPlayers([player]));
     const savedCards = await accountCardsFor(store, [player]);
     const progress = await accountProgressFor(store, deps.accounts, [player]);
-    const body: PlayerResponse = { player: buildPlayerSummary(player, cards, savedCards, progress) };
+    const firstPlayedOn = await store.firstPlayedOnByPlayer(pod.id);
+    const body: PlayerResponse = { player: buildPlayerSummary(player, cards, savedCards, progress, firstPlayedOn) };
     return c.json(body);
   });
 

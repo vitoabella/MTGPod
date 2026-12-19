@@ -7,11 +7,15 @@ import { podTierByNumber, podTierFor, type PodTier } from "@shared/pod-tier";
 import { ClimbScreen } from "@/components/awards/climb-screen";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { Hint } from "@/components/hint";
+import { SeasonStrip } from "@/components/season-strip";
 import { PodBoard, TierRail } from "@/components/pod-board";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { ErrorPanel, LoadingPanel } from "@/components/status-panels";
 import { YourPodStrip } from "@/components/your-pod-strip";
 import { api, messageForError } from "@/lib/api";
+import { ACCENT_BORDER, accentStyle } from "@/lib/pod-skin";
+import { currentSeasonLook } from "@/lib/season-look";
+import { useSite } from "@/lib/site";
 import { useSession } from "@/lib/auth-client";
 import { movementMarkText, readBoardMovement, type BoardMovement } from "@/lib/board-movement";
 import {
@@ -71,6 +75,9 @@ export function LeaderboardPage() {
   const [reload, setReload] = useState(0);
 
   const { data: session, isPending } = useSession();
+  // The look of the season that is running, when the administrator gave it one.
+  const { site } = useSite();
+  const look = currentSeasonLook(site.seasons);
   const signedIn = !isPending && Boolean(session?.user);
   const home = isPending || Boolean(session?.user);
   const [me, setMe] = useState<MeResponse | null>(null);
@@ -129,7 +136,7 @@ export function LeaderboardPage() {
     return () => controller.abort();
   }, [signedIn, reload]);
 
-  const seasonText = leaderboardScopeLabel(scope, response?.seasonId ?? null);
+  const seasonText = leaderboardScopeLabel(scope, response?.seasonId ?? null, site.seasons);
   const pods = useMemo(() => response?.pods ?? [], [response]);
 
   const yourSlugs = useMemo(() => (me?.pods ?? []).map((membership) => membership.pod.slug), [me]);
@@ -173,8 +180,10 @@ export function LeaderboardPage() {
   }, [climb, reduced]);
 
   return (
-    <div className="flex min-h-dvh flex-col bg-background text-foreground">
+    <div className="flex min-h-dvh flex-col bg-background text-foreground" style={accentStyle(look?.accent ?? "gold")}>
       <SiteHeader demo />
+      {/* While the running season has a look, the board wears its scene above its title and its color scheme in its accents. */}
+      {look ? <SeasonStrip scene={look.scene} /> : null}
 
       <main id="content" className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 md:px-6 md:py-12">
         {home ? null : (
@@ -206,7 +215,7 @@ export function LeaderboardPage() {
                     className={cn(
                       SCOPE_BUTTON,
                       selected
-                        ? "border-gold bg-gold/10 text-foreground"
+                        ? cn(ACCENT_BORDER, "bg-[var(--pod-accent-soft)] text-foreground")
                         : "border-border text-ink-soft hover:border-foreground hover:text-foreground",
                     )}
                   >

@@ -10,11 +10,13 @@ import type {
   AdminPodResponse,
   AdminPodsResponse,
   AdminResponse,
+  AdminSeasonResponse,
   AdminSiteResponse,
   Administrator,
   AdministratorResponse,
 } from "../../shared/api";
 import { LIMITS, RECENT_DAYS, isoDateDaysBefore } from "../../shared/api";
+import { seasonById } from "../../shared/season";
 import {
   PICTURE_MAX_BYTES,
   PICTURE_MAX_SIDE,
@@ -28,9 +30,24 @@ import {
   type SiteSwitches,
 } from "../../shared/site";
 import type { StoredPod } from "../store";
-import { isRecord, validateAddAdministratorInput, validateSetPodHiddenInput, validateSiteInput } from "../validation";
+import {
+  isRecord,
+  validateAddAdministratorInput,
+  validateSeasonInput,
+  validateSetPodHiddenInput,
+  validateSiteInput,
+} from "../validation";
 import { healthFacts } from "./health";
-import { isFontSlot, siteFontOf, sitePictureOf, sitePixelIconOf } from "./site";
+import { isFontSlot, seasonLookOf, siteFontOf, sitePictureOf, sitePixelIconOf } from "./site";
+
+/** The season with this id, or null when the id is not one of the fixed calendar's. */
+function seasonByIdOrNull(id: string) {
+  try {
+    return seasonById(id);
+  } catch {
+    return null;
+  }
+}
 import {
   conflict,
   fail,
@@ -149,12 +166,13 @@ export function createAdminRoutes(deps: RouteDeps) {
 
   /** The site's settings, as every route that changes them answers with. */
   async function siteView(): Promise<AdminSiteResponse> {
-    const [announcement, switches, fonts, pictures, pixelIcons] = await Promise.all([
+    const [announcement, switches, fonts, pictures, pixelIcons, seasons] = await Promise.all([
       site.announcement(),
       site.switches(),
       site.fonts(),
       site.pictures(),
       site.pixelIcons(),
+      site.seasons(),
     ]);
     return {
       announcement,
@@ -162,6 +180,7 @@ export function createAdminRoutes(deps: RouteDeps) {
       fonts: fonts.map(siteFontOf),
       pictures: pictures.map(sitePictureOf),
       pixelIcons: pixelIcons.map(sitePixelIconOf),
+      seasons: seasons.map(seasonLookOf),
     };
   }
 
@@ -321,6 +340,38 @@ export function createAdminRoutes(deps: RouteDeps) {
     if (!removed) return notFound(c);
 
     return c.body(null, 204);
+  });
+
+  /**
+   * Sets up a season: its number and its look. A season keeps its place on
+   * the fixed calendar; only what the administrator may decide is stored.
+   * Null in the body removes the season's setup.
+   */
+  app.put("/admin/site/seasons/:id", async (c) => {
+    const admin = await siteAdminFor(c, deps);
+    if ("denied" in admin) return admin.denied;
+
+    const id = c.req.param("id");
+    const season = seasonByIdOrNull(id);
+    if (!season) return invalid(c, { season: "Use a season that starts in January, May or September, such as 2026-09." });
+
+    const draft = validateSeasonInput(await readJson(c));
+    if (!draft.ok) return invalid(c, draft.fields);
+
+    if (draft.value === null) {
+      const removed = await site.removeSeason(id);
+      if (!removed) return notFound(c);
+      const removedBody: AdminSeasonResponse = { season: null };
+      return c.json(removedBody);
+    }
+
+    // A number belongs to one season.
+    const clash = (await site.seasons()).find((other) => other.number === draft.value?.number && other.id !== id);
+    if (clash) return conflict(c, `Season ${clash.number} is already ${seasonByIdOrNull(clash.id)?.label ?? clash.id}.`);
+
+    const saved = await site.setSeason({ id, ...draft.value, updatedAt: deps.now() });
+    const body: AdminSeasonResponse = { season: seasonLookOf(saved) };
+    return c.json(body);
   });
 
   return app;

@@ -720,6 +720,33 @@ export function validateSetPodHiddenInput(body: unknown): Validation<{ hidden: b
   return { ok: true, value: { hidden: body.hidden } };
 }
 
+/** A SetSeasonRequest: a season's number and its look, or null to remove its setup. */
+export function validateSeasonInput(body: unknown): Validation<{ number: number; accent: PodAccent; scene: BannerScene } | null> {
+  if (body === null) return { ok: true, value: null };
+  if (!isRecord(body)) return { ok: false, fields: { body: "Send a JSON object, or null to remove the season's setup." } };
+
+  const fields: FieldErrors = {};
+  if (typeof body.number !== "number" || !Number.isInteger(body.number) || body.number < 1 || body.number > 9999) {
+    fields.number = "Use a whole number from 1 to 9999.";
+  }
+  if (typeof body.accent !== "string" || !(POD_ACCENTS as readonly string[]).includes(body.accent)) {
+    fields.accent = "Choose one of the color schemes.";
+  }
+  if (typeof body.scene !== "string" || !(BANNER_SCENES as readonly string[]).includes(body.scene)) {
+    fields.scene = "Choose one of the places.";
+  }
+  if (Object.keys(fields).length > 0) return { ok: false, fields };
+
+  return {
+    ok: true,
+    value: {
+      number: body.number as number,
+      accent: body.accent as PodAccent,
+      scene: body.scene as BannerScene,
+    },
+  };
+}
+
 /**
  * An UpdateSiteRequest. Only the parts that are present change. The
  * announcement is one paragraph: line breaks become spaces, and text that is
