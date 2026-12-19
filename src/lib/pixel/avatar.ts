@@ -291,6 +291,21 @@ export function avatarEyeInk(skin: CardSkin): string {
   return SKINS[skin].eye;
 }
 
+/**
+ * The cells of a character's eyes, as [column, row] on its grid. A banner
+ * blinks these cells and no others: for most skins the eyes' ink is the
+ * outline's own, so finding the eyes by their color would blink the outline.
+ */
+export function avatarEyeCells(parts: AvatarParts): [number, number][] {
+  const cells: [number, number][] = [];
+  avatarMarks(parts).forEach((row, y) => {
+    row.forEach((mark, x) => {
+      if (mark === "e") cells.push([x, y]);
+    });
+  });
+  return cells;
+}
+
 function emptyGrid(): string[][] {
   return Array.from({ length: AVATAR_HEIGHT }, () => new Array<string>(AVATAR_WIDTH).fill("."));
 }

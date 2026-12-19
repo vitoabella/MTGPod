@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import type { LeaderboardEntry } from "@shared/api";
 import { podTierByNumber, podTierLabel, podTierProgress } from "@shared/pod-tier";
 
-import { LEADERBOARD_MIN_GAMES, placeInTier } from "@/lib/leaderboard-view";
+import { placeInTier } from "@/lib/leaderboard-view";
 import { ordinal } from "@/lib/pod-record-view";
 import { podPath } from "@/lib/pod-view";
 
@@ -38,8 +38,7 @@ export function YourPodStrip({ entry, board, unrankedNames }: YourPodStripProps)
         <p className="mt-2 text-[15px] leading-relaxed text-ink-soft">
           {names
             ? `${names} ${unrankedNames.length === 1 ? "is" : "are"} not on the board yet.`
-            : "You have no pod yet."}{" "}
-          A pod enters the board from its {LEADERBOARD_MIN_GAMES}th recorded game.
+            : "You have no pod yet."}
         </p>
       </section>
     );

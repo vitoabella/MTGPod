@@ -18,7 +18,7 @@ import type { BannerScene, PodAccent } from "@shared/api";
 import type { BadgeInks } from "@/lib/awards/badges";
 import { mirrorRows } from "@/lib/pixel/picture";
 import { glyphCells, type GlyphName } from "@/lib/pixel/glyphs";
-import { avatarColors, avatarEyeInk, type AvatarParts } from "@/lib/pixel/avatar";
+import { avatarColors, avatarEyeCells, type AvatarParts } from "@/lib/pixel/avatar";
 import { PALETTE } from "@/lib/pixel/palette";
 import { COVER_SCALES } from "@/lib/pixel/scale";
 import { ACCENT_APPEARANCE } from "@/lib/pod-skin";
@@ -82,19 +82,28 @@ function penOf(colors: readonly (readonly string[])[]): Pen {
   return pen;
 }
 
-/** A character split into what stays still between blinks and the eyes that blink. */
-function characterLayers(colors: readonly (readonly string[])[], eyeInk: string): { body: Pen; eyes: Pen } {
-  const body = penOf(colors);
-  const eyes = new Pen(body.width, body.height);
-  for (let y = 0; y < body.height; y += 1) {
-    for (let x = 0; x < body.width; x += 1) {
-      if (body.get(x, y) === eyeInk) {
-        eyes.set(x, y, eyeInk);
-        body.clear(x, y);
-      }
-    }
+/**
+ * A character split into what stays still between blinks and the eyes that
+ * blink. The eyes are the cells the character marks as its eyes, not every
+ * cell of the eyes' ink: for most skins that ink is the outline's own, and
+ * the outline stays put while the eyes blink. `mirrored` says the figure has
+ * been turned around, so each eye stands at the other end of its row.
+ */
+function characterLayers(
+  colors: readonly (readonly string[])[],
+  eyes: readonly (readonly [number, number])[],
+  mirrored: boolean,
+): { body: Pen; eyes: Pen } {
+  const body = penOf(mirrored ? mirrorRows(colors) : colors);
+  const layer = new Pen(body.width, body.height);
+  for (const [x, y] of eyes) {
+    const column = mirrored ? body.width - 1 - x : x;
+    const color = body.get(column, y);
+    if (!color) continue;
+    layer.set(column, y, color);
+    body.clear(column, y);
   }
-  return { body, eyes };
+  return { body, eyes: layer };
 }
 
 /** A flat shadow on the row a figure stands on, a little narrower than the figure. */
@@ -181,9 +190,8 @@ export function drawPodBanner(options: {
     const mirrored = options.facing === true && index < figures.length / 2;
 
     if (figure.avatar) {
-      const eye = avatarEyeInk(figure.avatar.skin);
       const colors = avatarColors(figure.avatar, figure.accent);
-      const { body, eyes } = characterLayers(mirrored ? mirrorRows(colors) : colors, eye);
+      const { body, eyes } = characterLayers(colors, avatarEyeCells(figure.avatar), mirrored);
       layers.push(layer(body, eyes, x, y, true, delay));
       return;
     }

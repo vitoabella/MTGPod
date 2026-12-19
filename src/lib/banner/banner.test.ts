@@ -259,6 +259,23 @@ describe("a pod's banner", () => {
     }).layers[0];
     expect(dark?.blink?.map((shape) => shape.color)).toEqual(["#0b0a10"]);
     expect(pale?.blink?.map((shape) => shape.color)).toEqual(["#fffdf0"]);
+    // Only the two eyes blink. The outline shares the dark eyes' ink, and it stays put.
+    const cells = (shapes: ReturnType<Pen["shapes"]> | undefined) =>
+      (shapes ?? []).reduce((sum, shape) => sum + shape.rects.reduce((count, rect) => count + rect.w * rect.h, 0), 0);
+    expect(cells(dark?.blink)).toBe(2);
+    expect(cells(pale?.blink)).toBe(2);
+    expect(dark?.shapes.map((shape) => shape.color)).toContain("#0b0a10");
+    // A figure turned to face its neighbor blinks the eyes at their new place.
+    const turned = drawPodBanner({
+      scene: "plains",
+      figures: [figure("Alex"), figure("Sam")],
+      facing: true,
+      width: 100,
+    }).layers[0];
+    const turnedEyes = turned?.blink?.flatMap((shape) => shape.rects) ?? [];
+    expect(turnedEyes).toHaveLength(2);
+    // Both eyes are on one row, the row of the head they belong to.
+    expect(new Set(turnedEyes.map((rect) => rect.y)).size).toBe(1);
   });
 
   it("floats every question mark above its shadow's head and inside the picture, even in a full roster", () => {

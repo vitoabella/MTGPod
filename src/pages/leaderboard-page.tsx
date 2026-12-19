@@ -241,10 +241,12 @@ export function LeaderboardPage() {
           </div>
         ) : null}
 
-        <p className="mt-4 text-[13px] leading-relaxed text-ink-faint">
-          Only pods with at least {LEADERBOARD_MIN_GAMES} recorded games are listed. A pod enters the board from its
-          fifth game.
-        </p>
+        {/* An empty board states the floor in its own panel, so the note steps aside for it. */}
+        {status === "ready" && pods.length === 0 ? null : (
+          <p className="mt-4 text-[13px] leading-relaxed text-ink-faint">
+            Only pods with at least {LEADERBOARD_MIN_GAMES} recorded games are listed.
+          </p>
+        )}
 
         {loading ? (
           <div className="mt-5">
