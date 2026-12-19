@@ -164,7 +164,7 @@ export function AdminPage() {
           What the whole site shares, which no one pod owns. Every change here takes effect at once, for everyone.
         </p>
 
-        <OverviewSection statistics={admin.statistics} />
+        <OverviewSection statistics={admin.statistics} health={admin.health} />
 
         <AdministratorsSection admin={admin} onReload={readAgain} />
       </main>

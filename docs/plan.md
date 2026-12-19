@@ -284,7 +284,7 @@ Left as they were, for the owner to decide:
 
 ## Phase 9: Site administration
 
-Status: being built, started on 19 December 2026. Steps 1 and 2 are built;
+Status: being built, started on 19 December 2026. Steps 1 to 3 are built;
 the other steps follow in the order below.
 
 The site's administration stands apart from any one pod and is open to the
@@ -333,10 +333,17 @@ The steps, in the order they are built:
    roster, people (the names joined by the account behind them, so a person
    with a name in three pods counts once), accounts and games, and the games
    and people of the last 30 days.
-3. **The record:** every request to the API is kept in memory with its method,
-   its path, its status and how long it took, never with its headers, its query
-   or its body. An error that nothing catches is answered with the API's usual
-   shape and printed to the server's log.
+3. **The record (built):** every request to the API is noted in memory once
+   it is answered, with its method, its path, its status, the time and how
+   long it took. Its headers, its query string and its body are never read,
+   so no owner key or email can be caught in the record. The latest thousand
+   requests and the latest two hundred errors are kept. An error that no
+   route catches is answered with the API's usual error shape and the code
+   `server_error`, kept in the record with its message, and printed to the
+   server's own log. Under the figures, "Running well" shows how long the
+   server has been up, the facts of the health check (the server, the
+   database and the model), the last hour's requests by outcome, the average
+   answer, the five slowest requests and the latest errors.
 4. **Pods:** finding any pod by its name or its address, opening its page, and
    hiding it from the Pods board.
 5. **Announcements.**

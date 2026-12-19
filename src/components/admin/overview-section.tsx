@@ -5,9 +5,10 @@
  */
 import { SectionHeading } from "@/components/section-heading";
 import { Glyph } from "@/components/pixel-glyph";
+import { RunningWell } from "@/components/admin/running-well";
 import type { GlyphName } from "@/lib/pixel/glyphs";
 import { cn } from "@/lib/utils";
-import { LIMITS, type AdminStatistics } from "@shared/api";
+import { LIMITS, type AdminHealth, type AdminStatistics } from "@shared/api";
 
 const LABEL = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft";
 const NUMERAL = "font-display text-5xl leading-none";
@@ -69,8 +70,8 @@ export function StatisticsCells({ statistics }: { statistics: AdminStatistics })
   );
 }
 
-/** The Overview section: the site's figures. */
-export function OverviewSection({ statistics }: { statistics: AdminStatistics }) {
+/** The Overview section: the site's figures, and whether the site is running well. */
+export function OverviewSection({ statistics, health }: { statistics: AdminStatistics; health: AdminHealth }) {
   return (
     <section aria-labelledby="admin-overview-heading" className="mt-8">
       <SectionHeading id="admin-overview-heading">Overview</SectionHeading>
@@ -81,6 +82,7 @@ export function OverviewSection({ statistics }: { statistics: AdminStatistics })
         A pod stands on the board from its {LIMITS.rankedPodGames}th recorded game. A person is the account behind a
         claimed name; a name nobody has claimed counts as a person of its own.
       </p>
+      <RunningWell health={health} />
     </section>
   );
 }

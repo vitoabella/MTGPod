@@ -13,7 +13,9 @@ import {
 import { currentSeason, seasonById, type Season } from "../../shared/season";
 import type { Accounts } from "../accounts";
 import { UnknownCommanderError, type CommanderResolver } from "../commanders";
+import type { Db } from "../db";
 import { ownerKeyMatches } from "../owner-key";
+import type { RequestRecord } from "../record";
 import { ScryfallUnavailableError } from "../scryfall";
 import type { Store, StoredPod } from "../store";
 import type { SiteStore } from "../site-store";
@@ -26,6 +28,12 @@ export type RouteDeps = {
   now: () => Date;
   /** What the whole site shares, such as its administrators. */
   site: SiteStore;
+  /** The database, for the health facts the Admin page shows. */
+  db: Db;
+  /** Whether a model is configured, one of the health facts. */
+  aiConfigured: boolean;
+  /** The record of requests and errors, for the same page. */
+  record: RequestRecord;
 };
 
 export function fail(

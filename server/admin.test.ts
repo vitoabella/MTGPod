@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { AdminResponse, AdministratorResponse, ApiError, MeResponse, SessionUser } from "../shared/api";
 import type { Accounts } from "./accounts";
 import { createApp } from "./app";
+import { createRequestRecord } from "./record";
 import { createMemorySiteStore } from "./site-store";
 import { createMemoryStore } from "./store-memory";
 
@@ -56,14 +57,16 @@ function fakeAccounts(): Accounts {
 function setup() {
   const site = createMemorySiteStore();
   const store = createMemoryStore({ now: () => NOW });
+  const record = createRequestRecord(NOW);
   const app = createApp({
     db: { query: async () => ({ rows: [] }) },
     store,
     site,
+    record,
     accounts: fakeAccounts(),
     now: () => NOW,
   });
-  return { app, site, store };
+  return { app, site, store, record };
 }
 
 const as = (name: keyof typeof USERS) => ({ "x-test-user": name });
@@ -276,6 +279,62 @@ describe("the site's figures", () => {
       recent: { games: 0, people: 0 },
       recentDays: 30,
     });
+  });
+});
+
+describe("the record of requests and errors", () => {
+  it("counts a request that failed once, keeps its error, and answers in the API's usual shape", async () => {
+    const { app, site, store } = setup();
+    await site.addAdministrator(USERS.vito.id, NOW);
+    // A store that cannot answer makes the leaderboard route throw, as a database outage would.
+    store.listPods = async () => {
+      throw new Error("the database closed the connection");
+    };
+    const printed = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    const failed = await app.request("/api/leaderboard", { headers: { "x-owner-key": "a-secret-key" } });
+
+    expect(failed.status).toBe(500);
+    expect(await errorBody(failed)).toEqual({
+      error: "The server failed on that request. Try again.",
+      code: "server_error",
+    });
+    // The error is printed to the server's own log too.
+    expect(printed).toHaveBeenCalledTimes(1);
+    printed.mockRestore();
+
+    const admin = (await (await app.request("/api/admin", { headers: as("vito") })).json()) as AdminResponse;
+    const health = admin.health;
+    expect(health.checks).toEqual({ api: "ok", database: "ok", ai: "not configured" });
+    // A request is noted once it is answered, so the request asking for these figures is not among them yet.
+    expect(health.requests.lastHour).toEqual({ answered: 0, refused: 0, failed: 1 });
+    expect(health.errors).toHaveLength(1);
+    expect(health.errors[0]).toMatchObject({
+      method: "GET",
+      path: "/api/leaderboard",
+      status: 500,
+      message: "the database closed the connection",
+    });
+    // Only the path is kept: the query string, the headers and the body never enter the record.
+    expect(JSON.stringify(health)).not.toContain("a-secret-key");
+  });
+
+  it("refused requests are told apart from failed ones, and an unknown route is a refusal", async () => {
+    const { app, record } = setup();
+
+    await app.request("/api/admin");
+    await app.request("/api/admin", { headers: as("sam") });
+    await app.request("/api/nothing-here?q=private@example.com");
+    await app.request("/api/leaderboard");
+
+    const snapshot = record.snapshot();
+    // The request that asks for the figures is answered before it is noted, so one request has been answered.
+    expect(snapshot.requests.lastHour).toEqual({ answered: 1, refused: 3, failed: 0 });
+    expect(snapshot.errors).toEqual([]);
+    expect(snapshot.requests.slowest.length).toBeLessThanOrEqual(5);
+    // Only the path is kept: the query string never enters the record.
+    expect(JSON.stringify(snapshot)).not.toContain("private@example.com");
+    expect(Object.keys(snapshot.requests.slowest[0] ?? { at: 1 }).sort()).toEqual(["at", "method", "ms", "path", "status"]);
   });
 });
 

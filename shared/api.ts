@@ -807,12 +807,13 @@ export type Administrator = {
   since: string;
 };
 
-/** The site's administration as an administrator sees it: who the administrators are, which one is asking, and the site's figures. */
+/** The site's administration as an administrator sees it: who the administrators are, which one is asking, the site's figures, and whether it is running well. */
 export type AdminResponse = {
   /** The administrator who is asking. */
   me: string;
   administrators: Administrator[];
   statistics: AdminStatistics;
+  health: AdminHealth;
 };
 
 /** An AddAdministratorRequest: the email of the account to appoint. */
@@ -870,6 +871,61 @@ export type AdminStatistics = SiteCounts & {
   recentDays: number;
 };
 
+/** One request the server kept in its record. Headers, the query string and the body are never kept. */
+export type RecordedRequest = {
+  /** When the request was answered. */
+  at: string;
+  method: string;
+  /** The path without its query string. */
+  path: string;
+  status: number;
+  /** How long the answer took, in milliseconds. */
+  ms: number;
+};
+
+/** A request that ended in an error nothing caught. */
+export type RecordedError = RecordedRequest & {
+  /** The error's message. */
+  message: string;
+};
+
+/**
+ * Whether the site is running well, as the Admin page shows it. The record
+ * is held by the running server, so all of it covers the time since the
+ * server last started.
+ */
+export type AdminHealth = {
+  /** When the server started. */
+  startedAt: string;
+  /** For how long the server has been running, in seconds. */
+  uptimeSeconds: number;
+  /** The facts of the health check at the moment of this answer. */
+  checks: {
+    api: "ok";
+    database: "ok" | "unreachable";
+    ai: "configured" | "not configured";
+  };
+  requests: {
+    /** Every request still in the record, which keeps the latest thousand. */
+    total: number;
+    /** The last hour, by how the request ended. */
+    lastHour: {
+      /** Answered with a status under 400. */
+      answered: number;
+      /** Refused with a status from 400 to 499. */
+      refused: number;
+      /** Failed with a status of 500 or more. */
+      failed: number;
+    };
+    /** The average time of the last hour's requests, in milliseconds, or 0 with none. */
+    averageMs: number;
+    /** The five slowest requests of the last hour, slowest first. */
+    slowest: RecordedRequest[];
+  };
+  /** The latest errors nothing caught, newest first. */
+  errors: RecordedError[];
+};
+
 export type ApiErrorCode =
   /** The request body is not valid. `fields` names the problems. */
   | "invalid"
@@ -898,7 +954,9 @@ export type ApiErrorCode =
    */
   | "private_profile"
   /** The personal link for claiming a name is missing or no longer valid. */
-  | "invalid_claim_link";
+  | "invalid_claim_link"
+  /** The server failed on a request. The error stands in the administrator's record. */
+  | "server_error";
 
 /**
  * Keys in `fields` are paths into the request body, for example `playedOn`,

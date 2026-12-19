@@ -7,6 +7,7 @@ import type {
 } from "../../shared/api";
 import { LIMITS, RECENT_DAYS, isoDateDaysBefore } from "../../shared/api";
 import { validateAddAdministratorInput } from "../validation";
+import { healthFacts } from "./health";
 import {
   conflict,
   fail,
@@ -51,6 +52,22 @@ export function createAdminRoutes(deps: RouteDeps) {
     return { ...counts, accounts, recentDays: RECENT_DAYS };
   }
 
+  /** Whether the site is running well: the health check's facts beside the record of requests and errors. */
+  async function health() {
+    const [facts, snapshot] = await Promise.all([healthFacts(deps.db, deps.aiConfigured), deps.record.snapshot()]);
+    const when = (at: number) => new Date(at).toISOString();
+    return {
+      startedAt: snapshot.startedAt,
+      uptimeSeconds: snapshot.uptimeSeconds,
+      checks: facts.checks,
+      requests: {
+        ...snapshot.requests,
+        slowest: snapshot.requests.slowest.map((request) => ({ ...request, at: when(request.at) })),
+      },
+      errors: snapshot.errors.map((error) => ({ ...error, at: when(error.at) })),
+    };
+  }
+
   app.get("/admin", async (c) => {
     const admin = await siteAdminFor(c, deps);
     if ("denied" in admin) return admin.denied;
@@ -62,6 +79,7 @@ export function createAdminRoutes(deps: RouteDeps) {
         administrators.map((administrator) => administratorView(administrator.userId, administrator.grantedAt)),
       ),
       statistics: await statistics(),
+      health: await health(),
     };
     return c.json(body);
   });

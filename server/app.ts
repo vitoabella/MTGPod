@@ -19,6 +19,7 @@ import type { Db } from "./db";
 import { createUnavailableScryfallClient, type ScryfallClient } from "./scryfall";
 import type { Store } from "./store";
 import { createMemorySiteStore, type SiteStore } from "./site-store";
+import { createRequestRecord, type RequestRecord } from "./record";
 
 export interface AppDeps {
   db: Db;
@@ -26,6 +27,8 @@ export interface AppDeps {
   store?: Store;
   /** What the whole site shares: its administrators and its settings. Omitted in tests, which start with nothing set. */
   site?: SiteStore;
+  /** The record of requests and errors. Omitted in tests, which get a fresh one. */
+  record?: RequestRecord;
   /** Scryfall access. Tests pass a fake so they never touch the network. */
   scryfall?: ScryfallClient;
   /** Signed-in visitors and their profiles. Tests pass a fake. */
@@ -43,6 +46,7 @@ export function createApp({
   db,
   store,
   site = createMemorySiteStore(),
+  record = createRequestRecord(),
   scryfall,
   accounts = anonymousAccounts,
   now = () => new Date(),
@@ -51,6 +55,18 @@ export function createApp({
   aiConfigured = false,
 }: AppDeps) {
   const app = new Hono();
+
+  // Every request to the API is noted once it is answered, whatever answers it.
+  app.use("/api/*", record.middleware);
+
+  // An error no route caught is answered in the API's usual shape, kept in the
+  // record for the administrator and printed to the server's own log.
+  app.onError((error, c) => {
+    record.fail(c, error);
+    // The path is passed as a value, never as the format, so it cannot alter the log line.
+    console.error("[api] A request failed:", c.req.method, c.req.path, error);
+    return c.json({ error: "The server failed on that request. Try again.", code: "server_error" }, 500);
+  });
 
   app.route("/api", createHealthRoutes({ db, aiConfigured }));
   app.route("/api/ai", createAiRoutes({ generateText }));
@@ -63,6 +79,9 @@ export function createApp({
       accounts,
       now,
       site,
+      db,
+      aiConfigured,
+      record,
     };
     app.route("/api", createPodRoutes(deps));
     app.route("/api", createPlayerRoutes(deps));

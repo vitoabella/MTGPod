@@ -78,6 +78,7 @@ const FALLBACK_MESSAGES: Record<RequestFailureCode, string> = {
   not_allowed: "Your account is not allowed to do that in this pod.",
   private_profile: "This profile is open only to its account and to the players in its pods.",
   invalid_claim_link: "This personal link is missing or no longer valid.",
+  server_error: "The server failed on that request. Try again.",
   network: NETWORK_ERROR_MESSAGE,
   unexpected: "The server returned something unexpected. Try again.",
 };
