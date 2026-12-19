@@ -700,6 +700,8 @@ export type MeResponse = {
   totals: PlayerRecord;
   /** Newest pod first, whether the account joined it or only claimed a name there. */
   pods: PodMembership[];
+  /** True when the account is one of the site's administrators, who may open the Admin page. */
+  siteAdmin: boolean;
 };
 
 /** The account's player card, after it was saved. */
@@ -788,6 +790,38 @@ export type AccountIdCheckResponse = {
   accountId: string;
   /** True when no account holds this ID, ignoring case. */
   available: boolean;
+};
+
+/**
+ * One of the site's administrators: the accounts that may use the site's
+ * administration, which stands apart from any one pod.
+ */
+export type Administrator = {
+  userId: string;
+  email: string;
+  /** The account's display name. */
+  name: string;
+  /** The account's ID, such as `Vito#the Powerful`, or null while it still has to choose its names. */
+  accountId: string | null;
+  /** When the account became an administrator. */
+  since: string;
+};
+
+/** The site's administration as an administrator sees it: who the administrators are, and which one is asking. */
+export type AdminResponse = {
+  /** The administrator who is asking. */
+  me: string;
+  administrators: Administrator[];
+};
+
+/** An AddAdministratorRequest: the email of the account to appoint. */
+export type AddAdministratorRequest = {
+  email: string;
+};
+
+/** The administrator who was just appointed. */
+export type AdministratorResponse = {
+  administrator: Administrator;
 };
 
 export type ApiErrorCode =
@@ -950,4 +984,10 @@ export const API = {
   trophies: (slug: string) => `${API.pod(slug)}/trophies`,
   /** The pod leaderboard (`LeaderboardResponse`); `scope` is "all" or "season". */
   leaderboard: (scope?: "all" | "season") => `/api/leaderboard${scope ? `?scope=${scope}` : ""}`,
+  /** The site's administration (`AdminResponse`), for an administrator only. */
+  admin: () => "/api/admin",
+  /** `administrators()` answers POST (`AddAdministratorRequest`) with 201 and `AdministratorResponse`. */
+  administrators: () => `${API.admin()}/administrators`,
+  /** `administrator(userId)` answers DELETE, which removes the administrator. */
+  administrator: (userId: string) => `${API.administrators()}/${encodeURIComponent(userId)}`,
 } as const;

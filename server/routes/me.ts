@@ -95,6 +95,7 @@ export function createMeRoutes(deps: RouteDeps) {
       trophies: accountTrophies.get(user.id) ?? 0,
       totals: combineRecords(items.flatMap((item) => (item.record ? [item.record] : []))),
       pods: items,
+      siteAdmin: await deps.site.isAdministrator(user.id),
     };
   }
 

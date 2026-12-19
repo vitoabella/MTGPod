@@ -4,6 +4,7 @@ import { BrowserRouter, Route, Routes, useLocation, useNavigate } from "react-ro
 import { adoptClaimTokenFromLocation } from "@/lib/claim-token";
 import { RequireIdentity } from "@/components/identity-gate";
 import { AccountSettingsPage } from "@/pages/account-settings-page";
+import { AdminPage } from "@/pages/admin-page";
 import { ClaimPage } from "@/pages/claim-page";
 import { CreatePodPage } from "@/pages/create-pod";
 import { DemoPage } from "@/pages/demo-page";
@@ -99,6 +100,8 @@ function App() {
             </RequireIdentity>
           }
         />
+        {/* The site's administration. The API decides who is an administrator, and the page shows nothing to anyone else. */}
+        <Route path="/admin" element={<AdminPage />} />
         <Route path="/p/:slug/settings" element={<PodSettingsPage />} />
         <Route path="/p/:slug/stats" element={<PodStatsPage />} />
         <Route

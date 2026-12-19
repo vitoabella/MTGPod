@@ -149,6 +149,7 @@ describe("the account's own card on My profile", () => {
     trophies: 7,
     totals: { games: 40, wins: 11, rate: 0.275 },
     pods: [],
+    siteAdmin: false,
   };
 
   it("is built from the profile's facts and the card on show", () => {

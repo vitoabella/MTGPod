@@ -691,3 +691,21 @@ export function validateAddMemberInput(body: unknown): Validation<AddMemberDraft
   }
   return { ok: true, value: { email, role: role as PodRole } };
 }
+
+/** An AddAdministratorRequest: the email of the account to appoint as a site administrator. */
+export function validateAddAdministratorInput(body: unknown): Validation<{ email: string }> {
+  if (!isRecord(body)) return { ok: false, fields: { body: "Send a JSON object." } };
+
+  const fields: FieldErrors = {};
+  const email = text(body.email);
+  if (email === null || email.length === 0) {
+    fields.email = "Enter the email the account signed up with.";
+  } else if (email.length > LIMITS.email) {
+    fields.email = `Use at most ${LIMITS.email} characters.`;
+  }
+
+  if (Object.keys(fields).length > 0 || email === null) {
+    return { ok: false, fields };
+  }
+  return { ok: true, value: { email } };
+}

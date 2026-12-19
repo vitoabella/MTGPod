@@ -5,7 +5,7 @@ import { PlayerFace } from "@/components/player-face";
 import { authHref } from "@/lib/auth-validation";
 import { signOut, useSession } from "@/lib/auth-client";
 import {
-  ACCOUNT_MENU_LINKS,
+  accountMenuLinks,
   CREATE_POD_PATH,
   PROFILE_PODS_ANCHOR,
   podBarAction,
@@ -327,17 +327,20 @@ function CreatePodLink() {
   );
 }
 
-/** The avatar and its menu: My profile, and Sign out. */
+/** The avatar and its menu: My profile, Settings, Admin for a site administrator, and Sign out. */
 function AvatarMenu({
   user,
   card,
   status,
+  siteAdmin,
   signingOut,
   onSignOut,
 }: {
   user: SessionUser;
   card: PlayerCard | null;
   status: AccountSummaryState["status"];
+  /** True when the account is a site administrator, whose menu also offers the Admin page. */
+  siteAdmin: boolean;
   signingOut: boolean;
   onSignOut: () => void;
 }) {
@@ -365,7 +368,7 @@ function AvatarMenu({
     >
       {({ close }) => (
         <ul aria-label="Account menu">
-          {ACCOUNT_MENU_LINKS.map((link) => (
+          {accountMenuLinks(siteAdmin).map((link) => (
             <li key={link.to}>
               <Link to={link.to} data-menu-item="" className={ITEM} onClick={close}>
                 {link.label}
@@ -423,6 +426,7 @@ function SignedInCorner({ user }: { user: SessionUser }) {
         user={user}
         card={profile?.card ?? null}
         status={status}
+        siteAdmin={profile?.siteAdmin ?? false}
         signingOut={signingOut}
         onSignOut={() => void handleSignOut()}
       />

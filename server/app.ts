@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 
 import { createAiRoutes, type GenerateText } from "./routes/ai";
+import { createAdminRoutes } from "./routes/admin";
 import { createClaimRoutes } from "./routes/claims";
 import { createCommanderRoutes } from "./routes/commanders";
 import { createGameRoutes } from "./routes/games";
@@ -17,11 +18,14 @@ import { createCommanderResolver } from "./commanders";
 import type { Db } from "./db";
 import { createUnavailableScryfallClient, type ScryfallClient } from "./scryfall";
 import type { Store } from "./store";
+import { createMemorySiteStore, type SiteStore } from "./site-store";
 
 export interface AppDeps {
   db: Db;
   /** Storage for pods, players, games, members and the commander cache. Omitted in tests without a database. */
   store?: Store;
+  /** What the whole site shares: its administrators and its settings. Omitted in tests, which start with nothing set. */
+  site?: SiteStore;
   /** Scryfall access. Tests pass a fake so they never touch the network. */
   scryfall?: ScryfallClient;
   /** Signed-in visitors and their profiles. Tests pass a fake. */
@@ -38,6 +42,7 @@ export interface AppDeps {
 export function createApp({
   db,
   store,
+  site = createMemorySiteStore(),
   scryfall,
   accounts = anonymousAccounts,
   now = () => new Date(),
@@ -57,6 +62,7 @@ export function createApp({
       commanders: createCommanderResolver(store, client),
       accounts,
       now,
+      site,
     };
     app.route("/api", createPodRoutes(deps));
     app.route("/api", createPlayerRoutes(deps));
@@ -68,6 +74,7 @@ export function createApp({
     app.route("/api", createPublicProfileRoutes(deps));
     app.route("/api", createTrophyRoutes(deps));
     app.route("/api", createLeaderboardRoutes(deps));
+    app.route("/api", createAdminRoutes(deps));
   }
 
   if (auth) {

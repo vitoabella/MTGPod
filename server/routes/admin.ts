@@ -1,0 +1,96 @@
+import { Hono } from "hono";
+
+import type {
+  AdminResponse,
+  Administrator,
+  AdministratorResponse,
+} from "../../shared/api";
+import { validateAddAdministratorInput } from "../validation";
+import {
+  conflict,
+  fail,
+  invalid,
+  notAllowed,
+  notFound,
+  readJson,
+  siteAdminFor,
+  type RouteDeps,
+} from "./support";
+
+/**
+ * The site's administration. Every route here stands behind the same gate:
+ * only an administrator is answered. Each route says what it changes and
+ * answers with what the Admin page shows afterwards.
+ */
+export function createAdminRoutes(deps: RouteDeps) {
+  const app = new Hono();
+  const { site } = deps;
+
+  /** An administrator as the page lists them: the account's email and name beside the appointment. */
+  async function administratorView(userId: string, grantedAt: Date): Promise<Administrator> {
+    const profile = (await deps.accounts.profiles([userId])).get(userId);
+    const identity = (await deps.accounts.identities([userId])).get(userId);
+    return {
+      userId,
+      email: profile?.email ?? "",
+      name: profile?.name ?? "",
+      accountId: identity?.accountId ?? null,
+      since: grantedAt.toISOString(),
+    };
+  }
+
+  app.get("/admin", async (c) => {
+    const admin = await siteAdminFor(c, deps);
+    if ("denied" in admin) return admin.denied;
+
+    const administrators = await site.listAdministrators();
+    const body: AdminResponse = {
+      me: admin.user.id,
+      administrators: await Promise.all(
+        administrators.map((administrator) => administratorView(administrator.userId, administrator.grantedAt)),
+      ),
+    };
+    return c.json(body);
+  });
+
+  /** Appoints an account by the email it signed up with, as a pod's owner adds a member. */
+  app.post("/admin/administrators", async (c) => {
+    const admin = await siteAdminFor(c, deps);
+    if ("denied" in admin) return admin.denied;
+
+    const draft = validateAddAdministratorInput(await readJson(c));
+    if (!draft.ok) return invalid(c, draft.fields);
+
+    const user = await deps.accounts.userByEmail(draft.value.email);
+    if (!user) {
+      return fail(c, 404, "not_found", "No account uses that email.", {
+        email: "No account signed up with this email.",
+      });
+    }
+    if (await site.isAdministrator(user.id)) {
+      return conflict(c, "This account is already an administrator.");
+    }
+
+    const appointed = await site.addAdministrator(user.id, deps.now());
+    const body: AdministratorResponse = {
+      administrator: await administratorView(appointed.userId, appointed.grantedAt),
+    };
+    return c.json(body, 201);
+  });
+
+  /** Removes an administrator. Nobody removes themselves: the page keeps the administrator who is using it. */
+  app.delete("/admin/administrators/:userId", async (c) => {
+    const admin = await siteAdminFor(c, deps);
+    if ("denied" in admin) return admin.denied;
+
+    const userId = c.req.param("userId");
+    if (userId === admin.user.id) return notAllowed(c, "You can't remove yourself.");
+
+    const removed = await site.removeAdministrator(userId);
+    if (!removed) return notFound(c);
+
+    return c.body(null, 204);
+  });
+
+  return app;
+}

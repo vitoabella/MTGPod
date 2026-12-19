@@ -16,6 +16,7 @@ import { UnknownCommanderError, type CommanderResolver } from "../commanders";
 import { ownerKeyMatches } from "../owner-key";
 import { ScryfallUnavailableError } from "../scryfall";
 import type { Store, StoredPod } from "../store";
+import type { SiteStore } from "../site-store";
 import type { FieldErrors } from "../validation";
 
 export type RouteDeps = {
@@ -23,6 +24,8 @@ export type RouteDeps = {
   commanders: CommanderResolver;
   accounts: Accounts;
   now: () => Date;
+  /** What the whole site shares, such as its administrators. */
+  site: SiteStore;
 };
 
 export function fail(
@@ -169,6 +172,23 @@ export function requireOwnerKey(c: Context, pod: StoredPod): Response | null {
   if (key === null) return keyRequired(c);
   if (!ownerKeyMatches(key, pod.ownerKeyHash)) return notOwner(c);
   return null;
+}
+
+/** The administrator asking, or the refusal to answer anyone else. */
+export type SiteAdmin = { user: SessionUser } | { denied: Response };
+
+/**
+ * The gate in front of every administration route. A visitor who is not
+ * signed in is asked to sign in; one who is signed in but is not an
+ * administrator is refused, as a member without the role is in a pod.
+ */
+export async function siteAdminFor(c: Context, deps: RouteDeps): Promise<SiteAdmin> {
+  const user = await deps.accounts.sessionUser(c.req.raw.headers);
+  if (!user) return { denied: signInRequired(c) };
+  if (!(await deps.site.isAdministrator(user.id))) {
+    return { denied: notAllowed(c, "Only the site's administrator can do this.") };
+  }
+  return { user };
 }
 
 export type SeasonResult = { ok: true; season: Season } | { ok: false; fields: FieldErrors };

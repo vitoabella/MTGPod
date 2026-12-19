@@ -284,17 +284,66 @@ Left as they were, for the owner to decide:
 
 ## Phase 9: Site administration
 
-- **Site configuration:** settings for the whole site, instead of one pod.
-- **Statistics:** how many pods, players, games and accounts the site has, and
-  how many people play.
-- **Observability and monitoring:** a record of errors and requests, a health
-  check, and a way to see whether the site is running well.
-- **Other administration tools:** for example finding and opening any pod,
-  hiding a pod from the leaderboard, making announcements, and switching
-  features on or off for the whole site.
+Status: being built, started on 19 December 2026. Step 1 is built; the other
+steps follow in the order below.
 
-Only a site administrator may use this phase. Who that is has to be decided
-before it is built.
+The site's administration stands apart from any one pod and is open to the
+site's administrators only. The owner's decisions of 19 December 2026:
+
+- **The administrator:** an account is an administrator because the app's own
+  table of administrators says so (`site_admins`). The account rows still
+  belong to the sign-in service, which is never written to. The first
+  administrator is appointed from the command line, with
+  `bun run admin:grant <email>`, because nobody is on the site yet to appoint
+  them. The others are appointed on the Admin page. An administrator is removed
+  with `bun run admin:revoke <email>` or on the page, but never by themselves.
+- **What pods and accounts choose from:** the administrator switches off what
+  already exists, and nothing new is drawn or defined on the site. A pod or an
+  account keeps a choice that is switched off; the choice only leaves the
+  pickers, so nobody can choose it anew.
+- **Seasons:** they keep the fixed calendar. The administrator gives a season
+  a number and a look, one color scheme and one scene, which dresses the front
+  door and the Pods board while that season runs.
+- **Animations:** the administrator changes none of them. The three galleries
+  that opened in development only also open to the administrator on the live
+  site.
+- **The record of errors and requests:** it is held in memory, so it covers the
+  time since the server last started. Errors are also printed to the server's
+  own log.
+- **Fonts:** the administrator may upload a font for either of the app's two
+  text fonts. The two icon fonts, Mana and Keyrune, are never replaced.
+- **Icons:** the administrator sees every icon the app uses and may upload a
+  picture to take an icon's place. The trophy motifs, the Mana and Keyrune
+  symbols and the Google mark stay as they are.
+- **Announcements:** a strip under the top bar on every page, which a visitor
+  can close.
+
+The steps, in the order they are built:
+
+1. **The administrator (built):** the table, the commands `admin:grant`,
+   `admin:revoke` and `admin:list`, a check in front of every administration
+   route, and the Admin page at `/admin`. "Admin" stands in the avatar's menu
+   for an administrator and for nobody else. A visitor who is not signed in is
+   asked to sign in; an account that is not an administrator is told that the
+   page is for the administrators and sees nothing of it. The page's first
+   section lists the administrators, adds one by the email the account signed
+   up with, and removes one.
+2. **Statistics:** how many pods, names, people, accounts and games the site
+   has, and how many played in the last 30 days.
+3. **The record:** every request to the API is kept in memory with its method,
+   its path, its status and how long it took, never with its headers, its query
+   or its body. An error that nothing catches is answered with the API's usual
+   shape and printed to the server's log.
+4. **Pods:** finding any pod by its name or its address, opening its page, and
+   hiding it from the Pods board.
+5. **Announcements.**
+6. **The choices pods and accounts make:** color schemes, backgrounds, places,
+   bodies, hair styles, skins and trophies.
+7. **Fonts.**
+8. **Icons.**
+9. **Seasons:** their numbers and their look.
+10. **Viewing:** the three galleries, open to the administrator on the live
+    site.
 
 ## Later
 

@@ -362,6 +362,17 @@ export const trophyAwards = pgTable(
   ],
 );
 
+/**
+ * The site's administrators: the accounts that may use the site's
+ * administration. The account rows themselves belong to the sign-in service
+ * and are never written here; this table only says who is an administrator,
+ * so appointing one changes nothing in the service's own tables.
+ */
+export const siteAdmins = pgTable("site_admins", {
+  userId: text("user_id").primaryKey(),
+  grantedAt: timestamp("granted_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export type PodRow = typeof pods.$inferSelect;
 export type PlayerRow = typeof players.$inferSelect;
 export type CommanderRow = typeof commanders.$inferSelect;

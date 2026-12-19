@@ -1958,6 +1958,7 @@ describe("my profile", () => {
       trophies: 0,
       totals: { games: 0, wins: 0, rate: 0 },
       pods: [],
+      siteAdmin: false,
     });
   });
 

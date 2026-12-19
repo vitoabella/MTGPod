@@ -1,0 +1,84 @@
+/**
+ * What the whole site shares, which no one pod owns: who its administrators
+ * are. The account rows themselves belong to the sign-in service; this store
+ * keeps only what the app adds beside them.
+ *
+ * The Drizzle implementation lives here; tests use the in-memory one, which
+ * keeps the same promises and never touches a database.
+ */
+import { desc, eq } from "drizzle-orm";
+
+import type { Database } from "./db";
+import { siteAdmins } from "./schema";
+
+export type StoredAdministrator = {
+  userId: string;
+  grantedAt: Date;
+};
+
+export interface SiteStore {
+  /** Every administrator, newest first. */
+  listAdministrators(): Promise<StoredAdministrator[]>;
+  /** True when the account is an administrator. */
+  isAdministrator(userId: string): Promise<boolean>;
+  /** Appoints the account, or changes nothing when it already is one. */
+  addAdministrator(userId: string, at: Date): Promise<StoredAdministrator>;
+  /** Removes the account. False when it was not an administrator. */
+  removeAdministrator(userId: string): Promise<boolean>;
+}
+
+export function createSiteStore(db: Database): SiteStore {
+  return {
+    async listAdministrators() {
+      return db.select().from(siteAdmins).orderBy(desc(siteAdmins.grantedAt));
+    },
+    async isAdministrator(userId) {
+      const [row] = await db
+        .select({ userId: siteAdmins.userId })
+        .from(siteAdmins)
+        .where(eq(siteAdmins.userId, userId))
+        .limit(1);
+      return row !== undefined;
+    },
+    async addAdministrator(userId, at) {
+      // Appointing an administrator twice is not a mistake: the first appointment stands.
+      const [row] = await db
+        .insert(siteAdmins)
+        .values({ userId, grantedAt: at })
+        .onConflictDoNothing({ target: siteAdmins.userId })
+        .returning();
+      if (row) return row;
+      const [existing] = await db.select().from(siteAdmins).where(eq(siteAdmins.userId, userId)).limit(1);
+      if (!existing) throw new Error("The administrator was not saved.");
+      return existing;
+    },
+    async removeAdministrator(userId) {
+      const removed = await db.delete(siteAdmins).where(eq(siteAdmins.userId, userId)).returning();
+      return removed.length > 0;
+    },
+  };
+}
+
+/** For tests, and for routes that run without a database. Nothing is set until a test says so. */
+export function createMemorySiteStore(): SiteStore {
+  const rows = new Map<string, StoredAdministrator>();
+
+  return {
+    async listAdministrators() {
+      return [...rows.values()].sort((first, second) => second.grantedAt.getTime() - first.grantedAt.getTime());
+    },
+    async isAdministrator(userId) {
+      return rows.has(userId);
+    },
+    async addAdministrator(userId, at) {
+      const existing = rows.get(userId);
+      if (existing) return existing;
+      const row = { userId, grantedAt: at };
+      rows.set(userId, row);
+      return row;
+    },
+    async removeAdministrator(userId) {
+      return rows.delete(userId);
+    },
+  };
+}

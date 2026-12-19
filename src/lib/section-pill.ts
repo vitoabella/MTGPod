@@ -48,6 +48,22 @@ export const POD_SETTINGS_SECTIONS = [
   { id: "device-heading", label: "This browser" },
 ] as const satisfies readonly PageSection[];
 
+/**
+ * The sections of the Admin page, in the order they stand. The outline leaves
+ * out any heading that is not on the page.
+ */
+export const ADMIN_PAGE_SECTIONS = [
+  { id: "admin-overview-heading", label: "Overview" },
+  { id: "admin-pods-heading", label: "Pods" },
+  { id: "admin-choices-heading", label: "Choices" },
+  { id: "admin-seasons-heading", label: "Seasons" },
+  { id: "admin-announcement-heading", label: "Announcement" },
+  { id: "admin-fonts-heading", label: "Fonts" },
+  { id: "admin-icons-heading", label: "Icons" },
+  { id: "admin-viewing-heading", label: "Viewing" },
+  { id: "admin-administrators-heading", label: "Administrators" },
+] as const satisfies readonly PageSection[];
+
 /** The air between the top bar's lower edge and the outline that hangs from it. */
 export const OUTLINE_GAP = 16;
 

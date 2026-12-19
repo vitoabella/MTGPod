@@ -10,6 +10,9 @@ import {
   OWNER_KEY_HEADER,
   type AccountIdCheckResponse,
   type AccountSettings,
+  type AddAdministratorRequest,
+  type AdminResponse,
+  type AdministratorResponse,
   type ApiError,
   type ApiErrorCode,
   type AddMemberRequest,
@@ -576,5 +579,20 @@ export const api = {
   /** The pod leaderboard. Public. */
   getLeaderboard(scope: "all" | "season", signal?: AbortSignal): Promise<LeaderboardResponse> {
     return request<LeaderboardResponse>(API.leaderboard(scope), { signal });
+  },
+
+  /** The site's administration: who its administrators are. For an administrator only. */
+  getAdmin(signal?: AbortSignal): Promise<AdminResponse> {
+    return request<AdminResponse>(API.admin(), { signal });
+  },
+
+  /** Appoints an account as a site administrator, by the email it signed up with. */
+  addAdministrator(body: AddAdministratorRequest, signal?: AbortSignal): Promise<AdministratorResponse> {
+    return request<AdministratorResponse>(API.administrators(), { method: "POST", body, signal });
+  },
+
+  /** The contract names no response body for a delete; whatever comes back is ignored. */
+  async removeAdministrator(userId: string, signal?: AbortSignal): Promise<void> {
+    await request<unknown>(API.administrator(userId), { method: "DELETE", signal });
   },
 };
