@@ -1,9 +1,11 @@
 /**
  * How an uploaded font reaches every page. The bytes have their own address
  * on the API; what a page needs is a style rule that gives the file a family
- * name, and the page's font variable pointing at that name first. The app's
- * own font stays next in line, so a character the uploaded font lacks still
- * has a face, and a file that fails to load changes nothing.
+ * name, the page's font variable pointing at that name first, and, while a
+ * font is in use, rules that make the text read that variable (see
+ * `fontOverrideCss`). The app's own font stays next in line, so a character
+ * the uploaded font lacks still has a face, and a file that fails to load
+ * changes nothing.
  */
 import { API, type SiteFont } from "@shared/api";
 import { FONT_FORMAT_HINTS, FONT_SLOTS, OWN_FONTS, SITE_FONT_FAMILIES, type FontSlot } from "@shared/site";
@@ -23,7 +25,7 @@ export function fontFamily(slot: FontSlot, uploaded: boolean): string {
 }
 
 /**
- * The style rules that give each uploaded font its family name. A font is
+ * The rules that give each uploaded font its family name. A font is
  * declared at its normal weight only, so a font with no bold of its own
  * gets a synthetic one for the labels instead of none.
  */
@@ -44,6 +46,34 @@ export function fontFaceCss(fonts: readonly SiteFont[]): string {
     .join("\n");
 }
 
+/**
+ * The rules that make the page's text follow the font variables while any
+ * font is in use.
+ *
+ * The compiled stylesheet names the app's own fonts as literal text in its
+ * rules for the body's text and for the headings, so setting a variable
+ * alone changes nothing a page shows. These rules stand in no layer, so they
+ * win over those, and they read the variables, which hold the uploaded font
+ * first and the app's own font next. With no font in use they are left out,
+ * and the page is styled exactly as the stylesheet styles it.
+ */
+export function fontOverrideCss(fonts: readonly SiteFont[]): string {
+  if (fonts.length === 0) return "";
+  return [
+    "body, .font-body {",
+    `  font-family: var(${fontVariable("body")});`,
+    "}",
+    ".font-display {",
+    `  font-family: var(${fontVariable("display")});`,
+    "}",
+  ].join("\n");
+}
+
+/** Everything the page needs for the fonts in use: their rules, and, while any is in use, the rules that apply them. */
+export function siteFontsCss(fonts: readonly SiteFont[]): string {
+  return [fontFaceCss(fonts), fontOverrideCss(fonts)].filter((part) => part.length > 0).join("\n");
+}
+
 /** The id of the style element that holds the rules. */
 export const SITE_FONTS_STYLE_ID = "site-fonts";
 
@@ -57,7 +87,7 @@ export function applySiteFonts(fonts: readonly SiteFont[]): void {
     style.id = SITE_FONTS_STYLE_ID;
     document.head.append(style);
   }
-  style.textContent = fontFaceCss(fonts);
+  style.textContent = siteFontsCss(fonts);
 
   const root = document.documentElement;
   for (const slot of FONT_SLOTS) {
