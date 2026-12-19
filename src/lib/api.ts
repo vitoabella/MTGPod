@@ -15,6 +15,7 @@ import {
   type AdminPodResponse,
   type AdminPodsResponse,
   type AdminResponse,
+  type AdminSiteResponse,
   type AdministratorResponse,
   type ApiError,
   type ApiErrorCode,
@@ -53,6 +54,8 @@ import {
   type SaveGameRequest,
   type SaveGameResponse,
   type SetPodHiddenRequest,
+  type SiteResponse,
+  type UpdateAnnouncementRequest,
   type UpdateMySettingsRequest,
   type UpdateMySettingsResponse,
   type UpdatePlayerRequest,
@@ -614,5 +617,19 @@ export const api = {
       signal,
     });
     return answer.pod;
+  },
+
+  /** What the whole site shares: the announcement, and what may be chosen. Public. */
+  getSite(signal?: AbortSignal): Promise<SiteResponse> {
+    return request<SiteResponse>(API.site(), { signal });
+  },
+
+  /** Sets the announcement shown on every page, or removes it with null. Answers the announcement as it now stands. */
+  async updateAnnouncement(announcement: string | null, signal?: AbortSignal): Promise<AdminSiteResponse> {
+    return request<AdminSiteResponse>(API.adminSite(), {
+      method: "PATCH",
+      body: { announcement } satisfies UpdateAnnouncementRequest,
+      signal,
+    });
   },
 };

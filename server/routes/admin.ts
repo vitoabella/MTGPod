@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { Hono } from "hono";
 
 import type {
@@ -5,12 +7,17 @@ import type {
   AdminPodResponse,
   AdminPodsResponse,
   AdminResponse,
+  AdminSiteResponse,
   Administrator,
   AdministratorResponse,
 } from "../../shared/api";
 import { LIMITS, RECENT_DAYS, isoDateDaysBefore } from "../../shared/api";
 import type { StoredPod } from "../store";
-import { validateAddAdministratorInput, validateSetPodHiddenInput } from "../validation";
+import {
+  validateAddAdministratorInput,
+  validateAnnouncementInput,
+  validateSetPodHiddenInput,
+} from "../validation";
 import { healthFacts } from "./health";
 import {
   conflict,
@@ -126,6 +133,28 @@ export function createAdminRoutes(deps: RouteDeps) {
     if (!removed) return notFound(c);
 
     return c.body(null, 204);
+  });
+
+  /** The site's settings as the administrator changes them, starting with the announcement. */
+  app.get("/admin/site", async (c) => {
+    const admin = await siteAdminFor(c, deps);
+    if ("denied" in admin) return admin.denied;
+
+    const body: AdminSiteResponse = { announcement: await site.announcement() };
+    return c.json(body);
+  });
+
+  app.patch("/admin/site", async (c) => {
+    const admin = await siteAdminFor(c, deps);
+    if ("denied" in admin) return admin.denied;
+
+    const draft = validateAnnouncementInput(await readJson(c));
+    if (!draft.ok) return invalid(c, draft.fields);
+
+    // Every new announcement gets a new id, so every browser shows it again.
+    await site.setAnnouncement(draft.value.announcement, randomUUID(), deps.now());
+    const body: AdminSiteResponse = { announcement: await site.announcement() };
+    return c.json(body);
   });
 
   return app;

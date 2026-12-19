@@ -11,6 +11,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
 
 import { AdministratorsSection } from "@/components/admin/administrators-section";
+import { AnnouncementSection } from "@/components/admin/announcement-section";
 import { OverviewSection } from "@/components/admin/overview-section";
 import { PodsSection } from "@/components/admin/pods-section";
 import { Breadcrumbs } from "@/components/breadcrumbs";
@@ -168,6 +169,8 @@ export function AdminPage() {
         <OverviewSection statistics={admin.statistics} health={admin.health} />
 
         <PodsSection />
+
+        <AnnouncementSection />
 
         <AdministratorsSection admin={admin} onReload={readAgain} />
       </main>

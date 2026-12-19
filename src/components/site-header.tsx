@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 
 import { AccountCorner } from "@/components/account-corner";
+import { AnnouncementStrip } from "@/components/announcement-strip";
 import { SoundToggle } from "@/components/awards/sound-toggle";
 import { Button } from "@/components/ui/button";
 import { VisitorOnly } from "@/components/visitor-only";
@@ -126,6 +127,8 @@ export function SiteHeader({
           )}
         </div>
       </div>
+      {/* The strip stands inside the bar, so the floating outline hangs below both. The demo asks nothing of the API. */}
+      {account ? <AnnouncementStrip /> : null}
     </header>
   );
 }

@@ -12,6 +12,7 @@ import { createMemberRoutes } from "./routes/members";
 import { createPlayerRoutes } from "./routes/players";
 import { createPodRoutes } from "./routes/pods";
 import { createPublicProfileRoutes } from "./routes/profiles";
+import { createSiteRoutes } from "./routes/site";
 import { createTrophyRoutes } from "./routes/trophies";
 import { anonymousAccounts, type Accounts } from "./accounts";
 import { createCommanderResolver } from "./commanders";
@@ -69,6 +70,7 @@ export function createApp({
   });
 
   app.route("/api", createHealthRoutes({ db, aiConfigured }));
+  app.route("/api", createSiteRoutes({ site }));
   app.route("/api/ai", createAiRoutes({ generateText }));
 
   if (store) {

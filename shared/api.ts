@@ -184,6 +184,8 @@ export const LIMITS = {
   /** The turn a game ended on. */
   turnCountMin: 1,
   turnCountMax: 99,
+  /** Longest announcement the administrator may show on every page. */
+  announcement: 280,
   /** The bracket a table played at, from the most casual to the strongest. */
   bracketMin: 1,
   bracketMax: 5,
@@ -866,6 +868,35 @@ export type AdminPodResponse = {
   pod: AdminPod;
 };
 
+/**
+ * The announcement the administrator shows on every page. `id` changes with
+ * every new announcement, so a browser can keep one it has closed closed
+ * without hiding the next.
+ */
+export type SiteAnnouncement = {
+  id: string;
+  text: string;
+};
+
+/**
+ * What the whole site shares, read by every page: the announcement, and (as
+ * the other parts of the administration are built) what may be chosen, the
+ * fonts and icons in use, and the seasons that were set up. Public.
+ */
+export type SiteResponse = {
+  announcement: SiteAnnouncement | null;
+};
+
+/** An UpdateAnnouncementRequest: the new announcement, or null to remove it. */
+export type UpdateAnnouncementRequest = {
+  announcement: string | null;
+};
+
+/** The announcement after it was changed. For an administrator. */
+export type AdminSiteResponse = {
+  announcement: SiteAnnouncement | null;
+};
+
 /** How many days the site's recent figures cover. */
 export const RECENT_DAYS = 30;
 
@@ -1140,4 +1171,8 @@ export const API = {
   adminPods: (query?: string) => `/api/admin/pods${query ? `?q=${encodeURIComponent(query)}` : ""}`,
   /** `adminPod(slug)` answers PATCH (`SetPodHiddenRequest`) with `AdminPodResponse`. */
   adminPod: (slug: string) => `/api/admin/pods/${encodeURIComponent(slug)}`,
+  /** What the whole site shares (`SiteResponse`). Public. */
+  site: () => "/api/site",
+  /** The site's settings for an administrator: `adminSite()` answers GET and PATCH (`UpdateAnnouncementRequest`) with `AdminSiteResponse`. */
+  adminSite: () => `${API.admin()}/site`,
 } as const;

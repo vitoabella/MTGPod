@@ -718,3 +718,26 @@ export function validateSetPodHiddenInput(body: unknown): Validation<{ hidden: b
   }
   return { ok: true, value: { hidden: body.hidden } };
 }
+
+/**
+ * An UpdateAnnouncementRequest. The announcement is one paragraph: line
+ * breaks become spaces, and text that is empty once trimmed removes the
+ * announcement.
+ */
+export function validateAnnouncementInput(body: unknown): Validation<{ announcement: string | null }> {
+  if (!isRecord(body)) return { ok: false, fields: { body: "Send a JSON object." } };
+  if (body.announcement !== null && typeof body.announcement !== "string") {
+    return { ok: false, fields: { announcement: "Send the announcement as text, or null to remove it." } };
+  }
+  if (body.announcement === null) return { ok: true, value: { announcement: null } };
+
+  const text = body.announcement.replace(/\s+/g, " ").trim();
+  if (text.length === 0) return { ok: true, value: { announcement: null } };
+  if (text.length > LIMITS.announcement) {
+    return {
+      ok: false,
+      fields: { announcement: `Use at most ${LIMITS.announcement} characters.` },
+    };
+  }
+  return { ok: true, value: { announcement: text } };
+}

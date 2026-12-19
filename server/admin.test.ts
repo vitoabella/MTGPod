@@ -5,6 +5,7 @@ import type {
   AdminPodResponse,
   AdminPodsResponse,
   AdminResponse,
+  AdminSiteResponse,
   AdministratorResponse,
   ApiError,
   LeaderboardResponse,
@@ -12,6 +13,7 @@ import type {
   PodResponse,
   SessionUser,
 } from "../shared/api";
+import { LIMITS } from "../shared/api";
 import type { Accounts } from "./accounts";
 import { createApp } from "./app";
 import { hashOwnerKey } from "./owner-key";
@@ -437,6 +439,67 @@ describe("pods, for the administrator", () => {
       ["second-pod", false],
       ["first-pod", true],
     ]);
+  });
+});
+
+describe("the announcement", () => {
+  const patch = (app: ReturnType<typeof createApp>, body: unknown, headers: Record<string, string>) =>
+    app.request("/api/admin/site", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify(body),
+    });
+
+  it("is shown to everyone once it is set, and only an administrator may set it", async () => {
+    const { app, site } = setup();
+    await site.addAdministrator(USERS.vito.id, NOW);
+
+    expect(await (await app.request("/api/site")).json()).toEqual({ announcement: null });
+    expect((await patch(app, { announcement: "Maintenance on Sunday" }, as("sam"))).status).toBe(403);
+    expect((await patch(app, { announcement: "Maintenance on Sunday" }, {})).status).toBe(401);
+
+    const saved = await patch(app, { announcement: "  Maintenance\n on   Sunday " }, as("vito"));
+
+    expect(saved.status).toBe(200);
+    const first = (await saved.json()) as AdminSiteResponse;
+    // The announcement is one paragraph: line breaks become spaces and the ends are trimmed.
+    expect(first.announcement?.text).toBe("Maintenance on Sunday");
+    expect(first.announcement?.id).toBeTruthy();
+    expect(await (await app.request("/api/site")).json()).toEqual({ announcement: first.announcement });
+  });
+
+  it("gets a new id with every change, so a browser shows a new announcement again", async () => {
+    const { app, site } = setup();
+    await site.addAdministrator(USERS.vito.id, NOW);
+
+    const first = (await (await patch(app, { announcement: "One" }, as("vito"))).json()) as AdminSiteResponse;
+    const again = (await (await patch(app, { announcement: "One" }, as("vito"))).json()) as AdminSiteResponse;
+
+    expect(again.announcement?.text).toBe("One");
+    expect(again.announcement?.id).not.toBe(first.announcement?.id);
+  });
+
+  it("is removed by null or by text that is empty once trimmed", async () => {
+    const { app, site } = setup();
+    await site.addAdministrator(USERS.vito.id, NOW);
+    await patch(app, { announcement: "One" }, as("vito"));
+
+    expect(((await (await patch(app, { announcement: "   " }, as("vito"))).json()) as AdminSiteResponse).announcement).toBeNull();
+    await patch(app, { announcement: "Two" }, as("vito"));
+    expect(((await (await patch(app, { announcement: null }, as("vito"))).json()) as AdminSiteResponse).announcement).toBeNull();
+    expect(await (await app.request("/api/site")).json()).toEqual({ announcement: null });
+  });
+
+  it("refuses text that is too long or not text", async () => {
+    const { app, site } = setup();
+    await site.addAdministrator(USERS.vito.id, NOW);
+
+    const tooLong = await patch(app, { announcement: "x".repeat(LIMITS.announcement + 1) }, as("vito"));
+    expect(tooLong.status).toBe(400);
+    expect((await errorBody(tooLong)).fields?.announcement).toBeTruthy();
+
+    const notText = await patch(app, { announcement: 42 }, as("vito"));
+    expect(notText.status).toBe(400);
   });
 });
 

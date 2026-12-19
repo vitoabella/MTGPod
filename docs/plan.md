@@ -284,7 +284,7 @@ Left as they were, for the owner to decide:
 
 ## Phase 9: Site administration
 
-Status: being built, started on 19 December 2026. Steps 1 to 4 are built;
+Status: being built, started on 19 December 2026. Steps 1 to 5 are built;
 the other steps follow in the order below.
 
 The site's administration stands apart from any one pod and is open to the
@@ -355,7 +355,14 @@ The steps, in the order they are built:
    and its settings stay with its owners. The pod's owners are told why it is
    not on the board: the strip above the board says the pod is hidden by the
    site's administrator, and the pod's settings say the same to an owner.
-5. **Announcements.**
+5. **Announcements (built):** the Announcement section of the Admin page
+   holds one paragraph of at most 280 characters. It is shown as a strip
+   under the top bar of every page except the demo, which asks nothing of
+   the API. A visitor can close it; the browser remembers the id of the
+   announcement it closed, and every new announcement gets a new id, so it
+   is shown again. The announcement is the first column of the
+   `site_settings` table, the one row that holds what the whole site shares,
+   and every page reads it once through `GET /api/site`.
 6. **The choices pods and accounts make:** color schemes, backgrounds, places,
    bodies, hair styles, skins and trophies.
 7. **Fonts.**

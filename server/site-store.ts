@@ -8,8 +8,9 @@
  */
 import { desc, eq } from "drizzle-orm";
 
+import type { SiteAnnouncement } from "../shared/api";
 import type { Database } from "./db";
-import { siteAdmins } from "./schema";
+import { siteAdmins, siteSettings } from "./schema";
 
 export type StoredAdministrator = {
   userId: string;
@@ -25,6 +26,14 @@ export interface SiteStore {
   addAdministrator(userId: string, at: Date): Promise<StoredAdministrator>;
   /** Removes the account. False when it was not an administrator. */
   removeAdministrator(userId: string): Promise<boolean>;
+
+  /** The announcement shown on every page, or null while there is none. */
+  announcement(): Promise<SiteAnnouncement | null>;
+  /**
+   * Sets the announcement, giving it a new id so every browser shows it
+   * again, or removes it when the text is null.
+   */
+  setAnnouncement(text: string | null, id: string, at: Date): Promise<void>;
 }
 
 export function createSiteStore(db: Database): SiteStore {
@@ -56,12 +65,33 @@ export function createSiteStore(db: Database): SiteStore {
       const removed = await db.delete(siteAdmins).where(eq(siteAdmins.userId, userId)).returning();
       return removed.length > 0;
     },
+    async announcement() {
+      const [row] = await db
+        .select({ announcement: siteSettings.announcement, id: siteSettings.announcementId })
+        .from(siteSettings)
+        .where(eq(siteSettings.id, 1))
+        .limit(1);
+      if (!row || row.announcement === null || row.id === null) return null;
+      return { id: row.id, text: row.announcement };
+    },
+    async setAnnouncement(text, id, at) {
+      const changed = {
+        announcement: text,
+        announcementId: text === null ? null : id,
+        updatedAt: at,
+      };
+      await db
+        .insert(siteSettings)
+        .values({ id: 1, ...changed })
+        .onConflictDoUpdate({ target: siteSettings.id, set: changed });
+    },
   };
 }
 
 /** For tests, and for routes that run without a database. Nothing is set until a test says so. */
 export function createMemorySiteStore(): SiteStore {
   const rows = new Map<string, StoredAdministrator>();
+  let announcement: SiteAnnouncement | null = null;
 
   return {
     async listAdministrators() {
@@ -79,6 +109,12 @@ export function createMemorySiteStore(): SiteStore {
     },
     async removeAdministrator(userId) {
       return rows.delete(userId);
+    },
+    async announcement() {
+      return announcement ? { ...announcement } : null;
+    },
+    async setAnnouncement(text, id) {
+      announcement = text === null ? null : { id, text };
     },
   };
 }

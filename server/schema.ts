@@ -379,6 +379,34 @@ export const siteAdmins = pgTable("site_admins", {
   grantedAt: timestamp("granted_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * The settings of the whole site, which no one pod owns. There is one row;
+ * until the administrator sets anything, no row exists and the defaults
+ * stand in.
+ */
+export const siteSettings = pgTable(
+  "site_settings",
+  {
+    id: integer("id").primaryKey().default(1),
+    /** The announcement shown on every page, or null while there is none. */
+    announcement: text("announcement"),
+    /**
+     * A new value whenever the announcement changes, so a browser can tell a
+     * new announcement from one it has already closed.
+     */
+    announcementId: text("announcement_id"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("site_settings_one_row", sql`${table.id} = 1`),
+    // LIMITS.announcement, written into the rule itself, as a rule is part of the table.
+    check(
+      "site_settings_announcement_length",
+      sql`${table.announcement} is null or char_length(${table.announcement}) <= ${sql.raw(String(LIMITS.announcement))}`,
+    ),
+  ],
+);
+
 export type PodRow = typeof pods.$inferSelect;
 export type PlayerRow = typeof players.$inferSelect;
 export type CommanderRow = typeof commanders.$inferSelect;
