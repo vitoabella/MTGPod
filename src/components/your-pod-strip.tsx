@@ -17,9 +17,16 @@ type YourPodStripProps = {
   entry: LeaderboardEntry | null;
   /** Every pod on the board in the scope on show, which is what the place in a tier is counted against. */
   board: readonly LeaderboardEntry[];
-  /** The names of the account's pods that are not on the board. */
+  /** The names of the account's pods that the site's administrator has hidden from the board. */
+  hiddenNames: readonly string[];
+  /** The names of the account's pods that are not on the board for any other reason. */
   unrankedNames: readonly string[];
 };
+
+/** "Alex and Sam are", or "Alex is". */
+function namesAndVerb(names: readonly string[]): string {
+  return `${names.join(", ")} ${names.length === 1 ? "is" : "are"}`;
+}
 
 /**
  * The account's own pod at the top of the board: its name, its tier, its place
@@ -27,19 +34,25 @@ type YourPodStripProps = {
  * points remain to the next tier. It stays put while the tier under it
  * changes, so the account always knows where its pod stands.
  */
-export function YourPodStrip({ entry, board, unrankedNames }: YourPodStripProps) {
+export function YourPodStrip({ entry, board, hiddenNames, unrankedNames }: YourPodStripProps) {
   if (!entry) {
-    const names = unrankedNames.join(", ");
+    const none = hiddenNames.length === 0 && unrankedNames.length === 0;
     return (
       <section aria-labelledby="your-pod-heading" className="mt-6 border-2 border-foreground p-4">
         <h2 id="your-pod-heading" className={LABEL}>
           Your pod
         </h2>
-        <p className="mt-2 text-[15px] leading-relaxed text-ink-soft">
-          {names
-            ? `${names} ${unrankedNames.length === 1 ? "is" : "are"} not on the board yet.`
-            : "You have no pod yet."}
-        </p>
+        {hiddenNames.length > 0 ? (
+          <p className="mt-2 text-[15px] leading-relaxed text-ink-soft">
+            {namesAndVerb(hiddenNames)} hidden from the Pods board by the site&rsquo;s administrator.
+          </p>
+        ) : null}
+        {unrankedNames.length > 0 ? (
+          <p className="mt-2 text-[15px] leading-relaxed text-ink-soft">
+            {namesAndVerb(unrankedNames)} not on the board yet.
+          </p>
+        ) : null}
+        {none ? <p className="mt-2 text-[15px] leading-relaxed text-ink-soft">You have no pod yet.</p> : null}
       </section>
     );
   }

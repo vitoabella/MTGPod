@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, ilike, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 
 import type {
   AccountSettings,
@@ -11,6 +11,7 @@ import type {
   PodPattern,
   PodRole,
   ProfileVisibility,
+  SiteCounts,
   StatsVisibility,
   TrophyRarity,
 } from "../shared/api";
@@ -46,6 +47,8 @@ export type StoredPod = {
   /** The pod's locality: an IANA time zone name, or "UTC" (GMT+00) until the owner picks another. */
   timeZone: string;
   ownerKeyHash: string;
+  /** True while the site's administrator keeps the pod off the Pods board. */
+  hiddenFromLeaderboard: boolean;
   /** Null until trophies have been worked out for this pod. */
   trophiesStartedAt: Date | null;
   createdAt: Date;
@@ -210,6 +213,10 @@ export interface Store {
   findPodBySlug(slug: string): Promise<StoredPod | null>;
   findPodsByIds(ids: string[]): Promise<StoredPod[]>;
   listPods(): Promise<StoredPod[]>;
+  /** The pods whose name or address contains the text, ignoring case, newest first. */
+  searchPods(query: string): Promise<StoredPod[]>;
+  /** Hides a pod from the Pods board, or lets it back. Null when there is no such pod. */
+  setPodHidden(podId: string, hidden: boolean): Promise<StoredPod | null>;
   updatePod(
     podId: string,
     changes: {
@@ -257,6 +264,12 @@ export interface Store {
    * when none of those pods holds it.
    */
   countPodsHoldingTrophies(minGames: number): Promise<TrophyRarity>;
+  /**
+   * What the whole site holds, over every pod at once. `since` is a date
+   * written as YYYY-MM-DD: the recent figures count the games played on it or
+   * later. A pod stands on the board from its `rankedPodGames`-th game.
+   */
+  siteCounts(since: string, rankedPodGames: number): Promise<SiteCounts>;
   /** Raises a trophy's step, or inserts it. Never lowers an earned step. */
   awardStep(input: AwardInput): Promise<{ award: StoredAward; changed: boolean }>;
 
@@ -330,6 +343,12 @@ export interface Store {
   deleteGame(podId: string, gameId: string): Promise<boolean>;
   /** The distinct days on which this pod recorded games. Seasons follow from these. */
   playedOnDates(podId: string): Promise<string[]>;
+  /**
+   * The date of the first game of each name on the pod's roster that has
+   * played one, by player id, in one grouped query. Names with no game are
+   * left out.
+   */
+  firstPlayedOnByPlayer(podId: string): Promise<Map<string, string>>;
 
   commandersByIds(ids: string[]): Promise<CommanderCard[]>;
   saveCommander(card: CommanderCard): Promise<void>;
@@ -562,6 +581,22 @@ export function createStore(db: Database): Store {
 
     async listPods() {
       return db.select().from(pods).orderBy(desc(pods.createdAt));
+    },
+
+    async searchPods(query) {
+      // The backslash is the escape character of LIKE, so it is escaped first.
+      const pattern = `%${query.replace(/[\\%_]/g, "\\$&")}%`;
+      return db
+        .select()
+        .from(pods)
+        .where(or(ilike(pods.name, pattern), ilike(pods.slug, pattern)))
+        .orderBy(desc(pods.createdAt))
+        .limit(50);
+    },
+
+    async setPodHidden(podId, hidden) {
+      const [pod] = await db.update(pods).set({ hiddenFromLeaderboard: hidden }).where(eq(pods.id, podId)).returning();
+      return pod ?? null;
     },
 
     async updatePod(podId, input) {
@@ -956,16 +991,21 @@ export function createStore(db: Database): Store {
     },
 
     async countPodsHoldingTrophies(minGames) {
-      // The pods the leaderboard ranks: those with enough recorded games.
-      const ranked = await db
-        .select({ podId: games.podId })
-        .from(games)
-        .groupBy(games.podId)
-        .having(sql`count(*) >= ${minGames}`);
+      // The pods the leaderboard ranks: those with enough recorded games and not hidden by the administrator.
+      const [ranked, hidden] = await Promise.all([
+        db
+          .select({ podId: games.podId })
+          .from(games)
+          .groupBy(games.podId)
+          .having(sql`count(*) >= ${minGames}`),
+        db.select({ id: pods.id }).from(pods).where(eq(pods.hiddenFromLeaderboard, true)),
+      ]);
+      const hiddenIds = new Set(hidden.map((row) => row.id));
+      const shown = ranked.filter((row) => !hiddenIds.has(row.podId));
 
       const podsByTrophy: Record<string, number> = {};
       for (const trophy of BUILT_TROPHIES) podsByTrophy[trophy.id] = 0;
-      if (ranked.length === 0) return { rankedPods: 0, podsByTrophy };
+      if (shown.length === 0) return { rankedPods: 0, podsByTrophy };
 
       const rows = await db
         .select({
@@ -976,7 +1016,7 @@ export function createStore(db: Database): Store {
         .where(
           inArray(
             trophyAwards.podId,
-            ranked.map((row) => row.podId),
+            shown.map((row) => row.podId),
           ),
         )
         .groupBy(trophyAwards.trophyId);
@@ -986,7 +1026,59 @@ export function createStore(db: Database): Store {
         podsByTrophy[row.trophyId] = Number(row.pods);
       }
 
-      return { rankedPods: ranked.length, podsByTrophy };
+      return { rankedPods: shown.length, podsByTrophy };
+    },
+
+    async siteCounts(since, rankedPodGames) {
+      // A person is the account behind a claimed name, or the name itself while nobody has claimed it.
+      const person = sql`coalesce(${players.accountId}, ${players.id})`;
+      const [podFigures, nameFigures, gameFigures, recentGames, recentPeople, ranked, hiddenRows] = await Promise.all([
+        db
+          .select({
+            all: sql<string>`count(*)`,
+            private: sql<string>`count(*) filter (where ${pods.isPrivate})`,
+            hidden: sql<string>`count(*) filter (where ${pods.hiddenFromLeaderboard})`,
+          })
+          .from(pods),
+        db
+          .select({
+            players: sql<string>`count(*)`,
+            people: sql<string>`count(distinct ${person})`,
+          })
+          .from(players),
+        db.select({ games: sql<string>`count(*)` }).from(games),
+        db.select({ games: sql<string>`count(*)` }).from(games).where(gte(games.playedOn, since)),
+        db
+          .select({ people: sql<string>`count(distinct ${person})` })
+          .from(gamePlayers)
+          .innerJoin(players, eq(players.id, gamePlayers.playerId))
+          .innerJoin(games, eq(games.id, gamePlayers.gameId))
+          .where(gte(games.playedOn, since)),
+        // The pods the board ranks: those with enough recorded games. A hidden pod is left out there too.
+        db
+          .select({ podId: games.podId })
+          .from(games)
+          .groupBy(games.podId)
+          .having(sql`count(*) >= ${rankedPodGames}`),
+        db.select({ id: pods.id }).from(pods).where(eq(pods.hiddenFromLeaderboard, true)),
+      ]);
+      const hiddenIds = new Set(hiddenRows.map((row) => row.id));
+
+      return {
+        pods: {
+          all: Number(podFigures[0]?.all ?? 0),
+          onBoard: ranked.filter((row) => !hiddenIds.has(row.podId)).length,
+          private: Number(podFigures[0]?.private ?? 0),
+          hidden: Number(podFigures[0]?.hidden ?? 0),
+        },
+        players: Number(nameFigures[0]?.players ?? 0),
+        people: Number(nameFigures[0]?.people ?? 0),
+        games: Number(gameFigures[0]?.games ?? 0),
+        recent: {
+          games: Number(recentGames[0]?.games ?? 0),
+          people: Number(recentPeople[0]?.people ?? 0),
+        },
+      };
     },
 
     async awardsForGames(podId, gameIds) {
@@ -1190,6 +1282,17 @@ export function createStore(db: Database): Store {
         .from(games)
         .where(eq(games.podId, podId));
       return rows.map((row) => row.playedOn);
+    },
+
+    async firstPlayedOnByPlayer(podId) {
+      // One row per seat, joined to its game: the earliest date of each name is its first game.
+      const rows = await db
+        .select({ playerId: gamePlayers.playerId, first: sql<string>`min(${games.playedOn})` })
+        .from(gamePlayers)
+        .innerJoin(games, eq(games.id, gamePlayers.gameId))
+        .where(eq(games.podId, podId))
+        .groupBy(gamePlayers.playerId);
+      return new Map(rows.map((row) => [row.playerId, row.first]));
     },
 
     async commandersByIds(ids) {

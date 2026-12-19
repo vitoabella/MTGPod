@@ -4,6 +4,7 @@ import { BANNER_CHOICE, BANNER_CHOICE_NAME, BANNER_LABEL } from "@/components/ba
 import { SceneThumbnail } from "@/components/pod-banner";
 import { SCENES_BY_ID } from "@/lib/banner/scenes";
 import { ACCENT_BORDER, ACCENT_TEXT } from "@/lib/pod-skin";
+import { offeredChoices, useSite } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
 type PodBannerScenePickerProps = {
@@ -17,11 +18,14 @@ type PodBannerScenePickerProps = {
 
 /** The scenes a pod's banner can be set in. A choice is saved as soon as it is made. */
 export function PodBannerScenePicker({ id, scene, disabled = false, onChoose }: PodBannerScenePickerProps) {
+  const { site } = useSite();
+  // Only the places the site offers are shown, with the one the banner is already set in.
+  const scenes = offeredChoices(BANNER_SCENES, site.options.places, scene);
   return (
     <fieldset id={id} disabled={disabled} className="disabled:opacity-70">
       <legend className={BANNER_LABEL}>Scene</legend>
       <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {BANNER_SCENES.map((choice) => {
+        {scenes.map((choice) => {
           const selected = scene === choice;
           return (
             <button

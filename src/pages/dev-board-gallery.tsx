@@ -223,6 +223,7 @@ export default function DevBoardGalleryPage() {
         <YourPodStrip
           entry={yourEntry}
           board={pods}
+          hiddenNames={[]}
           unrankedNames={["A pod with three games"]}
         />
 

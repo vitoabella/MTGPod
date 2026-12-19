@@ -71,6 +71,8 @@ import {
 import { STANDINGS_NAME, standingsCaption } from "@/lib/standings-view";
 import { POD_PAGE_SECTIONS } from "@/lib/section-pill";
 import { gameAwardEvent, replayAward } from "@/lib/trophy-view";
+import { seasonNumberTitle } from "@/lib/season-look";
+import { useSite } from "@/lib/site";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { useReducedMotion } from "@/lib/use-reduced-motion";
 import { formatGameDate, podPath } from "@/lib/pod-view";
@@ -486,11 +488,13 @@ export function PodPage() {
   // The standings and the two figures beside them cover one season, or every season for All time.
   const allTime = isAllTime(seasonId);
 
+  // The seasons the administrator numbered are named with their number in the switchers and the countdown.
+  const { site } = useSite();
   const switcherOptions = useMemo(() => {
     const ids = [...(podData?.pod.seasonIds ?? [])];
     if (seasonId && !ids.includes(seasonId) && !isAllTime(seasonId)) ids.unshift(seasonId);
-    return seasonOptions(ids, { allTime: true });
-  }, [podData?.pod.seasonIds, seasonId]);
+    return seasonOptions(ids, { allTime: true, seasons: site.seasons });
+  }, [podData?.pod.seasonIds, seasonId, site.seasons]);
 
   /** The seasons the game history's own picker offers: every season but All time, which has its own choice there. */
   const historySeasonOptions = useMemo(
@@ -837,7 +841,13 @@ export function PodPage() {
 
           {/* The clock keeps its room on All time too, so choosing it does not move the band. */}
           <div className="flex min-h-[4.5rem] w-full items-start sm:w-auto">
-            {season ? <SeasonCountdown season={season} onOpenNextSeason={setSeason} /> : null}
+            {season ? (
+              <SeasonCountdown
+                season={season}
+                title={seasonNumberTitle(site.seasons, season.id) ?? undefined}
+                onOpenNextSeason={setSeason}
+              />
+            ) : null}
           </div>
         </div>
       </div>

@@ -11,11 +11,15 @@ import {
   type SessionUser,
 } from "../../shared/api";
 import { currentSeason, seasonById, type Season } from "../../shared/season";
+import type { SiteSwitches } from "../../shared/site";
 import type { Accounts } from "../accounts";
 import { UnknownCommanderError, type CommanderResolver } from "../commanders";
+import type { Db } from "../db";
 import { ownerKeyMatches } from "../owner-key";
+import type { RequestRecord } from "../record";
 import { ScryfallUnavailableError } from "../scryfall";
 import type { Store, StoredPod } from "../store";
+import type { SiteStore } from "../site-store";
 import type { FieldErrors } from "../validation";
 
 export type RouteDeps = {
@@ -23,6 +27,14 @@ export type RouteDeps = {
   commanders: CommanderResolver;
   accounts: Accounts;
   now: () => Date;
+  /** What the whole site shares, such as its administrators. */
+  site: SiteStore;
+  /** The database, for the health facts the Admin page shows. */
+  db: Db;
+  /** Whether a model is configured, one of the health facts. */
+  aiConfigured: boolean;
+  /** The record of requests and errors, for the same page. */
+  record: RequestRecord;
 };
 
 export function fail(
@@ -123,6 +135,8 @@ export function accessFor(pod: StoredPod, caller: Caller): PodAccess {
     role: caller.role,
     user: caller.user,
     playerId: caller.playerId,
+    // Only an owner is told that the pod is hidden, on the pod's settings.
+    hiddenFromBoard: isOwner && pod.hiddenFromLeaderboard,
   };
 }
 
@@ -169,6 +183,51 @@ export function requireOwnerKey(c: Context, pod: StoredPod): Response | null {
   if (key === null) return keyRequired(c);
   if (!ownerKeyMatches(key, pod.ownerKeyHash)) return notOwner(c);
   return null;
+}
+
+/** The administrator asking, or the refusal to answer anyone else. */
+export type SiteAdmin = { user: SessionUser } | { denied: Response };
+
+/** A choice a save would make, to be checked against what the site offers. */
+export type OfferedChange = {
+  list: keyof Omit<SiteSwitches, "trophies">;
+  /** The choice in words, for the refusal: "color scheme", "place". */
+  singular: string;
+  value: unknown;
+  /** What the pod or the account has now. The same choice is always allowed. */
+  current: unknown;
+  /** The field of the request that carries the choice. */
+  field: string;
+};
+
+/**
+ * The fields to refuse when a save would choose something the site's
+ * administrator switched off. A pod or an account keeps a choice it already
+ * has, so a choice is refused only when it is new.
+ */
+export function unofferedFields(switches: SiteSwitches, changes: readonly OfferedChange[]): FieldErrors | null {
+  const fields: FieldErrors = {};
+  for (const change of changes) {
+    if (typeof change.value !== "string" || change.value === change.current) continue;
+    if ((switches[change.list] as readonly string[]).includes(change.value)) {
+      fields[change.field] = `This ${change.singular} is no longer offered. Choose another.`;
+    }
+  }
+  return Object.keys(fields).length === 0 ? null : fields;
+}
+
+/**
+ * The gate in front of every administration route. A visitor who is not
+ * signed in is asked to sign in; one who is signed in but is not an
+ * administrator is refused, as a member without the role is in a pod.
+ */
+export async function siteAdminFor(c: Context, deps: RouteDeps): Promise<SiteAdmin> {
+  const user = await deps.accounts.sessionUser(c.req.raw.headers);
+  if (!user) return { denied: signInRequired(c) };
+  if (!(await deps.site.isAdministrator(user.id))) {
+    return { denied: notAllowed(c, "Only the site's administrator can do this.") };
+  }
+  return { user };
 }
 
 export type SeasonResult = { ok: true; season: Season } | { ok: false; fields: FieldErrors };

@@ -43,6 +43,7 @@ import {
   requirePodMember,
   requirePodOwner,
   statsPeriodFromQuery,
+  unofferedFields,
   type RouteDeps,
 } from "./support";
 
@@ -125,6 +126,15 @@ export function createPodRoutes(deps: RouteDeps) {
     const draft = validatePodUpdateInput(await readJson(c));
     if (!draft.ok) return invalid(c, draft.fields);
 
+    // A color scheme or a background the administrator switched off can be kept but not chosen anew.
+    if (draft.value.accent !== undefined || draft.value.pattern !== undefined) {
+      const unoffered = unofferedFields(await deps.site.switches(), [
+        { list: "accents", singular: "color scheme", value: draft.value.accent, current: pod.accent, field: "accent" },
+        { list: "patterns", singular: "background", value: draft.value.pattern, current: pod.pattern, field: "pattern" },
+      ]);
+      if (unoffered) return invalid(c, unoffered);
+    }
+
     const updated = await store.updatePod(pod.id, draft.value);
     if (!updated) return notFound(c);
 
@@ -142,6 +152,11 @@ export function createPodRoutes(deps: RouteDeps) {
 
     const draft = validatePodBannerInput(await readJson(c));
     if (!draft.ok) return invalid(c, draft.fields);
+
+    const unoffered = unofferedFields(await deps.site.switches(), [
+      { list: "places", singular: "place", value: draft.value, current: pod.bannerScene, field: "scene" },
+    ]);
+    if (unoffered) return invalid(c, unoffered);
 
     const updated = await store.updatePod(pod.id, { bannerScene: draft.value });
     if (!updated) return notFound(c);
@@ -183,7 +198,8 @@ export function createPodRoutes(deps: RouteDeps) {
     // Statistics stay public even for a private pod; its game log does not.
     const savedCards = await accountCardsFor(store, roster);
     const progress = await accountProgressFor(store, deps.accounts, roster);
-    const players = roster.map((player) => buildPlayerSummary(player, cards, savedCards, progress));
+    const firstPlayedOn = await store.firstPlayedOnByPlayer(pod.id);
+    const players = roster.map((player) => buildPlayerSummary(player, cards, savedCards, progress, firstPlayedOn));
     const records = games.map((game) => buildGameRecord(game, cards));
 
     const body: StatsResponse = {
@@ -222,7 +238,8 @@ export function createPodRoutes(deps: RouteDeps) {
 
     const savedCards = await accountCardsFor(store, roster);
     const progress = await accountProgressFor(store, deps.accounts, roster);
-    const players = roster.map((player) => buildPlayerSummary(player, cards, savedCards, progress));
+    const firstPlayedOn = await store.firstPlayedOnByPlayer(pod.id);
+    const players = roster.map((player) => buildPlayerSummary(player, cards, savedCards, progress, firstPlayedOn));
     const records = games.map((game) => buildGameRecord(game, cards));
     // The pod's trophies, and how many pods hold each of them, for the rarest plaque.
     const trophies = await computePodTrophies(store, pod, at);
@@ -251,7 +268,8 @@ export function createPodRoutes(deps: RouteDeps) {
 
     const savedCards = await accountCardsFor(store, roster);
     const progress = await accountProgressFor(store, deps.accounts, roster);
-    const players = roster.map((player) => buildPlayerSummary(player, cards, savedCards, progress));
+    const firstPlayedOn = await store.firstPlayedOnByPlayer(pod.id);
+    const players = roster.map((player) => buildPlayerSummary(player, cards, savedCards, progress, firstPlayedOn));
     const records = games.map((game) => buildGameRecord(game, cards));
 
     const body: PodStatisticsResponse = {

@@ -8,6 +8,7 @@ import { auth } from "./auth";
 import { createDb } from "./db";
 import { createScryfallClient } from "./scryfall";
 import { createStore } from "./store";
+import { createSiteStore } from "./site-store";
 import { mountStatic } from "./static";
 
 const aiConfigured = isAiConfigured();
@@ -45,6 +46,7 @@ if (carried > 0) console.log(`Carried ${carried} old IGNs into account IDs.`);
 const app = createApp({
   db,
   store: createStore(db.orm),
+  site: createSiteStore(db.orm),
   scryfall: createScryfallClient(),
   accounts,
   auth,

@@ -141,6 +141,13 @@
       "when": 1797712108751,
       "tag": "0019_closed_mad_thinker",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797716726101,
+      "tag": "0020_outgoing_namor",
+      "breakpoints": true
     }
   ]
 }

@@ -9,6 +9,8 @@ const LABEL = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft";
 
 type SeasonCountdownProps = {
   season: Season;
+  /** The season's name in words when it has a number, such as "Season 3", for the lines that name it. */
+  title?: string;
   /** Move the page to the following season once this one has ended. */
   onOpenNextSeason: (seasonId: string) => void;
 };
@@ -17,11 +19,12 @@ type SeasonCountdownProps = {
  * The pod band's clock. It ticks in whole cells rather than animating, and with
  * reduced motion it drops the seconds and only checks the clock every half minute.
  */
-export function SeasonCountdown({ season, onOpenNextSeason }: SeasonCountdownProps) {
+export function SeasonCountdown({ season, title, onOpenNextSeason }: SeasonCountdownProps) {
   const reducedMotion = useReducedMotion();
   const [now, setNow] = useState(() => new Date());
   const countdown = useMemo(() => seasonCountdown(season, now), [season, now]);
   const following = useMemo(() => nextSeason(season), [season]);
+  const named = title ?? season.label;
 
   useEffect(() => {
     setNow(new Date());
@@ -35,7 +38,7 @@ export function SeasonCountdown({ season, onOpenNextSeason }: SeasonCountdownPro
       <div className="border-2 border-border px-3 py-2">
         <p className={LABEL}>Season over</p>
         <p className="mt-1 text-[15px] text-ink-soft">
-          {season.label} has ended. The next season is {following.label}.
+          {named} has ended. The next season is {following.label}.
         </p>
         <Button
           variant="pixel-outline"
@@ -54,12 +57,12 @@ export function SeasonCountdown({ season, onOpenNextSeason }: SeasonCountdownPro
 
   return (
     <div className="border-2 border-border px-3 py-2">
-      <p className={LABEL}>Season ends in</p>
+      <p className={LABEL}>{title ? `${title} ends in` : "Season ends in"}</p>
       <div
         className="mt-1 flex flex-wrap items-end gap-x-3 gap-y-1"
         role="timer"
         aria-live="off"
-        aria-label={`Season ends in ${spoken}`}
+        aria-label={`${named} ends in ${spoken}`}
       >
         {segments.map((segment) => (
           <span key={segment.unit} className="flex items-baseline gap-1">

@@ -42,13 +42,15 @@ export async function buildPodSummary(store: Store, pod: StoredPod, now: Date): 
  * of each account that has one: a claimed name carries that card, or the
  * default one until its account saves a card. `progress` holds the level,
  * title and experience of each account behind a claimed name; an unclaimed
- * name carries no card of an account's and no progress.
+ * name carries no card of an account's and no progress. `firstPlayedOn` holds
+ * the date of each name's first game in this pod, when the caller read it.
  */
 export function buildPlayerSummary(
   player: StoredPlayer,
   cards: ReadonlyMap<string, CommanderCard>,
   savedCards?: ReadonlyMap<string, PlayerCard>,
   progress?: ReadonlyMap<string, PlayerProgress>,
+  firstPlayedOn?: ReadonlyMap<string, string> | null,
 ): PlayerSummary {
   return {
     id: player.id,
@@ -63,6 +65,7 @@ export function buildPlayerSummary(
         : null,
     progress:
       player.accountId !== null && progress ? (progress.get(player.accountId) ?? null) : null,
+    firstPlayedOn: firstPlayedOn?.get(player.id) ?? null,
   };
 }
 

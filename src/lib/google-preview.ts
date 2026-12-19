@@ -18,6 +18,7 @@ import {
   type PlayerCard,
 } from "@shared/api";
 import { googleAccountNames, randomGoogleNumber } from "@shared/google-name";
+import { NO_SITE_SWITCHES, siteOptionsOf } from "@shared/site";
 
 import { characterOf, randomCharacter } from "@/lib/player-card-parts";
 
@@ -41,7 +42,8 @@ export type GooglePreviewAccount = {
 
 /** A random character on the default card. The art, the mana colors and the flavor text stay as they are. */
 export function previewCard(random: () => number = Math.random): PlayerCard {
-  return { ...DEFAULT_PLAYER_CARD, ...randomCharacter(characterOf(DEFAULT_PLAYER_CARD), random) };
+  // The preview is sample data, so it rolls from every choice the app holds.
+  return { ...DEFAULT_PLAYER_CARD, ...randomCharacter(characterOf(DEFAULT_PLAYER_CARD), siteOptionsOf(NO_SITE_SWITCHES), random) };
 }
 
 export type GooglePreviewOptions = {

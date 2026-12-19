@@ -32,6 +32,7 @@ import {
 } from "../shared/account-name";
 import { cleanBracket, isBracket } from "../shared/bracket";
 import { isIsoDate } from "../shared/season";
+import { SITE_CHOICE_LISTS, SWITCHABLE_TROPHIES, type SiteSwitches } from "../shared/site";
 import { timeZoneFrom } from "../shared/time-zone";
 
 export type FieldErrors = Record<string, string>;
@@ -705,4 +706,148 @@ export function validateAddMemberInput(body: unknown): Validation<AddMemberDraft
     return { ok: false, fields };
   }
   return { ok: true, value: { email, role: role as PodRole } };
+}
+
+/** An AddAdministratorRequest: the email of the account to appoint as a site administrator. */
+export function validateAddAdministratorInput(body: unknown): Validation<{ email: string }> {
+  if (!isRecord(body)) return { ok: false, fields: { body: "Send a JSON object." } };
+
+  const fields: FieldErrors = {};
+  const email = text(body.email);
+  if (email === null || email.length === 0) {
+    fields.email = "Enter the email the account signed up with.";
+  } else if (email.length > LIMITS.email) {
+    fields.email = `Use at most ${LIMITS.email} characters.`;
+  }
+
+  if (Object.keys(fields).length > 0 || email === null) {
+    return { ok: false, fields };
+  }
+  return { ok: true, value: { email } };
+}
+
+/** A SetPodHiddenRequest: whether the site's administrator hides a pod from the Pods board. */
+export function validateSetPodHiddenInput(body: unknown): Validation<{ hidden: boolean }> {
+  if (!isRecord(body)) return { ok: false, fields: { body: "Send a JSON object." } };
+  if (typeof body.hidden !== "boolean") {
+    return { ok: false, fields: { hidden: "Say whether the pod is hidden from the board." } };
+  }
+  return { ok: true, value: { hidden: body.hidden } };
+}
+
+/** A SetSeasonRequest: a season's number and its look, or null to remove its setup. */
+export function validateSeasonInput(body: unknown): Validation<{ number: number; accent: PodAccent; scene: BannerScene } | null> {
+  if (body === null) return { ok: true, value: null };
+  if (!isRecord(body)) return { ok: false, fields: { body: "Send a JSON object, or null to remove the season's setup." } };
+
+  const fields: FieldErrors = {};
+  if (typeof body.number !== "number" || !Number.isInteger(body.number) || body.number < 1 || body.number > 9999) {
+    fields.number = "Use a whole number from 1 to 9999.";
+  }
+  if (typeof body.accent !== "string" || !(POD_ACCENTS as readonly string[]).includes(body.accent)) {
+    fields.accent = "Choose one of the color schemes.";
+  }
+  if (typeof body.scene !== "string" || !(BANNER_SCENES as readonly string[]).includes(body.scene)) {
+    fields.scene = "Choose one of the places.";
+  }
+  if (Object.keys(fields).length > 0) return { ok: false, fields };
+
+  return {
+    ok: true,
+    value: {
+      number: body.number as number,
+      accent: body.accent as PodAccent,
+      scene: body.scene as BannerScene,
+    },
+  };
+}
+
+/**
+ * An UpdateSiteRequest. Only the parts that are present change. The
+ * announcement is one paragraph: line breaks become spaces, and text that is
+ * empty once trimmed removes it. Each list of switches replaces the whole
+ * list of switched-off choices of that kind, and holds only choices the app
+ * has; an unknown choice is refused rather than kept.
+ */
+export function validateSiteInput(
+  body: unknown,
+): Validation<{ announcement?: string | null; switches?: Partial<SiteSwitches> }> {
+  if (!isRecord(body)) return { ok: false, fields: { body: "Send a JSON object." } };
+
+  const fields: FieldErrors = {};
+  const value: { announcement?: string | null; switches?: Partial<SiteSwitches> } = {};
+
+  if (body.announcement !== undefined) {
+    if (body.announcement !== null && typeof body.announcement !== "string") {
+      fields.announcement = "Send the announcement as text, or null to remove it.";
+    } else if (body.announcement === null) {
+      value.announcement = null;
+    } else {
+      const text = (body.announcement as string).replace(/\s+/g, " ").trim();
+      if (text.length === 0) value.announcement = null;
+      else if (text.length > LIMITS.announcement) {
+        fields.announcement = `Use at most ${LIMITS.announcement} characters.`;
+      } else value.announcement = text;
+    }
+  }
+
+  if (body.switches !== undefined) {
+    const switches = switchesDraft(body.switches);
+    if (!switches) fields.switches = "Send the switched-off choices by list, each as a list of names.";
+    else {
+      for (const problem of switches.problems) fields[`switches.${problem.list}`] = problem.message;
+      if (switches.problems.length === 0) value.switches = switches.value;
+    }
+  }
+
+  if (Object.keys(fields).length > 0) return { ok: false, fields };
+  if (Object.keys(value).length === 0) {
+    return { ok: false, fields: { body: "Change the announcement or the choices that are offered." } };
+  }
+  return { ok: true, value };
+}
+
+type SwitchesDraft =
+  | { value: Partial<SiteSwitches>; problems: { list: string; message: string }[] }
+  | undefined;
+
+/** The lists of a request's `switches`, each checked against the choices the app holds. */
+function switchesDraft(value: unknown): SwitchesDraft {
+  if (!isRecord(value)) return undefined;
+
+  const draft: Partial<SiteSwitches> = {};
+  const problems: { list: string; message: string }[] = [];
+  for (const list of SITE_CHOICE_LISTS) {
+    const raw = value[list.key];
+    if (raw === undefined) continue;
+    if (!Array.isArray(raw) || raw.some((choice) => typeof choice !== "string")) {
+      problems.push({ list: list.key, message: `Send a list of the ${list.label.toLowerCase()} to switch off.` });
+      continue;
+    }
+    const names = raw as string[];
+    const unknown = names.find((choice) => !list.choices.includes(choice));
+    if (unknown !== undefined) {
+      problems.push({ list: list.key, message: `There is no ${list.singular} called "${unknown}".` });
+      continue;
+    }
+    // A name sent twice is one switch.
+    (draft as Record<string, string[]>)[list.key] = [...new Set(names)];
+  }
+
+  const trophies = value.trophies;
+  if (trophies !== undefined) {
+    if (!Array.isArray(trophies) || trophies.some((choice) => typeof choice !== "string")) {
+      problems.push({ list: "trophies", message: "Send a list of the trophies to switch off." });
+    } else {
+      const names = trophies as string[];
+      const unknown = names.find((id) => !SWITCHABLE_TROPHIES.some((trophy) => trophy.id === id));
+      if (unknown !== undefined) {
+        problems.push({ list: "trophies", message: `There is no trophy called "${unknown}".` });
+      } else {
+        draft.trophies = [...new Set(names)];
+      }
+    }
+  }
+
+  return { value: draft, problems };
 }

@@ -42,9 +42,10 @@ are in `PRODUCT.md`, the look is in `DESIGN.md`, and the trophies are in
 - The owner can switch trophies off for the pod.
 - A pod can have several owners: the owner adds an account by its email in the
   pod settings.
-- A gallery of every award, for the developer of the app only. It exists only
-  while the app is run in development mode, at `/dev/trophies`, and players
-  never see it or reach it.
+- A gallery of every award, at `/dev/trophies`. It was for the developer of
+  the app only, while it is run in development mode. Since Phase 9, on 19
+  December 2026, it also opens to a site administrator on the live site,
+  from the Admin page; players still never reach it.
 
 ## Phase 4: The game history (done)
 
@@ -284,17 +285,179 @@ Left as they were, for the owner to decide:
 
 ## Phase 9: Site administration
 
-- **Site configuration:** settings for the whole site, instead of one pod.
-- **Statistics:** how many pods, players, games and accounts the site has, and
-  how many people play.
-- **Observability and monitoring:** a record of errors and requests, a health
-  check, and a way to see whether the site is running well.
-- **Other administration tools:** for example finding and opening any pod,
-  hiding a pod from the leaderboard, making announcements, and switching
-  features on or off for the whole site.
+Status: built, on 19 December 2026. The owner's decisions and the ten steps
+are recorded below.
 
-Only a site administrator may use this phase. Who that is has to be decided
-before it is built.
+The site's administration stands apart from any one pod and is open to the
+site's administrators only. The owner's decisions of 19 December 2026:
+
+- **The administrator:** an account is an administrator because the app's own
+  table of administrators says so (`site_admins`). The account rows still
+  belong to the sign-in service, which is never written to. The first
+  administrator is appointed from the command line, with
+  `bun run admin:grant <email>`, because nobody is on the site yet to appoint
+  them. The others are appointed on the Admin page. An administrator is removed
+  with `bun run admin:revoke <email>` or on the page, but never by themselves.
+- **What pods and accounts choose from:** the administrator switches off what
+  already exists, and nothing new is drawn or defined on the site. A pod or an
+  account keeps a choice that is switched off; the choice only leaves the
+  pickers, so nobody can choose it anew.
+- **Seasons:** they keep the fixed calendar. The administrator gives a season
+  a number and a look, one color scheme and one scene, which dresses the front
+  door and the Pods board while that season runs.
+- **Animations:** the administrator changes none of them. The three galleries
+  that opened in development only also open to the administrator on the live
+  site.
+- **The record of errors and requests:** it is held in memory, so it covers the
+  time since the server last started. Errors are also printed to the server's
+  own log.
+- **Fonts:** the administrator may upload a font for either of the app's two
+  text fonts. The two icon fonts, Mana and Keyrune, are never replaced.
+- **Icons:** the administrator sees every icon the app uses and may upload a
+  picture to take an icon's place. The trophy motifs, the Mana and Keyrune
+  symbols and the Google mark stay as they are.
+- **Announcements:** a strip under the top bar on every page, which a visitor
+  can close.
+
+The steps, in the order they are built:
+
+1. **The administrator (built):** the table, the commands `admin:grant`,
+   `admin:revoke` and `admin:list`, a check in front of every administration
+   route, and the Admin page at `/admin`. "Admin" stands in the avatar's menu
+   for an administrator and for nobody else. A visitor who is not signed in is
+   asked to sign in; an account that is not an administrator is told that the
+   page is for the administrators and sees nothing of it. The page's first
+   section lists the administrators, adds one by the email the account signed
+   up with, and removes one.
+2. **Statistics (built):** the Overview of the Admin page counts pods (and
+   how many stand on the board and how many are private), the names on every
+   roster, people (the names joined by the account behind them, so a person
+   with a name in three pods counts once), accounts and games, and the games
+   and people of the last 30 days.
+3. **The record (built):** every request to the API is noted in memory once
+   it is answered, with its method, its path, its status, the time and how
+   long it took. Its headers, its query string and its body are never read,
+   so no owner key or email can be caught in the record. The latest thousand
+   requests and the latest two hundred errors are kept. An error that no
+   route catches is answered with the API's usual error shape and the code
+   `server_error`, kept in the record with its message, and printed to the
+   server's own log. Under the figures, "Running well" shows how long the
+   server has been up, the facts of the health check (the server, the
+   database and the model), the last hour's requests by outcome, the average
+   answer, the five slowest requests and the latest errors.
+4. **Pods (built):** the Pods section of the Admin page lists every pod,
+   newest first, and finds one by a piece of its name or its address. Each
+   row shows what the pod is and what it holds, opens the pod's page, and
+   hides the pod from the board or lets it back. A hidden pod (the column
+   `hidden_from_leaderboard` of the pods table) is left out of the Pods board
+   in either scope and out of how many pods hold each trophy. Its own page,
+   its games and its trophies are untouched. Hiding is the only power the
+   administrator has over a pod: a private pod stays private, and its games
+   and its settings stay with its owners. The pod's owners are told why it is
+   not on the board: the strip above the board says the pod is hidden by the
+   site's administrator, and the pod's settings say the same to an owner.
+5. **Announcements (built):** the Announcement section of the Admin page
+   holds one paragraph of at most 280 characters. It is shown as a strip
+   under the top bar of every page except the demo, which asks nothing of
+   the API. A visitor can close it; the browser remembers the id of the
+   announcement it closed, and every new announcement gets a new id, so it
+   is shown again. The announcement is the first column of the
+   `site_settings` table, the one row that holds what the whole site shares,
+   and every page reads it once through `GET /api/site`.
+6. **The choices pods and accounts make (built):** the Choices section of
+   the Admin page has a switch for every color scheme, background, place,
+   body, hair style and skin, and for each of the 22 built trophies. The
+   choice every pod or card starts with (Gold, Grid, Blind Eternities, and
+   the Sturdy body, Short hair and Light skin of the default card) has no
+   switch that can be turned off. The switched-off choices are kept as one
+   JSON column of the `site_settings` table, and `GET /api/site` hands every
+   page what is offered.
+   - The pickers show only what is offered, and still show the one choice a
+     pod or an account already has, so it can be seen. The randomizer of a
+     card lands only on what is offered.
+   - The API refuses a save that would choose a switched-off choice anew,
+     with "This color scheme is no longer offered. Choose another." A save
+     that keeps such a choice, or changes something else, goes through.
+   - A switched-off trophy is not awarded. The trophies already earned stay
+     on the shelves and keep their points.
+   - The rules are in `shared/site.ts`, so the API and the web app agree.
+7. **Fonts (built):** the Fonts section of the Admin page has a place for
+   each of the app's two text fonts, the display font and the body font.
+   - **Accepted files:** `.woff2`, `.woff`, `.ttf` and `.otf`, of at most
+     2 MB. What a file is, is read from its first bytes, never from its name
+     or from what the request says, on the page before it is sent and again
+     on the server.
+   - **Storage:** the file's bytes are kept in the `site_fonts` table and
+     served by the API. Each upload gives the font a new id, and the file's
+     address carries it, so a browser may keep the file for a year without
+     ever holding an old one in place of a new one.
+   - **Every page:** what the site shares now names the fonts in use. A page
+     gives each uploaded font a family name in one style element, and sets
+     its font variable to that name first, then the app's own font, then the
+     system's. A character the uploaded font lacks is drawn in the app's own
+     font, and a file that fails to load changes nothing.
+   - **Bold:** a font is declared at its normal weight only, so a font with
+     no bold of its own gets a synthetic one for the labels.
+   - **Preview:** before a font is saved, the page shows a title, a score, a
+     line of text and a label in it.
+   - **Undo:** "Use the app's own font again" removes the upload.
+   - The two icon fonts, Mana and Keyrune, are never replaced.
+8. **Icons (built):** the Icons section of the Admin page lists every icon
+   the app uses and where it stands.
+   - **Pictures:** the three keys of the owner strip (Pod settings, Invite
+     link and Add player) and the two of the sound key (on and off) may each
+     be replaced by an uploaded PNG of at most 64 by 64 pixels and 64 KB,
+     shown without smoothing at the size the app's own picture is shown at.
+     The file's bytes are kept in the `site_pictures` table.
+   - **Pixel icons:** the app's ten glyphs and the eight symbols of a
+     player's card may each be replaced by an uploaded 12 by 12 PNG, one
+     pixel for each cell, whose pixels are colors of the Cabinet 64 or fully
+     empty. The page turns the picture into a grid of palette names, and the
+     API checks every cell again. A card's symbol is one color only, as the
+     app's own are. The grid is kept in the `site_pixel_icons` table and
+     drawn by the code that draws the app's own glyphs, in its own colors or
+     stamped in one ink where the app stamps a glyph.
+   - **Never replaced:** the 22 trophy motifs, the Mana and Keyrune symbols
+     and the Google mark are listed for viewing only.
+9. **Seasons (built):** seasons keep the fixed calendar. In the Seasons
+   section of the Admin page the administrator gives a season a number and a
+   look, one color scheme and one scene. The page offers the two seasons
+   before the one running now, that one, the two after it, and any other
+   season that is already set up; it suggests the next free number. A number
+   belongs to one season, and the table itself refuses a second season with
+   the same number. The setups are the rows of the `site_seasons` table.
+   - **Numbers:** a season that has one is named by it in the season
+     switchers of a pod's page ("Season 3 · Sep–Dec 2026"), in the countdown
+     ("Season 3 ends in"), on the front door and on the Pods board. A season
+     with no number keeps its calendar name.
+   - **The look:** while a season with a look is running, the front door and
+     the Pods board show its scene as a strip under the top bar, drawn at a
+     whole number of pixels a cell, and take its color scheme in the accents
+     that frame the board's choices. A season that is not set up leaves both
+     pages as they were. Pod pages and account pages are not dressed by it.
+   - **Unclaimed cards:** a card for a name nobody has claimed shows the
+     number of the season the name first played in on its set symbol. A name
+     with no game, or one whose first season has no number, shows the first
+     season, as before. The API now tells each name the date of its first
+     game in its pod.
+10. **Viewing (built):** the three galleries (every trophy and its award at
+    `/dev/trophies`, every piece of pixel art at `/dev/pixels`, and the
+    tiered board with its three climbs at `/dev/board`) are open to the
+    administrator on the live site, from the Viewing section of the Admin
+    page. The API decides who is an administrator there too. While the app
+    runs in development mode they stay open to the developer, as before.
+    Each gallery is still loaded only when its address is opened. This
+    replaces the line in Phase 3 that said the trophy gallery exists only in
+    development mode.
+
+Still left for the owner to decide, or as a later project:
+
+- Adding new choices on the site, such as a color scheme or a scene the
+  administrator draws in the browser.
+- Changing when a season starts or ends.
+- Switching animations on or off.
+- Keeping the record of requests and errors in the database.
+- A chosen set symbol for each account, in place of the rolled one.
 
 ## Later
 

@@ -1,9 +1,11 @@
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense, useEffect, type ReactNode } from "react";
 import { BrowserRouter, Route, Routes, useLocation, useNavigate } from "react-router";
 
 import { adoptClaimTokenFromLocation } from "@/lib/claim-token";
+import { RequireSiteAdmin } from "@/components/admin-gate";
 import { RequireIdentity } from "@/components/identity-gate";
 import { AccountSettingsPage } from "@/pages/account-settings-page";
+import { AdminPage } from "@/pages/admin-page";
 import { ClaimPage } from "@/pages/claim-page";
 import { CreatePodPage } from "@/pages/create-pod";
 import { DemoPage } from "@/pages/demo-page";
@@ -25,19 +27,25 @@ import { SignUpPage } from "@/pages/sign-up";
 import { WelcomePage } from "@/pages/welcome";
 
 /**
- * The trophy gallery is a developer tool. The `DEV` check and the dynamic
- * import keep both the route and the page's code out of a production build.
- * Nothing on the site links to it; the developer types the address.
+ * The three galleries are developer tools: every trophy and its award, every
+ * piece of pixel art, and the tiered board with its climbs. The dynamic import
+ * keeps each page's code out of the main bundle and loads it only when its
+ * address is opened. While the app runs in development mode they are open to
+ * the developer, as before; on the live site they are open to a site
+ * administrator, who reaches them from the Admin page, and to nobody else.
  */
-const DevTrophyGalleryPage = import.meta.env.DEV
-  ? lazy(() => import("@/pages/dev-trophy-gallery"))
-  : null;
+const TrophyGalleryPage = lazy(() => import("@/pages/dev-trophy-gallery"));
+const PixelSheetPage = lazy(() => import("@/pages/dev-pixel-sheet"));
+const BoardGalleryPage = lazy(() => import("@/pages/dev-board-gallery"));
 
-/** The pixel sheet is a developer tool too: the palette and every sprite at the size it ships at. */
-const DevPixelSheetPage = import.meta.env.DEV ? lazy(() => import("@/pages/dev-pixel-sheet")) : null;
-
-/** The board gallery is a developer tool as well: the tiered board and its climbs with sample pods. */
-const DevBoardGalleryPage = import.meta.env.DEV ? lazy(() => import("@/pages/dev-board-gallery")) : null;
+/** One gallery behind the administrator's guard, loaded only when it is opened. */
+function Gallery({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <Suspense fallback={null}>
+      <RequireSiteAdmin title={title}>{children}</RequireSiteAdmin>
+    </Suspense>
+  );
+}
 
 /** A tab that changes pod addresses starts at the top; in-page anchors stay put. */
 function ScrollToTop() {
@@ -99,6 +107,8 @@ function App() {
             </RequireIdentity>
           }
         />
+        {/* The site's administration. The API decides who is an administrator, and the page shows nothing to anyone else. */}
+        <Route path="/admin" element={<AdminPage />} />
         <Route path="/p/:slug/settings" element={<PodSettingsPage />} />
         <Route path="/p/:slug/stats" element={<PodStatsPage />} />
         <Route
@@ -115,36 +125,30 @@ function App() {
         <Route path="/demo/stats" element={<DemoStatsPage />} />
         <Route path="/demo/u/:displayName/:hashtag" element={<DemoProfilePage />} />
         <Route path="/demo/players/:playerId" element={<DemoPlayerPage />} />
-        {DevTrophyGalleryPage && (
-          <Route
-            path="/dev/trophies"
-            element={
-              <Suspense fallback={null}>
-                <DevTrophyGalleryPage />
-              </Suspense>
-            }
-          />
-        )}
-        {DevPixelSheetPage && (
-          <Route
-            path="/dev/pixels"
-            element={
-              <Suspense fallback={null}>
-                <DevPixelSheetPage />
-              </Suspense>
-            }
-          />
-        )}
-        {DevBoardGalleryPage && (
-          <Route
-            path="/dev/board"
-            element={
-              <Suspense fallback={null}>
-                <DevBoardGalleryPage />
-              </Suspense>
-            }
-          />
-        )}
+        <Route
+          path="/dev/trophies"
+          element={
+            <Gallery title="Trophy gallery">
+              <TrophyGalleryPage />
+            </Gallery>
+          }
+        />
+        <Route
+          path="/dev/pixels"
+          element={
+            <Gallery title="Pixel sheet">
+              <PixelSheetPage />
+            </Gallery>
+          }
+        />
+        <Route
+          path="/dev/board"
+          element={
+            <Gallery title="Board gallery">
+              <BoardGalleryPage />
+            </Gallery>
+          }
+        />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </BrowserRouter>

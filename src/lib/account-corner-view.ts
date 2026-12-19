@@ -37,6 +37,18 @@ export const ACCOUNT_MENU_LINKS: readonly AccountMenuLink[] = [
   { label: "Settings", to: ACCOUNT_SETTINGS_PATH },
 ];
 
+/** Where the site's administration lives. Only a site administrator is offered it. */
+export const ADMIN_PATH = "/admin";
+
+/**
+ * The rows of the avatar's menu, in the order they stand: My profile, then
+ * Settings, then, for a site administrator, Admin. The Sign out action the
+ * corner draws after them is not a link.
+ */
+export function accountMenuLinks(siteAdmin: boolean): readonly AccountMenuLink[] {
+  return siteAdmin ? [...ACCOUNT_MENU_LINKS, { label: "Admin", to: ADMIN_PATH }] : ACCOUNT_MENU_LINKS;
+}
+
 export type PodBarAction = {
   kind: "pods" | "create";
   label: "My Pods" | "Create a pod";

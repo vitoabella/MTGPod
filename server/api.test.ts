@@ -199,6 +199,9 @@ function fakeAccounts(): Accounts {
     async carryOverOldHandles() {
       return 0;
     },
+    async countAccounts() {
+      return Object.keys(USERS).length;
+    },
   };
 }
 
@@ -259,6 +262,7 @@ const fullAccess = (overrides: Partial<AccessResponse> = {}): AccessResponse => 
   role: null,
   user: null,
   playerId: null,
+  hiddenFromBoard: false,
   ...overrides,
 });
 
@@ -1980,6 +1984,7 @@ describe("my profile", () => {
       trophies: 0,
       totals: { games: 0, wins: 0, rate: 0 },
       pods: [],
+      siteAdmin: false,
     });
   });
 

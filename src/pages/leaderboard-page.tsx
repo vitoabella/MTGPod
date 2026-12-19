@@ -7,11 +7,15 @@ import { podTierByNumber, podTierFor, type PodTier } from "@shared/pod-tier";
 import { ClimbScreen } from "@/components/awards/climb-screen";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { Hint } from "@/components/hint";
+import { SeasonStrip } from "@/components/season-strip";
 import { PodBoard, TierRail } from "@/components/pod-board";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { ErrorPanel, LoadingPanel } from "@/components/status-panels";
 import { YourPodStrip } from "@/components/your-pod-strip";
 import { api, messageForError } from "@/lib/api";
+import { ACCENT_BORDER, accentStyle } from "@/lib/pod-skin";
+import { currentSeasonLook } from "@/lib/season-look";
+import { useSite } from "@/lib/site";
 import { useSession } from "@/lib/auth-client";
 import { movementMarkText, readBoardMovement, type BoardMovement } from "@/lib/board-movement";
 import {
@@ -22,6 +26,7 @@ import {
   leaderboardEmptyNote,
   leaderboardScopeLabel,
   podsInTier,
+  podsOffTheBoard,
   tierCounts,
   yourRankedPod,
   type LeaderboardScope,
@@ -70,6 +75,9 @@ export function LeaderboardPage() {
   const [reload, setReload] = useState(0);
 
   const { data: session, isPending } = useSession();
+  // The look of the season that is running, when the administrator gave it one.
+  const { site } = useSite();
+  const look = currentSeasonLook(site.seasons);
   const signedIn = !isPending && Boolean(session?.user);
   const home = isPending || Boolean(session?.user);
   const [me, setMe] = useState<MeResponse | null>(null);
@@ -128,17 +136,17 @@ export function LeaderboardPage() {
     return () => controller.abort();
   }, [signedIn, reload]);
 
-  const seasonText = leaderboardScopeLabel(scope, response?.seasonId ?? null);
+  const seasonText = leaderboardScopeLabel(scope, response?.seasonId ?? null, site.seasons);
   const pods = useMemo(() => response?.pods ?? [], [response]);
 
   const yourSlugs = useMemo(() => (me?.pods ?? []).map((membership) => membership.pod.slug), [me]);
   const yourSlugSet = useMemo(() => new Set(yourSlugs), [yourSlugs]);
   const yourEntry = useMemo(() => yourRankedPod(pods, yourSlugs), [pods, yourSlugs]);
   const yourTier = yourEntry ? podTierFor(yourEntry.points).tier : null;
-  const unrankedNames = useMemo(() => {
-    const onBoard = new Set(pods.map((entry) => entry.pod.slug));
-    return (me?.pods ?? []).filter((membership) => !onBoard.has(membership.pod.slug)).map((membership) => membership.pod.name);
-  }, [me, pods]);
+  const offTheBoard = useMemo(
+    () => podsOffTheBoard(me?.pods ?? [], new Set(pods.map((entry) => entry.pod.slug))),
+    [me, pods],
+  );
 
   const counts = useMemo(() => tierCounts(pods), [pods]);
   const presentTiers = useMemo(() => new Set(counts.map(({ tier }) => tier.tier)), [counts]);
@@ -172,8 +180,10 @@ export function LeaderboardPage() {
   }, [climb, reduced]);
 
   return (
-    <div className="flex min-h-dvh flex-col bg-background text-foreground">
+    <div className="flex min-h-dvh flex-col bg-background text-foreground" style={accentStyle(look?.accent ?? "gold")}>
       <SiteHeader demo />
+      {/* While the running season has a look, the board wears its scene above its title and its color scheme in its accents. */}
+      {look ? <SeasonStrip scene={look.scene} /> : null}
 
       <main id="content" className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 md:px-6 md:py-12">
         {home ? null : (
@@ -205,7 +215,7 @@ export function LeaderboardPage() {
                     className={cn(
                       SCOPE_BUTTON,
                       selected
-                        ? "border-gold bg-gold/10 text-foreground"
+                        ? cn(ACCENT_BORDER, "bg-[var(--pod-accent-soft)] text-foreground")
                         : "border-border text-ink-soft hover:border-foreground hover:text-foreground",
                     )}
                   >
@@ -218,7 +228,9 @@ export function LeaderboardPage() {
           <p className="text-[15px] text-ink-soft">{seasonText}</p>
         </div>
 
-        {signedIn && me ? <YourPodStrip entry={yourEntry} board={pods} unrankedNames={unrankedNames} /> : null}
+        {signedIn && me ? (
+          <YourPodStrip entry={yourEntry} board={pods} hiddenNames={offTheBoard.hidden} unrankedNames={offTheBoard.notYet} />
+        ) : null}
 
         {pods.length > 0 ? (
           <div className="mt-6">

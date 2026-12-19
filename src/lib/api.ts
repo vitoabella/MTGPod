@@ -10,6 +10,17 @@ import {
   OWNER_KEY_HEADER,
   type AccountIdCheckResponse,
   type AccountSettings,
+  type AddAdministratorRequest,
+  type AdminFontResponse,
+  type AdminPictureResponse,
+  type AdminPixelIconResponse,
+  type AdminPod,
+  type AdminPodResponse,
+  type AdminPodsResponse,
+  type AdminResponse,
+  type AdminSeasonResponse,
+  type AdminSiteResponse,
+  type AdministratorResponse,
   type ApiError,
   type ApiErrorCode,
   type AddMemberRequest,
@@ -46,7 +57,12 @@ import {
   type PublicProfileResponse,
   type SaveGameRequest,
   type SaveGameResponse,
+  type SetPodHiddenRequest,
+  type SetSeasonRequest,
+  type SiteResponse,
   type UpdateMySettingsRequest,
+  type UpdateSiteRequest,
+  type UploadPixelIconRequest,
   type UpdateMySettingsResponse,
   type UpdatePlayerRequest,
   type UpdateIdentityRequest,
@@ -56,6 +72,7 @@ import {
   type UpdatePodRequest,
 } from "@shared/api";
 import type { StatsResponse } from "@shared/stats";
+import type { FontSlot, PictureIconSlot, PixelIconSlot } from "@shared/site";
 
 /** The API's own codes plus the two ways a request can fail before it reaches the API. */
 export type RequestFailureCode = ApiErrorCode | "network" | "unexpected";
@@ -75,6 +92,7 @@ const FALLBACK_MESSAGES: Record<RequestFailureCode, string> = {
   not_allowed: "Your account is not allowed to do that in this pod.",
   private_profile: "This profile is open only to its account and to the players in its pods.",
   invalid_claim_link: "This personal link is missing or no longer valid.",
+  server_error: "The server failed on that request. Try again.",
   network: NETWORK_ERROR_MESSAGE,
   unexpected: "The server returned something unexpected. Try again.",
 };
@@ -149,6 +167,38 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     throw new ApiRequestError(NETWORK_ERROR_MESSAGE, { code: "network" });
   }
 
+  return interpret<T>(response);
+}
+
+/**
+ * A request whose body is a file's bytes rather than JSON, such as a font
+ * upload. The answer is still JSON, and a refusal still arrives as
+ * `ApiRequestError`.
+ */
+async function requestBytes<T>(
+  path: string,
+  options: { method: "PUT" | "DELETE"; body?: ArrayBuffer; contentType: string; signal?: AbortSignal },
+): Promise<T> {
+  let response: Response;
+  try {
+    // "same-origin" is the fetch option that sends the session cookie, not a secret.
+    response = await fetch(path, { // nosemgrep: hardcoded-secret-in-source
+      method: options.method,
+      headers: { accept: "application/json", "content-type": options.contentType },
+      body: options.body,
+      signal: options.signal,
+      credentials: "same-origin",
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
+    throw new ApiRequestError(NETWORK_ERROR_MESSAGE, { code: "network" });
+  }
+
+  return interpret<T>(response);
+}
+
+/** Reads an answer: its JSON, or a refusal shaped like every other API refusal. */
+async function interpret<T>(response: Response): Promise<T> {
   const text = await response.text();
   let payload: unknown = null;
   if (text.trim()) {
@@ -576,5 +626,112 @@ export const api = {
   /** The pod leaderboard. Public. */
   getLeaderboard(scope: "all" | "season", signal?: AbortSignal): Promise<LeaderboardResponse> {
     return request<LeaderboardResponse>(API.leaderboard(scope), { signal });
+  },
+
+  /** The site's administration: who its administrators are. For an administrator only. */
+  getAdmin(signal?: AbortSignal): Promise<AdminResponse> {
+    return request<AdminResponse>(API.admin(), { signal });
+  },
+
+  /** Appoints an account as a site administrator, by the email it signed up with. */
+  addAdministrator(body: AddAdministratorRequest, signal?: AbortSignal): Promise<AdministratorResponse> {
+    return request<AdministratorResponse>(API.administrators(), { method: "POST", body, signal });
+  },
+
+  /** The contract names no response body for a delete; whatever comes back is ignored. */
+  async removeAdministrator(userId: string, signal?: AbortSignal): Promise<void> {
+    await request<unknown>(API.administrator(userId), { method: "DELETE", signal });
+  },
+
+  /** Every pod for the administrator's search, newest first. `query` matches a pod's name or its address. */
+  getAdminPods(query: string, signal?: AbortSignal): Promise<AdminPodsResponse> {
+    return request<AdminPodsResponse>(API.adminPods(query.trim() || undefined), { signal });
+  },
+
+  /** Hides a pod from the Pods board, or lets it back. Answers the pod as it stands now. */
+  async setPodHidden(slug: string, hidden: boolean, signal?: AbortSignal): Promise<AdminPod> {
+    const answer = await request<AdminPodResponse>(API.adminPod(slug), {
+      method: "PATCH",
+      body: { hidden } satisfies SetPodHiddenRequest,
+      signal,
+    });
+    return answer.pod;
+  },
+
+  /** What the whole site shares: the announcement and what may be chosen. Public. */
+  getSite(signal?: AbortSignal): Promise<SiteResponse> {
+    return request<SiteResponse>(API.site(), { signal });
+  },
+
+  /** The site's settings for an administrator: the announcement and the choices that are switched off. */
+  getAdminSite(signal?: AbortSignal): Promise<AdminSiteResponse> {
+    return request<AdminSiteResponse>(API.adminSite(), { signal });
+  },
+
+  /**
+   * Changes what the whole site shares. Only the parts that are present
+   * change: the announcement (null removes it) and, by list, the choices that
+   * are switched off (an empty list offers them all again).
+   */
+  updateSite(change: UpdateSiteRequest, signal?: AbortSignal): Promise<AdminSiteResponse> {
+    return request<AdminSiteResponse>(API.adminSite(), { method: "PATCH", body: change, signal });
+  },
+
+  /** Sets the announcement shown on every page, or removes it with null. Answers the site's settings as they now stand. */
+  updateAnnouncement(announcement: string | null, signal?: AbortSignal): Promise<AdminSiteResponse> {
+    return this.updateSite({ announcement }, signal);
+  },
+
+  /** Uploads a font file for one of the two text fonts, replacing the one there. The file's bytes are the body. */
+  uploadFont(slot: FontSlot, file: Blob, fileName: string, signal?: AbortSignal): Promise<AdminFontResponse> {
+    return file.arrayBuffer().then((body) =>
+      requestBytes<AdminFontResponse>(`${API.adminFont(slot)}?name=${encodeURIComponent(fileName)}`, {
+        method: "PUT",
+        body,
+        contentType: "application/octet-stream",
+        signal,
+      }),
+    );
+  },
+
+  /** Removes an uploaded font, so the app's own font stands in again. The contract names no response body. */
+  async removeFont(slot: FontSlot, signal?: AbortSignal): Promise<void> {
+    await requestBytes<unknown>(API.adminFont(slot), { method: "DELETE", contentType: "application/json", signal });
+  },
+
+  /** Uploads a PNG picture in place of one of the app's picture icons. The file's bytes are the body. */
+  uploadPicture(slot: PictureIconSlot, file: Blob, fileName: string, signal?: AbortSignal): Promise<AdminPictureResponse> {
+    return file.arrayBuffer().then((body) =>
+      requestBytes<AdminPictureResponse>(`${API.adminPicture(slot)}?name=${encodeURIComponent(fileName)}`, {
+        method: "PUT",
+        body,
+        contentType: "image/png",
+        signal,
+      }),
+    );
+  },
+
+  /** Removes an uploaded picture, so the app's own picture stands in again. The contract names no response body. */
+  async removePicture(slot: PictureIconSlot, signal?: AbortSignal): Promise<void> {
+    await requestBytes<unknown>(API.adminPicture(slot), { method: "DELETE", contentType: "application/json", signal });
+  },
+
+  /** Saves a pixel icon in place of one of the app's glyphs or card symbols: a 12 by 12 grid of palette names. */
+  savePixelIcon(slot: PixelIconSlot, cells: string[][], signal?: AbortSignal): Promise<AdminPixelIconResponse> {
+    return request<AdminPixelIconResponse>(API.adminPixelIcon(slot), {
+      method: "PUT",
+      body: { cells } satisfies UploadPixelIconRequest,
+      signal,
+    });
+  },
+
+  /** Removes an uploaded pixel icon, so the app's own stands in again. The contract names no response body. */
+  async removePixelIcon(slot: PixelIconSlot, signal?: AbortSignal): Promise<void> {
+    await requestBytes<unknown>(API.adminPixelIcon(slot), { method: "DELETE", contentType: "application/json", signal });
+  },
+
+  /** Sets up a season with its number and its look, or removes its setup with null. */
+  setSeason(id: string, setup: SetSeasonRequest, signal?: AbortSignal): Promise<AdminSeasonResponse> {
+    return request<AdminSeasonResponse>(API.adminSeason(id), { method: "PUT", body: setup, signal });
   },
 };

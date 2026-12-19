@@ -10,9 +10,11 @@ import { sql } from "drizzle-orm";
 import {
   boolean,
   check,
+  customType,
   date,
   index,
   integer,
+  jsonb,
   numeric,
   pgTable,
   primaryKey,
@@ -34,6 +36,19 @@ import type {
   StatsVisibility,
 } from "../shared/api";
 import { LIMITS } from "../shared/api";
+import type { SiteSwitches } from "../shared/site";
+import { PICTURE_ICON_SLOTS, PICTURE_MAX_BYTES, PICTURE_MAX_SIDE } from "../shared/site";
+
+/**
+ * A column that keeps an uploaded file's bytes. The installed database
+ * library has no binary column of its own, so the type is declared here once
+ * for every table that keeps a file.
+ */
+const fileBytes = customType<{ data: Uint8Array; driverData: Buffer }>({
+  dataType: () => "bytea",
+  toDriver: (value) => Buffer.from(value),
+  fromDriver: (value) => new Uint8Array(value),
+});
 
 export const pods = pgTable("pods", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -57,6 +72,12 @@ export const pods = pgTable("pods", {
   timeZone: text("time_zone").notNull().default("UTC"),
   /** SHA-256 hex of the owner key. The key itself is never stored. */
   ownerKeyHash: text("owner_key_hash").notNull(),
+  /**
+   * Set by the site's administrator: the pod is left out of the Pods board
+   * and out of how many pods hold each trophy. Its own page, its games and
+   * its trophies are untouched, and it returns when the mark is cleared.
+   */
+  hiddenFromLeaderboard: boolean("hidden_from_leaderboard").notNull().default(false),
   /** When trophies first began counting for this pod. Null until they are worked out. */
   trophiesStartedAt: timestamp("trophies_started_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -373,6 +394,155 @@ export const trophyAwards = pgTable(
     ),
     index("trophy_awards_pod_id_idx").on(table.podId),
     check("trophy_awards_owner_valid", sql`${table.owner} in ('pod', 'player')`),
+  ],
+);
+
+/**
+ * The site's administrators: the accounts that may use the site's
+ * administration. The account rows themselves belong to the sign-in service
+ * and are never written here; this table only says who is an administrator,
+ * so appointing one changes nothing in the service's own tables.
+ */
+export const siteAdmins = pgTable("site_admins", {
+  userId: text("user_id").primaryKey(),
+  grantedAt: timestamp("granted_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * The settings of the whole site, which no one pod owns. There is one row;
+ * until the administrator sets anything, no row exists and the defaults
+ * stand in.
+ */
+export const siteSettings = pgTable(
+  "site_settings",
+  {
+    id: integer("id").primaryKey().default(1),
+    /** The announcement shown on every page, or null while there is none. */
+    announcement: text("announcement"),
+    /**
+     * A new value whenever the announcement changes, so a browser can tell a
+     * new announcement from one it has already closed.
+     */
+    announcementId: text("announcement_id"),
+    /**
+     * The choices that are switched off for the whole site, by list, as the
+     * lists of `SiteSwitches` in shared/site.ts. An empty object offers every
+     * choice. Nothing new can be added here: a choice the app does not hold
+     * is refused before it reaches the table.
+     */
+    switchedOff: jsonb("switched_off").$type<SiteSwitches>().notNull().default(sql`'{}'::jsonb`),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("site_settings_one_row", sql`${table.id} = 1`),
+    // LIMITS.announcement, written into the rule itself, as a rule is part of the table.
+    check(
+      "site_settings_announcement_length",
+      sql`${table.announcement} is null or char_length(${table.announcement}) <= ${sql.raw(String(LIMITS.announcement))}`,
+    ),
+    check("site_settings_switched_off_object", sql`jsonb_typeof(${table.switchedOff}) = 'object'`),
+  ],
+);
+
+/**
+ * The fonts the administrator uploaded, one row for each slot that has one
+ * ("display" or "body"). A slot with no row uses the app's own font. The
+ * file's bytes are kept here, so they survive deployments and never become
+ * part of the app's own files.
+ */
+export const siteFonts = pgTable(
+  "site_fonts",
+  {
+    slot: text("slot").primaryKey(),
+    data: fileBytes("data").notNull(),
+    format: text("format").notNull(),
+    fileName: text("file_name").notNull(),
+    bytes: integer("bytes").notNull(),
+    uploadedAt: timestamp("uploaded_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("site_fonts_slot_valid", sql`${table.slot} in ('display', 'body')`),
+    check("site_fonts_format_valid", sql`${table.format} in ('woff2', 'woff', 'truetype', 'opentype')`),
+    // LIMITS.fontBytes, written into the rule itself, as a rule is part of the table.
+    check("site_fonts_bytes_range", sql`${table.bytes} between 1 and ${sql.raw(String(LIMITS.fontBytes))}`),
+    // The column holds exactly as many bytes as it says it does.
+    check("site_fonts_bytes_match", sql`octet_length(${table.data}) = ${table.bytes}`),
+  ],
+);
+
+/**
+ * The pictures the administrator uploaded in place of the app's own picture
+ * icons, one row for each slot that has one. A slot with no row uses the
+ * app's own picture.
+ */
+export const sitePictures = pgTable(
+  "site_pictures",
+  {
+    slot: text("slot").primaryKey(),
+    data: fileBytes("data").notNull(),
+    fileName: text("file_name").notNull(),
+    bytes: integer("bytes").notNull(),
+    width: integer("width").notNull(),
+    height: integer("height").notNull(),
+    uploadedAt: timestamp("uploaded_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    // The slots are written into the rule itself, not sent as values: a rule is part of the table.
+    check(
+      "site_pictures_slot_valid",
+      sql`${table.slot} in (${sql.raw(PICTURE_ICON_SLOTS.map((slot) => `'${slot}'`).join(", "))})`,
+    ),
+    // The limits of shared/site.ts, written into the rules themselves.
+    check("site_pictures_bytes_range", sql`${table.bytes} between 1 and ${sql.raw(String(PICTURE_MAX_BYTES))}`),
+    check("site_pictures_bytes_match", sql`octet_length(${table.data}) = ${table.bytes}`),
+    check(
+      "site_pictures_size_range",
+      sql`${table.width} between 1 and ${sql.raw(String(PICTURE_MAX_SIDE))} and ${table.height} between 1 and ${sql.raw(String(PICTURE_MAX_SIDE))}`,
+    ),
+  ],
+);
+
+/**
+ * The pixel icons the administrator drew or uploaded in place of the app's
+ * own glyphs and card symbols. An icon is a 12 by 12 grid of palette names,
+ * with a dot for an empty cell, so it is kept as text and drawn by the same
+ * code that draws the app's own.
+ */
+export const sitePixelIcons = pgTable(
+  "site_pixel_icons",
+  {
+    slot: text("slot").primaryKey(),
+    cells: jsonb("cells").$type<string[][]>().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [check("site_pixel_icons_cells_array", sql`jsonb_typeof(${table.cells}) = 'array'`)],
+);
+
+/**
+ * The seasons the administrator set up: a number, and the look (one color
+ * scheme and one scene) that dresses the front door and the Pods board while
+ * the season runs. The calendar of the seasons stays in shared/season.ts; a
+ * season with no row here has no number and no look.
+ */
+export const siteSeasons = pgTable(
+  "site_seasons",
+  {
+    /** The season's id, the month it starts in as YYYY-MM. */
+    id: text("id").primaryKey(),
+    number: integer("number").notNull().unique(),
+    accent: text("accent").$type<PodAccent>().notNull(),
+    scene: text("scene").$type<BannerScene>().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    // A season starts in January, May or September.
+    check("site_seasons_id_valid", sql`${table.id} ~ '^[0-9]{4}-(01|05|09)$'`),
+    check("site_seasons_number_positive", sql`${table.number} >= 1`),
+    check("site_seasons_accent_valid", sql`${table.accent} in ('gold', 'white', 'blue', 'black', 'red', 'green')`),
+    check(
+      "site_seasons_scene_valid",
+      sql`${table.scene} in ('void', 'plains', 'island', 'swamp', 'mountain', 'forest', 'city')`,
+    ),
   ],
 );
 

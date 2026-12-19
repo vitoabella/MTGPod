@@ -5,6 +5,14 @@
 
 import type { GameSort } from "./game-history";
 import { publicProfilePath } from "./public-profile";
+import type {
+  FontFormat,
+  FontSlot,
+  PictureIconSlot,
+  PixelIconSlot,
+  SiteOptions,
+  SiteSwitches,
+} from "./site";
 import type { PlayerRecord } from "./stats";
 import type { TrophyOwner } from "./trophies";
 
@@ -184,6 +192,12 @@ export const LIMITS = {
   /** The turn a game ended on. */
   turnCountMin: 1,
   turnCountMax: 99,
+  /** Longest announcement the administrator may show on every page. */
+  announcement: 280,
+  /** Largest font file the administrator may upload, in bytes. */
+  fontBytes: 2 * 1024 * 1024,
+  /** Longest name of an uploaded font or picture shown on the Admin page. */
+  uploadedName: 120,
   /** The bracket a table played at, from the most casual to the strongest. */
   bracketMin: 1,
   bracketMax: 5,
@@ -299,6 +313,12 @@ export type PlayerSummary = {
    * when nobody has claimed it: an unclaimed name carries no level.
    */
   progress: PlayerProgress | null;
+  /**
+   * The date of the first game this name sat down for in its pod, as
+   * YYYY-MM-DD, or null before its first game. It says which season an
+   * unclaimed name's card belongs to.
+   */
+  firstPlayedOn?: string | null;
 };
 
 export type GamePlayer = {
@@ -486,6 +506,11 @@ export type PodAccess = {
   user: SessionUser | null;
   /** The roster name this account has claimed in this pod, or null. */
   playerId: string | null;
+  /**
+   * True when the site's administrator has hidden this pod from the Pods
+   * board. Said to the pod's owners only, so they know why it is not there.
+   */
+  hiddenFromBoard: boolean;
 };
 
 export type PlayerInput = {
@@ -691,6 +716,8 @@ export type PodMembership = {
   players: PlayerSummary[];
   /** The claimed name's record over every season in this pod. Null when the account has no name there. */
   record: PlayerRecord | null;
+  /** True when the site's administrator has hidden this pod from the Pods board. */
+  hiddenFromBoard: boolean;
 };
 
 /** The signed-in visitor's profile: who they are, their character, their record over every pod, and their pods. */
@@ -711,6 +738,8 @@ export type MeResponse = {
   totals: PlayerRecord;
   /** Newest pod first, whether the account joined it or only claimed a name there. */
   pods: PodMembership[];
+  /** True when the account is one of the site's administrators, who may open the Admin page. */
+  siteAdmin: boolean;
 };
 
 /** The account's player card, after it was saved. */
@@ -801,6 +830,308 @@ export type AccountIdCheckResponse = {
   available: boolean;
 };
 
+/**
+ * One of the site's administrators: the accounts that may use the site's
+ * administration, which stands apart from any one pod.
+ */
+export type Administrator = {
+  userId: string;
+  email: string;
+  /** The account's display name. */
+  name: string;
+  /** The account's ID, such as `Vito#the Powerful`, or null while it still has to choose its names. */
+  accountId: string | null;
+  /** When the account became an administrator. */
+  since: string;
+};
+
+/** The site's administration as an administrator sees it: who the administrators are, which one is asking, the site's figures, and whether it is running well. */
+export type AdminResponse = {
+  /** The administrator who is asking. */
+  me: string;
+  administrators: Administrator[];
+  statistics: AdminStatistics;
+  health: AdminHealth;
+};
+
+/** An AddAdministratorRequest: the email of the account to appoint. */
+export type AddAdministratorRequest = {
+  email: string;
+};
+
+/** The administrator who was just appointed. */
+export type AdministratorResponse = {
+  administrator: Administrator;
+};
+
+/** A pod as the site's administrator sees it in the list of every pod. */
+export type AdminPod = {
+  slug: string;
+  name: string;
+  tagline: string | null;
+  isPrivate: boolean;
+  /** True when the pod is hidden from the Pods board. */
+  hidden: boolean;
+  /** Names on the roster. */
+  players: number;
+  games: number;
+  /** Trophies the pod and its players hold. */
+  trophies: number;
+  createdAt: string;
+  /** The date of the newest game, or null when the pod has none. */
+  lastPlayedOn: string | null;
+};
+
+/** The pods that match an administrator's search, newest first. */
+export type AdminPodsResponse = {
+  pods: AdminPod[];
+};
+
+/** A SetPodHiddenRequest: whether the pod stands on the Pods board. */
+export type SetPodHiddenRequest = {
+  hidden: boolean;
+};
+
+/** The pod after the administrator hid it or let it back on the board. */
+export type AdminPodResponse = {
+  pod: AdminPod;
+};
+
+/**
+ * The announcement the administrator shows on every page. `id` changes with
+ * every new announcement, so a browser can keep one it has closed closed
+ * without hiding the next.
+ */
+export type SiteAnnouncement = {
+  id: string;
+  text: string;
+};
+
+/**
+ * A font the administrator uploaded, as the pages load it. The file itself
+ * is served from `API.siteFont(slot, id)`; `id` changes with every upload,
+ * so a browser may keep the file until a new one replaces it.
+ */
+export type SiteFont = {
+  slot: FontSlot;
+  format: FontFormat;
+  /** The name of the file, as the administrator's computer named it. */
+  fileName: string;
+  bytes: number;
+  /** When it was uploaded. */
+  uploadedAt: string;
+  /** Changes with every upload, and names the file's address for the browser's cache. */
+  id: string;
+};
+
+/**
+ * What the whole site shares, read by every page: the announcement, what may
+ * be chosen, the fonts in use, and (as the other parts of the administration
+ * are built) the icons and the seasons that were set up. Public.
+ */
+export type SiteResponse = {
+  announcement: SiteAnnouncement | null;
+  /** What pods and accounts may choose: every choice less the switched-off ones. */
+  options: SiteOptions;
+  /** The uploaded fonts in use, at most one for each slot. The app's own font stands in for a slot that has none. */
+  fonts: SiteFont[];
+  /** The uploaded pictures standing in for the app's own picture icons. */
+  pictures: SitePicture[];
+  /** The uploaded pixel icons standing in for the app's own glyphs and card symbols. */
+  pixelIcons: SitePixelIcon[];
+  /** The seasons the administrator set up, oldest first. A season that is not here has no number and no look. */
+  seasons: SeasonLook[];
+};
+
+/**
+ * A change to what the whole site shares. Only the parts that are present
+ * change: `announcement` is the new announcement, or null to remove it, and
+ * `switches` holds, for each list that is present, every choice to switch
+ * off (an empty list offers them all again).
+ */
+export type UpdateSiteRequest = {
+  announcement?: string | null;
+  switches?: Partial<SiteSwitches>;
+};
+
+/** The site's settings for an administrator. */
+export type AdminSiteResponse = {
+  announcement: SiteAnnouncement | null;
+  switches: SiteSwitches;
+  fonts: SiteFont[];
+  pictures: SitePicture[];
+  pixelIcons: SitePixelIcon[];
+  seasons: SeasonLook[];
+};
+
+/** The font after it was uploaded, or null for the slot after it was removed. */
+export type AdminFontResponse = {
+  font: SiteFont | null;
+};
+
+/** An uploaded picture standing in for one of the app's picture icons. The file is served from `API.sitePicture(slot, id)`. */
+export type SitePicture = {
+  slot: PictureIconSlot;
+  fileName: string;
+  bytes: number;
+  /** The picture's size in pixels, as its file declares it. */
+  width: number;
+  height: number;
+  uploadedAt: string;
+  /** Changes with every upload, and names the file's address for the browser's cache. */
+  id: string;
+};
+
+/** An uploaded pixel icon standing in for one of the app's glyphs or card symbols: a 12 by 12 grid of palette names, with a dot for an empty cell. */
+export type SitePixelIcon = {
+  slot: PixelIconSlot;
+  cells: string[][];
+  updatedAt: string;
+};
+
+/** The picture after it was uploaded, or null for the slot after it was removed. */
+export type AdminPictureResponse = {
+  picture: SitePicture | null;
+};
+
+/** An UploadPixelIconRequest: the grid of the icon. */
+export type UploadPixelIconRequest = {
+  cells: string[][];
+};
+
+/** The pixel icon after it was saved, or null for the slot after it was removed. */
+export type AdminPixelIconResponse = {
+  icon: SitePixelIcon | null;
+};
+
+/**
+ * A season the administrator set up: its number, and the look that dresses
+ * the front door and the Pods board while it runs. Seasons keep the fixed
+ * calendar of `shared/season.ts`; `id` is a season's id, such as "2026-09".
+ */
+export type SeasonLook = {
+  id: string;
+  /** The season's number, unique among the seasons that are set up. */
+  number: number;
+  accent: PodAccent;
+  scene: BannerScene;
+  updatedAt: string;
+};
+
+/** A SetSeasonRequest: a season's number and its look. Null removes the season's setup. */
+export type SetSeasonRequest = {
+  number: number;
+  accent: PodAccent;
+  scene: BannerScene;
+} | null;
+
+/** The season after it was set up, or null after its setup was removed. */
+export type AdminSeasonResponse = {
+  season: SeasonLook | null;
+};
+
+/** How many days the site's recent figures cover. */
+export const RECENT_DAYS = 30;
+
+/**
+ * A calendar date written as YYYY-MM-DD, a number of days earlier. Dates are
+ * compared as text, so the day, month and year keep their two figures.
+ */
+export function isoDateDaysBefore(isoDate: string, days: number): string {
+  const [year, month, day] = isoDate.split("-").map(Number);
+  const earlier = new Date(year, month - 1, day - days);
+  const two = (value: number) => String(value).padStart(2, "0");
+  return `${earlier.getFullYear()}-${two(earlier.getMonth() + 1)}-${two(earlier.getDate())}`;
+}
+
+/**
+ * What the site holds, counted over every pod. `people` joins the names that
+ * belong to one account, so a person with a name in three pods counts once;
+ * an unclaimed name counts as a person of its own. `recent` counts the games
+ * of the last `RECENT_DAYS` days and the people who sat down for them.
+ */
+export type SiteCounts = {
+  pods: {
+    all: number;
+    /** With at least `LIMITS.rankedPodGames` recorded games, so they stand on the Pods board. */
+    onBoard: number;
+    private: number;
+    /** Hidden from the Pods board by the site's administrator. */
+    hidden: number;
+  };
+  /** Names on every roster, claimed or not. */
+  players: number;
+  people: number;
+  games: number;
+  recent: {
+    games: number;
+    people: number;
+  };
+};
+
+/** The site's figures for an administrator: what it holds and every account, beside the recent days. */
+export type AdminStatistics = SiteCounts & {
+  /** Every account, whether or not it has a name in a pod. */
+  accounts: number;
+  /** How many days `recent` covers. */
+  recentDays: number;
+};
+
+/** One request the server kept in its record. Headers, the query string and the body are never kept. */
+export type RecordedRequest = {
+  /** When the request was answered. */
+  at: string;
+  method: string;
+  /** The path without its query string. */
+  path: string;
+  status: number;
+  /** How long the answer took, in milliseconds. */
+  ms: number;
+};
+
+/** A request that ended in an error nothing caught. */
+export type RecordedError = RecordedRequest & {
+  /** The error's message. */
+  message: string;
+};
+
+/**
+ * Whether the site is running well, as the Admin page shows it. The record
+ * is held by the running server, so all of it covers the time since the
+ * server last started.
+ */
+export type AdminHealth = {
+  /** When the server started. */
+  startedAt: string;
+  /** For how long the server has been running, in seconds. */
+  uptimeSeconds: number;
+  /** The facts of the health check at the moment of this answer. */
+  checks: {
+    api: "ok";
+    database: "ok" | "unreachable";
+    ai: "configured" | "not configured";
+  };
+  requests: {
+    /** Every request still in the record, which keeps the latest thousand. */
+    total: number;
+    /** The last hour, by how the request ended. */
+    lastHour: {
+      /** Answered with a status under 400. */
+      answered: number;
+      /** Refused with a status from 400 to 499. */
+      refused: number;
+      /** Failed with a status of 500 or more. */
+      failed: number;
+    };
+    /** The average time of the last hour's requests, in milliseconds, or 0 with none. */
+    averageMs: number;
+    /** The five slowest requests of the last hour, slowest first. */
+    slowest: RecordedRequest[];
+  };
+  /** The latest errors nothing caught, newest first. */
+  errors: RecordedError[];
+};
+
 export type ApiErrorCode =
   /** The request body is not valid. `fields` names the problems. */
   | "invalid"
@@ -829,7 +1160,9 @@ export type ApiErrorCode =
    */
   | "private_profile"
   /** The personal link for claiming a name is missing or no longer valid. */
-  | "invalid_claim_link";
+  | "invalid_claim_link"
+  /** The server failed on a request. The error stands in the administrator's record. */
+  | "server_error";
 
 /**
  * Keys in `fields` are paths into the request body, for example `playedOn`,
@@ -961,4 +1294,34 @@ export const API = {
   trophies: (slug: string) => `${API.pod(slug)}/trophies`,
   /** The pod leaderboard (`LeaderboardResponse`); `scope` is "all" or "season". */
   leaderboard: (scope?: "all" | "season") => `/api/leaderboard${scope ? `?scope=${scope}` : ""}`,
+  /** The site's administration (`AdminResponse`), for an administrator only. */
+  admin: () => "/api/admin",
+  /** `administrators()` answers POST (`AddAdministratorRequest`) with 201 and `AdministratorResponse`. */
+  administrators: () => `${API.admin()}/administrators`,
+  /** `administrator(userId)` answers DELETE, which removes the administrator. */
+  administrator: (userId: string) => `${API.administrators()}/${encodeURIComponent(userId)}`,
+  /** Every pod for the administrator's search (`AdminPodsResponse`); `q` matches a pod's name or its address. */
+  adminPods: (query?: string) => `/api/admin/pods${query ? `?q=${encodeURIComponent(query)}` : ""}`,
+  /** `adminPod(slug)` answers PATCH (`SetPodHiddenRequest`) with `AdminPodResponse`. */
+  adminPod: (slug: string) => `/api/admin/pods/${encodeURIComponent(slug)}`,
+  /** What the whole site shares (`SiteResponse`). Public. */
+  site: () => "/api/site",
+  /** The site's settings for an administrator: `adminSite()` answers GET and PATCH (`UpdateSiteRequest`) with `AdminSiteResponse`. */
+  adminSite: () => `${API.admin()}/site`,
+  /**
+   * A font file in use (`slot` is "display" or "body"). Public. `id` is the
+   * font's own id from `SiteFont`, so the address changes with every upload
+   * and a browser may keep the file.
+   */
+  siteFont: (slot: string, id: string) => `/api/site/fonts/${encodeURIComponent(slot)}?v=${encodeURIComponent(id)}`,
+  /** `adminFont(slot)` answers PUT with the file's bytes as the body (`AdminFontResponse`), and DELETE, which returns to the app's own font. */
+  adminFont: (slot: string) => `${API.adminSite()}/fonts/${encodeURIComponent(slot)}`,
+  /** A picture standing in for a picture icon (`slot` is one of `PICTURE_ICON_SLOTS`). Public. `id` changes with every upload. */
+  sitePicture: (slot: string, id: string) => `/api/site/pictures/${encodeURIComponent(slot)}?v=${encodeURIComponent(id)}`,
+  /** `adminPicture(slot)` answers PUT with a PNG file's bytes as the body (`AdminPictureResponse`), and DELETE. */
+  adminPicture: (slot: string) => `${API.adminSite()}/pictures/${encodeURIComponent(slot)}`,
+  /** `adminPixelIcon(slot)` answers PUT (`UploadPixelIconRequest`) and DELETE with `AdminPixelIconResponse`. */
+  adminPixelIcon: (slot: string) => `${API.adminSite()}/pixel-icons/${encodeURIComponent(slot)}`,
+  /** `adminSeason(id)` answers PUT (`SetSeasonRequest`) and DELETE with `AdminSeasonResponse`. `id` is a season's id, such as "2026-09". */
+  adminSeason: (id: string) => `${API.adminSite()}/seasons/${encodeURIComponent(id)}`,
 } as const;

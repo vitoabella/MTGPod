@@ -78,6 +78,7 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
         bannerScene: "void",
         timeZone: DEFAULT_POD_TIME_ZONE,
         ownerKeyHash: input.ownerKeyHash,
+        hiddenFromLeaderboard: false,
         trophiesStartedAt: null,
         createdAt: stamp(),
       };
@@ -118,6 +119,21 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
       return [...podRows.values()].sort(
         (first, second) => second.createdAt.getTime() - first.createdAt.getTime(),
       );
+    },
+
+    async searchPods(query) {
+      const wanted = query.trim().toLowerCase();
+      return [...podRows.values()]
+        .filter((pod) => pod.name.toLowerCase().includes(wanted) || pod.slug.toLowerCase().includes(wanted))
+        .sort((first, second) => second.createdAt.getTime() - first.createdAt.getTime())
+        .slice(0, 50);
+    },
+
+    async setPodHidden(podId, hidden) {
+      const pod = podRows.get(podId);
+      if (!pod) return null;
+      pod.hiddenFromLeaderboard = hidden;
+      return pod;
     },
 
     async updatePod(podId, input) {
@@ -383,7 +399,7 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
       }
       const ranked = new Set(
         [...gameCounts.entries()]
-          .filter(([, count]) => count >= minGames)
+          .filter(([podId, count]) => count >= minGames && !podRows.get(podId)?.hiddenFromLeaderboard)
           .map(([podId]) => podId),
       );
 
@@ -401,6 +417,47 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
       for (const [trophyId, pods] of holders) podsByTrophy[trophyId] = pods.size;
 
       return { rankedPods: ranked.size, podsByTrophy };
+    },
+
+    async siteCounts(since, rankedPodGames) {
+      // The same figures the Drizzle store counts, over the rows kept in memory.
+      const gameCounts = new Map<string, number>();
+      const recentPeople = new Set<string>();
+      let games = 0;
+      let recentGames = 0;
+
+      for (const game of gameRows.values()) {
+        games += 1;
+        gameCounts.set(game.podId, (gameCounts.get(game.podId) ?? 0) + 1);
+        if (game.playedOn < since) continue;
+        recentGames += 1;
+        for (const seat of game.table) {
+          const player = playerRows.get(seat.playerId);
+          if (player) recentPeople.add(player.accountId ?? player.id);
+        }
+      }
+
+      const podList = [...podRows.values()];
+      const people = new Set<string>();
+      for (const player of playerRows.values()) {
+        people.add(player.accountId ?? player.id);
+      }
+
+      return {
+        pods: {
+          all: podList.length,
+          // A hidden pod is not on the board, however many games it has.
+          onBoard: [...gameCounts.entries()].filter(
+            ([podId, count]) => count >= rankedPodGames && !podRows.get(podId)?.hiddenFromLeaderboard,
+          ).length,
+          private: podList.filter((pod) => pod.isPrivate).length,
+          hidden: podList.filter((pod) => pod.hiddenFromLeaderboard).length,
+        },
+        players: playerRows.size,
+        people: people.size,
+        games,
+        recent: { games: recentGames, people: recentPeople.size },
+      };
     },
 
     async awardStep(input: AwardInput) {
@@ -516,6 +573,19 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
 
     async playedOnDates(podId) {
       return [...new Set([...gameRows.values()].filter((game) => game.podId === podId).map((game) => game.playedOn))];
+    },
+
+    async firstPlayedOnByPlayer(podId) {
+      // The same grouped count the Drizzle store makes.
+      const first = new Map<string, string>();
+      for (const game of gameRows.values()) {
+        if (game.podId !== podId) continue;
+        for (const seat of game.table) {
+          const known = first.get(seat.playerId);
+          if (known === undefined || game.playedOn < known) first.set(seat.playerId, game.playedOn);
+        }
+      }
+      return first;
     },
 
     async commandersByIds(ids) {

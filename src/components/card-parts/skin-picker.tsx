@@ -1,6 +1,7 @@
 import { CardChoice } from "@/components/card-parts/card-choice";
 import { skinSwatch } from "@/lib/pixel/avatar";
-import { SKIN_CHOICES } from "@/lib/player-card-parts";
+import { skinChoices } from "@/lib/player-card-parts";
+import { useSite } from "@/lib/site";
 import type { CardSkin } from "@shared/api";
 
 type SkinPickerProps = {
@@ -14,9 +15,11 @@ type SkinPickerProps = {
  * shaded with.
  */
 export function SkinPicker({ skin, onChange }: SkinPickerProps) {
+  const { site } = useSite();
+  const choices = skinChoices(site.options, skin);
   return (
     <div className="grid grid-cols-5 gap-2" role="group" aria-label="Skin">
-      {SKIN_CHOICES.map((choice) => {
+      {choices.map((choice) => {
         const swatch = skinSwatch(choice.value);
         return (
           <CardChoice

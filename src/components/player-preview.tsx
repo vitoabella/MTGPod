@@ -17,7 +17,8 @@ import { PlayerFace } from "@/components/player-face";
 import { Button } from "@/components/ui/button";
 import { messageForError } from "@/lib/api";
 import { accentStyle, resolveAccent } from "@/lib/pod-skin";
-import { claimedPlayerCard, unclaimedPlayerCard } from "@/lib/player-card-view";
+import { claimedPlayerCard, firstSeasonOf, unclaimedPlayerCard } from "@/lib/player-card-view";
+import { useSite } from "@/lib/site";
 import { cn } from "@/lib/utils";
 import type { PlayerSummary, PodAccent, PodTrophiesResponse } from "@shared/api";
 import { DEFAULT_POD_SKIN } from "@shared/api";
@@ -453,6 +454,8 @@ function PlayerPreviewPanel({ active }: { active: ActivePreview }) {
   const record = context?.preview?.playerId === active.playerId ? context.preview : null;
   const accent = player ? resolveAccent(player.accent, context?.podAccent ?? DEFAULT_POD_SKIN.accent) : DEFAULT_POD_SKIN.accent;
   const trophies = context?.trophies ?? null;
+  // The seasons the administrator numbered, for the season an unclaimed name's card belongs to.
+  const { site } = useSite();
   const claimed = useMemo(() => (player ? claimedPlayerCard(player, accent) : null), [player, accent]);
   const view = useMemo(() => {
     if (claimed) return claimed;
@@ -468,8 +471,9 @@ function PlayerPreviewPanel({ active }: { active: ActivePreview }) {
       earned,
       points,
       accent,
+      firstSeasonOf(player, site.seasons),
     );
-  }, [claimed, trophies, player, record, accent]);
+  }, [claimed, trophies, player, record, accent, site.seasons]);
 
   if (!context || !player || !view || typeof document === "undefined") return null;
 

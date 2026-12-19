@@ -3,9 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
   ACCOUNT_MENU_LINKS,
   ACCOUNT_SETTINGS_PATH,
+  ADMIN_PATH,
   CREATE_POD_PATH,
   PROFILE_PODS_ANCHOR,
   PROFILE_PODS_PATH,
+  accountMenuLinks,
   podBarAction,
   podMenuEntries,
 } from "./account-corner-view";
@@ -23,7 +25,7 @@ function membership(slug: string, name: string, role: PodRole | null): PodMember
     banner: { scene: "void" },
     timeZone: "UTC",
   };
-  return { pod, role, player: null, players: [], record: null };
+  return { pod, role, player: null, players: [], record: null, hiddenFromBoard: false };
 }
 
 describe("the bar's pod control", () => {
@@ -82,5 +84,15 @@ describe("the account menu", () => {
       { label: "Settings", to: "/me/settings" },
     ]);
     expect(ACCOUNT_SETTINGS_PATH).toBe("/me/settings");
+  });
+
+  it("offers the Admin page after Settings to a site administrator, and to nobody else", () => {
+    expect(ADMIN_PATH).toBe("/admin");
+    expect(accountMenuLinks(false)).toEqual(ACCOUNT_MENU_LINKS);
+    expect(accountMenuLinks(true)).toEqual([
+      { label: "My profile", to: "/me" },
+      { label: "Settings", to: "/me/settings" },
+      { label: "Admin", to: "/admin" },
+    ]);
   });
 });

@@ -1,6 +1,7 @@
 import { AvatarThumbnail } from "@/components/pod-banner";
 import { CardChoice } from "@/components/card-parts/card-choice";
-import { BODY_CHOICES, type CharacterParts } from "@/lib/player-card-parts";
+import { bodyChoices, type CharacterParts } from "@/lib/player-card-parts";
+import { useSite } from "@/lib/site";
 import type { CardBody, PodAccent } from "@shared/api";
 
 type BodyPickerProps = {
@@ -10,11 +11,14 @@ type BodyPickerProps = {
   onChange: (body: CardBody) => void;
 };
 
-/** The builds a character can stand on, each drawn with the card's current hair and skin. */
+/** The builds a character can stand on, each drawn with the card's current hair and skin. Only the bodies the site offers are shown. */
 export function BodyPicker({ character, accent, onChange }: BodyPickerProps) {
+  const { site } = useSite();
+  const choices = bodyChoices(site.options, character.body);
+
   return (
     <div className="grid grid-cols-4 gap-2" role="group" aria-label="Body">
-      {BODY_CHOICES.map((choice) => (
+      {choices.map((choice) => (
         <CardChoice
           key={choice.value}
           pressed={character.body === choice.value}

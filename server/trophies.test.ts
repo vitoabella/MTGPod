@@ -85,6 +85,9 @@ function fakeAccounts(): Accounts {
     async carryOverOldHandles() {
       return 0;
     },
+    async countAccounts() {
+      return 0;
+    },
   };
 }
 

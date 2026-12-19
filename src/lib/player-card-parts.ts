@@ -18,6 +18,7 @@ import {
   type ManaColor,
   type PlayerCard,
 } from "@shared/api";
+import { NO_SITE_SWITCHES, siteOptionsOf, type SiteOptions } from "@shared/site";
 
 import { SCENES_BY_ID } from "@/lib/banner/scenes";
 import { bodyLabel, hairLabel, skinLabel } from "@/lib/pixel/avatar";
@@ -81,17 +82,61 @@ function pick<T>(values: readonly T[], random: () => number): T {
 }
 
 /**
- * A roll of the character: a random body, hair and skin, each different from
- * the one it replaces so that every roll shows. Everything else on the card
- * (the art, the mana colors and the flavor text) is left as it is. `random`
- * is Math.random, or a stand-in for a test.
+ * The choices a picker shows: those the site offers, and the one already
+ * chosen even when it is no longer offered, so an account can still see
+ * what its card has.
  */
-export function randomCharacter(current: CharacterParts, random: () => number = Math.random): CharacterParts {
+function shown<T extends { value: string }>(choices: readonly T[], offered: readonly string[], current: string): T[] {
+  const list = choices.filter((choice) => offered.includes(choice.value));
+  if (!list.some((choice) => choice.value === current)) {
+    const kept = choices.find((choice) => choice.value === current);
+    if (kept) list.push(kept);
+  }
+  return list;
+}
+
+/** The bodies a picker shows for this card. */
+export function bodyChoices(options: SiteOptions, current: CardBody): readonly { value: CardBody; label: string }[] {
+  return shown(BODY_CHOICES, options.bodies, current);
+}
+
+/** The hair styles a picker shows for this card. */
+export function hairChoices(options: SiteOptions, current: CardHair): readonly { value: CardHair; label: string }[] {
+  return shown(HAIR_CHOICES, options.hairs, current);
+}
+
+/** The skins a picker shows for this card. */
+export function skinChoices(options: SiteOptions, current: CardSkin): readonly { value: CardSkin; label: string }[] {
+  return shown(SKIN_CHOICES, options.skins, current);
+}
+
+/** The places a picker shows for this card's art. */
+export function artChoices(options: SiteOptions, current: CardArt): readonly { value: CardArt; label: string }[] {
+  return shown(ART_CHOICES, options.places, current);
+}
+
+/** The bodies, hair styles and skins a roll may land on: those the site offers. */
+function rollable<T extends string>(all: readonly T[], offered: readonly string[]): T[] {
+  return all.filter((choice) => offered.includes(choice));
+}
+
+/**
+ * A roll of the character: a random body, hair and skin, each different from
+ * the one it replaces so that every roll shows, and each one the site
+ * offers. Everything else on the card (the art, the mana colors and the
+ * flavor text) is left as it is. `random` is Math.random, or a stand-in for
+ * a test.
+ */
+export function randomCharacter(
+  current: CharacterParts,
+  options: SiteOptions = siteOptionsOf(NO_SITE_SWITCHES),
+  random: () => number = Math.random,
+): CharacterParts {
   const others = <T,>(values: readonly T[], avoid: T): T[] => values.filter((value) => value !== avoid);
   return {
-    body: pick(others(CARD_BODIES, current.body), random),
-    hair: pick(others(CARD_HAIRS, current.hair), random),
-    skin: pick(others(CARD_SKINS, current.skin), random),
+    body: pick(others(rollable(CARD_BODIES, options.bodies), current.body), random),
+    hair: pick(others(rollable(CARD_HAIRS, options.hairs), current.hair), random),
+    skin: pick(others(rollable(CARD_SKINS, options.skins), current.skin), random),
   };
 }
 

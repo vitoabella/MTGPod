@@ -1,10 +1,18 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_PLAYER_CARD, LIMITS, type MeResponse, type PlayerCard, type PlayerSummary } from "@shared/api";
+import {
+  DEFAULT_PLAYER_CARD,
+  LIMITS,
+  type MeResponse,
+  type PlayerCard,
+  type PlayerSummary,
+  type SeasonLook,
+} from "@shared/api";
 
 import {
   cardParts,
   claimedPlayerCard,
+  firstSeasonOf,
   manaCostLabel,
   orderedColors,
   playerCardLabel,
@@ -126,6 +134,21 @@ describe("the card of a name still to be claimed", () => {
     expect(view.frame).toBe(COLORLESS_FRAME);
   });
 
+  it("belongs to the season its first game was played in, when that season has a number", () => {
+    const seasons: SeasonLook[] = [
+      { id: "2026-05", number: 2, accent: "blue", scene: "island", updatedAt: "" },
+      { id: "2026-09", number: 3, accent: "green", scene: "forest", updatedAt: "" },
+    ];
+
+    expect(firstSeasonOf({ firstPlayedOn: "2026-07-04" }, seasons)).toBe(2);
+    expect(firstSeasonOf({ firstPlayedOn: "2026-10-19" }, seasons)).toBe(3);
+    // Before the first game, or in a season with no number, the card belongs to the first season.
+    expect(firstSeasonOf({ firstPlayedOn: null }, seasons)).toBe(FIRST_SEASON);
+    expect(firstSeasonOf({ firstPlayedOn: "2026-02-01" }, seasons)).toBe(FIRST_SEASON);
+    expect(firstSeasonOf({ firstPlayedOn: "not a date" }, seasons)).toBe(FIRST_SEASON);
+    expect(unclaimedPlayerCard({ name: "Vito" }, null, 0, 0, "gold", 3).symbol).toEqual({ kind: "core", season: 3 });
+  });
+
   it("has no stats until the pod's record has been read", () => {
     const view = unclaimedPlayerCard({ name: "Vito" }, null, 0, 0, "gold");
     expect([view.power, view.toughness]).toEqual([null, null]);
@@ -149,6 +172,7 @@ describe("the account's own card on My profile", () => {
     trophies: 7,
     totals: { games: 40, wins: 11, rate: 0.275 },
     pods: [],
+    siteAdmin: false,
   };
 
   it("is built from the profile's facts and the card on show", () => {

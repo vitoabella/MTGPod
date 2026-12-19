@@ -3,10 +3,11 @@
  * that ranks pods by their trophy points, cut into tiers, and the small
  * pieces of text it prints.
  */
-import type { LeaderboardEntry } from "@shared/api";
+import type { LeaderboardEntry, SeasonLook } from "@shared/api";
 import { podTierFor, podTierLabel, podTierProgress, type PodTier } from "@shared/pod-tier";
 
 import { seasonLabel } from "@/lib/season-view";
+import { seasonTitleForId } from "@/lib/season-look";
 
 export type LeaderboardScope = "all" | "season";
 
@@ -20,9 +21,10 @@ export const LEADERBOARD_MIN_GAMES = 5;
 export const TIER_HINT =
   "A pod's tier follows its points. The first two tiers span 100 points each, and every tier after them is twice as wide as the one before, so pods that score in the thousands still share a tier. The last tier is open.";
 
-export function leaderboardScopeLabel(scope: LeaderboardScope, seasonId: string | null): string {
+/** The board's scope in words, with the season's number first when it has one. */
+export function leaderboardScopeLabel(scope: LeaderboardScope, seasonId: string | null, seasons: readonly SeasonLook[] = []): string {
   if (scope === "all") return "All time";
-  return seasonId ? seasonLabel(seasonId) : "This season";
+  return seasonId ? seasonTitleForId(seasonId, seasons, seasonLabel) : "This season";
 }
 
 /**
@@ -111,6 +113,24 @@ export function yourRankedPod(pods: readonly LeaderboardEntry[], yourSlugs: read
     if (entry) return entry;
   }
   return null;
+}
+
+/**
+ * The names of the account's pods that are not on the board, in two groups:
+ * those the site's administrator has hidden, which are said apart so their
+ * owner is not told they are "not on the board yet", and all the others.
+ */
+export function podsOffTheBoard(
+  memberships: readonly { pod: { slug: string; name: string }; hiddenFromBoard: boolean }[],
+  onBoard: ReadonlySet<string>,
+): { hidden: string[]; notYet: string[] } {
+  const hidden: string[] = [];
+  const notYet: string[] = [];
+  for (const membership of memberships) {
+    if (onBoard.has(membership.pod.slug)) continue;
+    (membership.hiddenFromBoard ? hidden : notYet).push(membership.pod.name);
+  }
+  return { hidden, notYet };
 }
 
 /** What stands under a pod's tier bar: "60 points to Tier 6 · Deck Techs", or "Top tier". */
