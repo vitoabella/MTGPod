@@ -2,8 +2,10 @@
 
 Changed on 16 December 2026: every trophy is always on for every pod, so the trophy switches described below are not built. A trophy that has not been earned is not shown at all, so a secret trophy no longer appears as a locked square. The Turn 1 Sol Ring trophy counts the games in which a player is marked as having had one, and the games recorded before that mark existed that carry the old tag.
 
-Status: decided with the owner, ready to build. Nothing on this page is built yet. It
-belongs to the phase "Trophies and the pod leaderboard" in the build plan.
+Status: decided with the owner. The first 22 trophies are built: the recommended first
+batch below (20), plus Combo Off and Battlecruiser. They are the trophies the app awards,
+listed in `shared/trophies.ts`. The other 44, including the two checked when a season ends,
+are still to build.
 
 The twelve trophies marked "planned" were agreed first; the rest are decided too. Rules
 are written so they can be turned into code. The owner's decisions are recorded at the

@@ -106,10 +106,13 @@ Status: built on 16 and 17 December 2026.
   space is kept as an underscore, so `Vito#the_Powerful` is what is stored and `Vito#the Powerful` is
   what is shown, on the player card, in the editor, in the pod settings and in the field that links a
   name by account ID. The sentence that explained the two names under the username line is gone.
-  setting says who may see the extended stats on the account's public profile, which are its record
-  in each pod and its win rate: everyone (the default), the players in the account's pods, or only
-  the account. The figures on the player card are always shown.
 - **Changed on 18 December 2026:** the avatar's menu has Settings, a page at `/me/settings`. It says who may open
+  the account's public profile (everyone, the default, or the players in the account's pods), whether the profile
+  lists the account's pods, and who may see the extended stats, which are the record in each pod and the
+  win rate (everyone, the players in the account's pods, or only the account). The figures on the player
+  card are always shown. The page also changes the password, signing out every other device as it does,
+  signs out of every device, and holds the place for linking a Google account, which is not connected
+  yet. Creating an account, which had failed since the hashtag name was added, works again.
 - **Titles:** every ten levels bring a new title, and the title uses the
   vocabulary of the game. The ladder was confirmed by the owner on 16 December 2026:
   - Levels 1 to 9: Precon Pilot
@@ -201,10 +204,11 @@ Status: built.
 
 My profile is the only profile page, and every pod has one banner.
 
-- **The account's character:** an account chooses one character from the
-  roster of eight, and only the account can change it. It is stored on the
-  account, not on a roster name, and it stands for the account in the banner
-  of every pod the account has a name in.
+- **The account's character:** an account builds its own character on
+  My profile, as its player card, and only the account can change it. It is
+  stored on the account, not on a roster name, and it stands for the account
+  in the banner of every pod the account has a name in. Until 17 December
+  2026 an account chose one of a roster of eight characters instead.
 - **The pod banner:** the scene a pod is set in, with every name on its roster
   standing side by side. A claimed name stands as its account's character; an
   unclaimed name, or one whose account has chosen no character, stands as a
@@ -214,8 +218,8 @@ My profile is the only profile page, and every pod has one banner.
 - **The cover:** the banner is the pod page's cover, spanning the full width
   at the top of the page under the top bar. It also opens each of the pod's
   player pages and stands above each pod on My profile.
-- **My profile:** the account's character, with the note that a character
-  creation tool is coming; one row per pod with that pod's banner, the
+- **My profile:** the card tool, where the account builds its character;
+  one row per pod with that pod's banner, the
   account's place in the pod and the name it claimed there; and the account's
   record over every pod together and in each pod.
 - **Lines and accents:** the line and accent of a claimed name are changed
@@ -224,10 +228,10 @@ My profile is the only profile page, and every pod has one banner.
 - **Removed:** the showcase commanders, the per-player banner settings and
   the commander sprite generator.
 
-Still to add:
-
-- A character creation tool, so an account can draw its own character
-  instead of choosing one of the eight.
+The character creation tool that was still to add here was built on 17 December
+2026, as the player card: an account assembles a character from a body, a hair
+style and a skin, and chooses the art it stands in, the mana colors of the card's
+cost and a line of flavor text. The rules of the card are in `PRODUCT.md`.
 
 ## The pod screen as cards, with the pod's own pixel art
 

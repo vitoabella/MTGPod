@@ -1,7 +1,9 @@
 # Project rules for OpenGrep. They run together with the community rules
 # fetched by `--config auto`. Run them with: bun run scan:opengrep
 #
-# To allow one deliberate case, add `// opengrep-ignore` on that line.
+# To allow one deliberate case, add `// nosemgrep` on the first line of the
+# match, followed by a colon and the rule's id so that only that rule is
+# silenced, for example `// nosemgrep: hardcoded-secret-in-source`.
 
 rules:
   - id: hardcoded-secret-in-source

@@ -41,3 +41,6 @@ Thumbs.db
 !.impeccable/audit/
 .impeccable/audit/*
 !.impeccable/audit/ignore.md
+
+# Downloaded sources that are not part of the app (the Mana and Keyrune font projects)
+downloads/
