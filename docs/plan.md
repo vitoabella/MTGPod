@@ -284,7 +284,7 @@ Left as they were, for the owner to decide:
 
 ## Phase 9: Site administration
 
-Status: being built, started on 19 December 2026. Steps 1 to 6 are built;
+Status: being built, started on 19 December 2026. Steps 1 to 7 are built;
 the other steps follow in the order below.
 
 The site's administration stands apart from any one pod and is open to the
@@ -380,7 +380,27 @@ The steps, in the order they are built:
    - A switched-off trophy is not awarded. The trophies already earned stay
      on the shelves and keep their points.
    - The rules are in `shared/site.ts`, so the API and the web app agree.
-7. **Fonts.**
+7. **Fonts (built):** the Fonts section of the Admin page has a place for
+   each of the app's two text fonts, the display font and the body font.
+   - **Accepted files:** `.woff2`, `.woff`, `.ttf` and `.otf`, of at most
+     2 MB. What a file is, is read from its first bytes, never from its name
+     or from what the request says, on the page before it is sent and again
+     on the server.
+   - **Storage:** the file's bytes are kept in the `site_fonts` table and
+     served by the API. Each upload gives the font a new id, and the file's
+     address carries it, so a browser may keep the file for a year without
+     ever holding an old one in place of a new one.
+   - **Every page:** what the site shares now names the fonts in use. A page
+     gives each uploaded font a family name in one style element, and sets
+     its font variable to that name first, then the app's own font, then the
+     system's. A character the uploaded font lacks is drawn in the app's own
+     font, and a file that fails to load changes nothing.
+   - **Bold:** a font is declared at its normal weight only, so a font with
+     no bold of its own gets a synthetic one for the labels.
+   - **Preview:** before a font is saved, the page shows a title, a score, a
+     line of text and a label in it.
+   - **Undo:** "Use the app's own font again" removes the upload.
+   - The two icon fonts, Mana and Keyrune, are never replaced.
 8. **Icons.**
 9. **Seasons:** their numbers and their look.
 10. **Viewing:** the three galleries, open to the administrator on the live

@@ -9,9 +9,10 @@
 import { desc, eq } from "drizzle-orm";
 
 import type { SiteAnnouncement } from "../shared/api";
+import type { FontFormat, FontSlot } from "../shared/site";
 import { NO_SITE_SWITCHES, type SiteSwitches } from "../shared/site";
 import type { Database } from "./db";
-import { siteAdmins, siteSettings } from "./schema";
+import { siteAdmins, siteFonts, siteSettings } from "./schema";
 
 export type StoredAdministrator = {
   userId: string;
@@ -40,7 +41,28 @@ export interface SiteStore {
   switches(): Promise<SiteSwitches>;
   /** Saves the switched-off choices as a whole. */
   setSwitches(switches: SiteSwitches, at: Date): Promise<void>;
+
+  /** The uploaded font of a slot, or null while the app's own font stands in. */
+  font(slot: FontSlot): Promise<StoredFont | null>;
+  /** Every uploaded font, at most one for each slot. */
+  fonts(): Promise<StoredFont[]>;
+  /** Saves a slot's font, replacing the one there. */
+  setFont(font: Omit<StoredFont, "id">): Promise<StoredFont>;
+  /** Removes a slot's font, so the app's own font stands in again. False when there was none. */
+  removeFont(slot: FontSlot): Promise<boolean>;
 }
+
+/** An uploaded font as it is stored: its bytes, and what the pages need to load it. */
+export type StoredFont = {
+  slot: FontSlot;
+  format: FontFormat;
+  fileName: string;
+  bytes: number;
+  uploadedAt: Date;
+  data: Uint8Array;
+  /** Changes with every upload: the moment of the upload, in milliseconds. */
+  id: string;
+};
 
 export function createSiteStore(db: Database): SiteStore {
   return {
@@ -107,6 +129,57 @@ export function createSiteStore(db: Database): SiteStore {
         .values({ id: 1, ...changed })
         .onConflictDoUpdate({ target: siteSettings.id, set: changed });
     },
+    async font(slot) {
+      const [row] = await db.select().from(siteFonts).where(eq(siteFonts.slot, slot)).limit(1);
+      return row ? toStoredFont(row) : null;
+    },
+    async fonts() {
+      const rows = await db.select().from(siteFonts);
+      return rows.map(toStoredFont);
+    },
+    async setFont(font) {
+      const [row] = await db
+        .insert(siteFonts)
+        .values({
+          slot: font.slot,
+          data: font.data,
+          format: font.format,
+          fileName: font.fileName,
+          bytes: font.bytes,
+          uploadedAt: font.uploadedAt,
+        })
+        .onConflictDoUpdate({
+          target: siteFonts.slot,
+          set: { data: font.data, format: font.format, fileName: font.fileName, bytes: font.bytes, uploadedAt: font.uploadedAt },
+        })
+        .returning();
+      if (!row) throw new Error("The font was not saved.");
+      return toStoredFont(row);
+    },
+    async removeFont(slot) {
+      const removed = await db.delete(siteFonts).where(eq(siteFonts.slot, slot)).returning();
+      return removed.length > 0;
+    },
+  };
+}
+
+/** A stored row as the app reads it. The id is the moment of the upload, so it changes with every upload. */
+function toStoredFont(row: {
+  slot: string;
+  format: string;
+  fileName: string;
+  bytes: number;
+  uploadedAt: Date;
+  data: Uint8Array;
+}): StoredFont {
+  return {
+    slot: row.slot as FontSlot,
+    format: row.format as FontFormat,
+    fileName: row.fileName,
+    bytes: row.bytes,
+    uploadedAt: row.uploadedAt,
+    data: row.data,
+    id: String(row.uploadedAt.getTime()),
   };
 }
 
@@ -115,6 +188,7 @@ export function createMemorySiteStore(): SiteStore {
   const rows = new Map<string, StoredAdministrator>();
   let announcement: SiteAnnouncement | null = null;
   let switches: SiteSwitches = { ...NO_SITE_SWITCHES };
+  const fonts = new Map<FontSlot, StoredFont>();
 
   return {
     async listAdministrators() {
@@ -152,6 +226,21 @@ export function createMemorySiteStore(): SiteStore {
         skins: [...next.skins],
         trophies: [...next.trophies],
       };
+    },
+    async font(slot) {
+      const font = fonts.get(slot) ?? null;
+      return font ? { ...font, data: new Uint8Array(font.data) } : font;
+    },
+    async fonts() {
+      return [...fonts.values()].map((font) => ({ ...font, data: new Uint8Array(font.data) }));
+    },
+    async setFont(font) {
+      const stored: StoredFont = { ...font, data: new Uint8Array(font.data), id: String(font.uploadedAt.getTime()) };
+      fonts.set(font.slot, stored);
+      return { ...stored, data: new Uint8Array(stored.data) };
+    },
+    async removeFont(slot) {
+      return fonts.delete(slot);
     },
   };
 }

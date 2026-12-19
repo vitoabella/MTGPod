@@ -11,6 +11,7 @@ import {
   type AccountIdCheckResponse,
   type AccountSettings,
   type AddAdministratorRequest,
+  type AdminFontResponse,
   type AdminPod,
   type AdminPodResponse,
   type AdminPodsResponse,
@@ -66,6 +67,7 @@ import {
   type UpdatePodRequest,
 } from "@shared/api";
 import type { StatsResponse } from "@shared/stats";
+import type { FontSlot } from "@shared/site";
 
 /** The API's own codes plus the two ways a request can fail before it reaches the API. */
 export type RequestFailureCode = ApiErrorCode | "network" | "unexpected";
@@ -160,6 +162,38 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     throw new ApiRequestError(NETWORK_ERROR_MESSAGE, { code: "network" });
   }
 
+  return interpret<T>(response);
+}
+
+/**
+ * A request whose body is a file's bytes rather than JSON, such as a font
+ * upload. The answer is still JSON, and a refusal still arrives as
+ * `ApiRequestError`.
+ */
+async function requestBytes<T>(
+  path: string,
+  options: { method: "PUT" | "DELETE"; body?: ArrayBuffer; contentType: string; signal?: AbortSignal },
+): Promise<T> {
+  let response: Response;
+  try {
+    // "same-origin" is the fetch option that sends the session cookie, not a secret.
+    response = await fetch(path, { // nosemgrep: hardcoded-secret-in-source
+      method: options.method,
+      headers: { accept: "application/json", "content-type": options.contentType },
+      body: options.body,
+      signal: options.signal,
+      credentials: "same-origin",
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
+    throw new ApiRequestError(NETWORK_ERROR_MESSAGE, { code: "network" });
+  }
+
+  return interpret<T>(response);
+}
+
+/** Reads an answer: its JSON, or a refusal shaped like every other API refusal. */
+async function interpret<T>(response: Response): Promise<T> {
   const text = await response.text();
   let payload: unknown = null;
   if (text.trim()) {
@@ -641,5 +675,22 @@ export const api = {
   /** Sets the announcement shown on every page, or removes it with null. Answers the site's settings as they now stand. */
   updateAnnouncement(announcement: string | null, signal?: AbortSignal): Promise<AdminSiteResponse> {
     return this.updateSite({ announcement }, signal);
+  },
+
+  /** Uploads a font file for one of the two text fonts, replacing the one there. The file's bytes are the body. */
+  uploadFont(slot: FontSlot, file: Blob, fileName: string, signal?: AbortSignal): Promise<AdminFontResponse> {
+    return file.arrayBuffer().then((body) =>
+      requestBytes<AdminFontResponse>(`${API.adminFont(slot)}?name=${encodeURIComponent(fileName)}`, {
+        method: "PUT",
+        body,
+        contentType: "application/octet-stream",
+        signal,
+      }),
+    );
+  },
+
+  /** Removes an uploaded font, so the app's own font stands in again. The contract names no response body. */
+  async removeFont(slot: FontSlot, signal?: AbortSignal): Promise<void> {
+    await requestBytes<unknown>(API.adminFont(slot), { method: "DELETE", contentType: "application/json", signal });
   },
 };

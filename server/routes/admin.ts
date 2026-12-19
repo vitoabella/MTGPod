@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 
 import type {
+  AdminFontResponse,
   AdminPod,
   AdminPodResponse,
   AdminPodsResponse,
@@ -12,10 +13,11 @@ import type {
   AdministratorResponse,
 } from "../../shared/api";
 import { LIMITS, RECENT_DAYS, isoDateDaysBefore } from "../../shared/api";
-import { switchesProblem, type SiteSwitches } from "../../shared/site";
+import { fontFileNameOf, fontFormatOf, switchesProblem, type SiteSwitches } from "../../shared/site";
 import type { StoredPod } from "../store";
 import { validateAddAdministratorInput, validateSetPodHiddenInput, validateSiteInput } from "../validation";
 import { healthFacts } from "./health";
+import { isFontSlot, siteFontOf } from "./site";
 import {
   conflict,
   fail,
@@ -132,12 +134,16 @@ export function createAdminRoutes(deps: RouteDeps) {
     return c.body(null, 204);
   });
 
-  /** The site's settings as the administrator changes them: the announcement and the choices that are offered. */
+  /** The site's settings as the administrator changes them: the announcement, the choices that are offered and the fonts in use. */
   app.get("/admin/site", async (c) => {
     const admin = await siteAdminFor(c, deps);
     if ("denied" in admin) return admin.denied;
 
-    const body: AdminSiteResponse = { announcement: await site.announcement(), switches: await site.switches() };
+    const body: AdminSiteResponse = {
+      announcement: await site.announcement(),
+      switches: await site.switches(),
+      fonts: (await site.fonts()).map(siteFontOf),
+    };
     return c.json(body);
   });
 
@@ -160,8 +166,67 @@ export function createAdminRoutes(deps: RouteDeps) {
       await site.setAnnouncement(draft.value.announcement, randomUUID(), deps.now());
     }
 
-    const body: AdminSiteResponse = { announcement: await site.announcement(), switches: await site.switches() };
+    const saved: AdminSiteResponse = {
+      announcement: await site.announcement(),
+      switches: await site.switches(),
+      fonts: (await site.fonts()).map(siteFontOf),
+    };
+    return c.json(saved);
+  });
+
+  /**
+   * Replaces a slot's font with the file in the body. What the file is, is
+   * read from its first bytes and never from its name or from what the
+   * request says, and its size is bounded before and after it is read.
+   */
+  app.put("/admin/site/fonts/:slot", async (c) => {
+    const admin = await siteAdminFor(c, deps);
+    if ("denied" in admin) return admin.denied;
+
+    const slot = c.req.param("slot");
+    if (!isFontSlot(slot)) return notFound(c);
+
+    const largest = LIMITS.fontBytes;
+    const declared = Number(c.req.header("content-length") ?? "0");
+    if (Number.isFinite(declared) && declared > largest) {
+      return invalid(c, { file: `Use a file of at most ${Math.round(largest / 1_048_576)} MB.` });
+    }
+
+    const bytes = new Uint8Array(await c.req.arrayBuffer());
+    if (bytes.length === 0) return invalid(c, { file: "Choose a font file to upload." });
+    if (bytes.length > largest) {
+      return invalid(c, { file: `Use a file of at most ${Math.round(largest / 1_048_576)} MB.` });
+    }
+
+    const format = fontFormatOf(bytes);
+    if (!format) {
+      return invalid(c, { file: "That is not a font file this app can use. Use a .woff2, .woff, .ttf or .otf file." });
+    }
+
+    const name = fontFileNameOf(c.req.query("name") ?? "", LIMITS.uploadedName);
+    const stored = await site.setFont({
+      slot,
+      format,
+      fileName: name.length > 0 ? name : `font.${format === "truetype" ? "ttf" : format}`,
+      bytes: bytes.length,
+      uploadedAt: deps.now(),
+      data: bytes,
+    });
+    const body: AdminFontResponse = { font: siteFontOf(stored) };
     return c.json(body);
+  });
+
+  /** Removes a slot's font, so the app's own font stands in again. */
+  app.delete("/admin/site/fonts/:slot", async (c) => {
+    const admin = await siteAdminFor(c, deps);
+    if ("denied" in admin) return admin.denied;
+
+    const slot = c.req.param("slot");
+    if (!isFontSlot(slot)) return notFound(c);
+    const removed = await site.removeFont(slot);
+    if (!removed) return notFound(c);
+
+    return c.body(null, 204);
   });
 
   return app;

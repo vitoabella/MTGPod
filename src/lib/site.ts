@@ -10,6 +10,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 
 import { api } from "@/lib/api";
+import { applySiteFonts } from "@/lib/site-fonts";
 import type { SiteResponse } from "@shared/api";
 import { NO_SITE_SWITCHES, siteOptionsOf, type SiteSwitches } from "@shared/site";
 
@@ -19,8 +20,8 @@ export type SiteState = {
   site: SiteResponse;
 };
 
-/** What stands in until the answer arrives, and after a failure: no announcement and every choice offered. */
-export const EMPTY_SITE: SiteResponse = { announcement: null, options: siteOptionsOf(NO_SITE_SWITCHES) };
+/** What stands in until the answer arrives, and after a failure: no announcement, every choice offered and the app's own fonts. */
+export const EMPTY_SITE: SiteResponse = { announcement: null, options: siteOptionsOf(NO_SITE_SWITCHES), fonts: [] };
 
 export type { SiteSwitches };
 
@@ -32,6 +33,8 @@ const listeners = new Set<() => void>();
 
 function publish(next: SiteState) {
   state = next;
+  // The fonts reach every page from here, as soon as the answer arrives or the administrator saves a new one.
+  applySiteFonts(next.site.fonts);
   for (const listener of listeners) listener();
 }
 

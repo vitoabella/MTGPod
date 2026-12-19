@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type {
   AccessResponse,
+  AdminFontResponse,
   AdminPodResponse,
   AdminPodsResponse,
   AdminResponse,
@@ -78,15 +79,20 @@ function setup() {
   const site = createMemorySiteStore();
   const store = createMemoryStore({ now: () => NOW });
   const record = createRequestRecord(NOW);
+  // The app's clock starts at a fixed moment, and a test may move it on.
+  let clock = NOW;
   const app = createApp({
     db: { query: async () => ({ rows: [] }) },
     store,
     site,
     record,
     accounts: fakeAccounts(),
-    now: () => NOW,
+    now: () => clock,
   });
-  return { app, site, store, record };
+  const advance = (milliseconds: number) => {
+    clock = new Date(clock.getTime() + milliseconds);
+  };
+  return { app, site, store, record, advance };
 }
 
 const as = (name: keyof typeof USERS) => ({ "x-test-user": name });
@@ -671,6 +677,97 @@ describe("the choices pods and accounts make", () => {
     await site.setSwitches({ ...NO_SITE_SWITCHES, trophies: ["the-99"] }, NOW);
     const trophies = (await (await app.request(`/api/pods/${pod.pod.slug}/trophies`)).json()) as PodTrophiesResponse;
     expect(JSON.stringify(trophies)).toContain("the-99");
+  });
+});
+
+describe("fonts", () => {
+  const encoder = new TextEncoder();
+  const WOFF2 = new Uint8Array([...encoder.encode("wOF2"), 0, 1, 2, 3, 4, 5, 6, 7]);
+
+  function upload(app: ReturnType<typeof createApp>, body: Uint8Array, headers: Record<string, string>, name = "My+Font.woff2") {
+    return app.request(`/api/admin/site/fonts/display?name=${name}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/octet-stream", ...headers },
+      body,
+    });
+  }
+
+  it("is kept by its bytes and served to every page with its own type", async () => {
+    const { app, site } = setup();
+    await site.addAdministrator(USERS.vito.id, NOW);
+
+    const uploaded = await upload(app, WOFF2, as("vito"));
+
+    expect(uploaded.status).toBe(200);
+    const font = ((await uploaded.json()) as AdminFontResponse).font;
+    expect(font).toMatchObject({ slot: "display", format: "woff2", fileName: "My Font.woff2", bytes: WOFF2.length });
+
+    // Every page learns the font and its id, and the file answers at the address built from it.
+    const shared = (await (await app.request("/api/site")).json()) as SiteResponse;
+    expect(shared.fonts).toEqual([font]);
+    const file = await app.request(`/api/site/fonts/display?v=${font?.id ?? ""}`);
+    expect(file.status).toBe(200);
+    expect(file.headers.get("content-type")).toBe("font/woff2");
+    expect(file.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+    expect(file.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(new Uint8Array(await file.arrayBuffer())).toEqual(WOFF2);
+  });
+
+  it("gets a new id with every upload, so a browser never keeps the old file for the new one", async () => {
+    const { app, site, advance } = setup();
+    await site.addAdministrator(USERS.vito.id, NOW);
+
+    const first = ((await (await upload(app, WOFF2, as("vito"))).json()) as AdminFontResponse).font;
+    // The clock moves on between the two uploads, as it does between any two real ones.
+    advance(5_000);
+    const second = ((await (await upload(app, WOFF2, as("vito"))).json()) as AdminFontResponse).font;
+    expect(second?.id).not.toBe(first?.id);
+  });
+
+  it("refuses a file that is not a font, an empty body and a file that is too large", async () => {
+    const { app, site } = setup();
+    await site.addAdministrator(USERS.vito.id, NOW);
+
+    const notFont = await upload(app, encoder.encode("<html>a web page</html>"), as("vito"));
+    expect(notFont.status).toBe(400);
+    expect((await errorBody(notFont)).fields?.file).toContain("not a font file");
+
+    const empty = await upload(app, new Uint8Array(0), as("vito"));
+    expect(empty.status).toBe(400);
+
+    const tooLarge = await upload(app, new Uint8Array(LIMITS.fontBytes + 1), as("vito"));
+    expect(tooLarge.status).toBe(400);
+    expect((await errorBody(tooLarge)).fields?.file).toContain("at most 2 MB");
+    expect(await site.font("display")).toBeNull();
+  });
+
+  it("is returned to the app's own font by a removal", async () => {
+    const { app, site } = setup();
+    await site.addAdministrator(USERS.vito.id, NOW);
+    await upload(app, WOFF2, as("vito"));
+
+    const removed = await app.request("/api/admin/site/fonts/display", { method: "DELETE", headers: as("vito") });
+    expect(removed.status).toBe(204);
+    expect(((await (await app.request("/api/site")).json()) as SiteResponse).fonts).toEqual([]);
+    expect((await app.request(`/api/site/fonts/display?v=${(await site.fonts()).length}`)).status).toBe(404);
+
+    // There is nothing left to remove.
+    expect((await app.request("/api/admin/site/fonts/display", { method: "DELETE", headers: as("vito") })).status).toBe(404);
+  });
+
+  it("stands behind the gate, and knows only the two slots", async () => {
+    const { app, site } = setup();
+    await site.addAdministrator(USERS.vito.id, NOW);
+
+    expect((await upload(app, WOFF2, {})).status).toBe(401);
+    expect((await upload(app, WOFF2, as("sam"))).status).toBe(403);
+    expect((await upload(app, WOFF2, as("vito"))).status).toBe(200);
+    const otherSlot = await app.request("/api/admin/site/fonts/title?name=x", {
+      method: "PUT",
+      headers: { "Content-Type": "application/octet-stream", ...as("vito") },
+      body: WOFF2,
+    });
+    expect(otherSlot.status).toBe(404);
   });
 });
 

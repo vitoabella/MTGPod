@@ -10,6 +10,7 @@ import { sql } from "drizzle-orm";
 import {
   boolean,
   check,
+  customType,
   date,
   index,
   integer,
@@ -36,6 +37,17 @@ import type {
 } from "../shared/api";
 import { LIMITS } from "../shared/api";
 import type { SiteSwitches } from "../shared/site";
+
+/**
+ * A column that keeps an uploaded file's bytes. The installed database
+ * library has no binary column of its own, so the type is declared here once
+ * for every table that keeps a file.
+ */
+const fileBytes = customType<{ data: Uint8Array; driverData: Buffer }>({
+  dataType: () => "bytea",
+  toDriver: (value) => Buffer.from(value),
+  fromDriver: (value) => new Uint8Array(value),
+});
 
 export const pods = pgTable("pods", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -414,6 +426,30 @@ export const siteSettings = pgTable(
       sql`${table.announcement} is null or char_length(${table.announcement}) <= ${sql.raw(String(LIMITS.announcement))}`,
     ),
     check("site_settings_switched_off_object", sql`jsonb_typeof(${table.switchedOff}) = 'object'`),
+  ],
+);
+
+/**
+ * The fonts the administrator uploaded, one row for each slot that has one
+ * ("display" or "body"). A slot with no row uses the app's own font. The
+ * file's bytes are kept here, so they survive deployments and never become
+ * part of the app's own files.
+ */
+export const siteFonts = pgTable(
+  "site_fonts",
+  {
+    slot: text("slot").primaryKey(),
+    data: fileBytes("data").notNull(),
+    format: text("format").notNull(),
+    fileName: text("file_name").notNull(),
+    bytes: integer("bytes").notNull(),
+    uploadedAt: timestamp("uploaded_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("site_fonts_slot_valid", sql`${table.slot} in ('display', 'body')`),
+    check("site_fonts_format_valid", sql`${table.format} in ('woff2', 'woff', 'truetype', 'opentype')`),
+    // LIMITS.fontBytes, written into the rule itself, as a rule is part of the table.
+    check("site_fonts_bytes_range", sql`${table.bytes} between 1 and ${sql.raw(String(LIMITS.fontBytes))}`),
   ],
 );
 

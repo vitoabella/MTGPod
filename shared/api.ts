@@ -5,7 +5,7 @@
 
 import type { GameSort } from "./game-history";
 import { publicProfilePath } from "./public-profile";
-import type { SiteOptions, SiteSwitches } from "./site";
+import type { FontFormat, FontSlot, SiteOptions, SiteSwitches } from "./site";
 import type { PlayerRecord } from "./stats";
 import type { TrophyOwner } from "./trophies";
 
@@ -187,6 +187,10 @@ export const LIMITS = {
   turnCountMax: 99,
   /** Longest announcement the administrator may show on every page. */
   announcement: 280,
+  /** Largest font file the administrator may upload, in bytes. */
+  fontBytes: 2 * 1024 * 1024,
+  /** Longest name of an uploaded font or picture shown on the Admin page. */
+  uploadedName: 120,
   /** The bracket a table played at, from the most casual to the strongest. */
   bracketMin: 1,
   bracketMax: 5,
@@ -880,14 +884,33 @@ export type SiteAnnouncement = {
 };
 
 /**
+ * A font the administrator uploaded, as the pages load it. The file itself
+ * is served from `API.siteFont(slot, id)`; `id` changes with every upload,
+ * so a browser may keep the file until a new one replaces it.
+ */
+export type SiteFont = {
+  slot: FontSlot;
+  format: FontFormat;
+  /** The name of the file, as the administrator's computer named it. */
+  fileName: string;
+  bytes: number;
+  /** When it was uploaded. */
+  uploadedAt: string;
+  /** Changes with every upload, and names the file's address for the browser's cache. */
+  id: string;
+};
+
+/**
  * What the whole site shares, read by every page: the announcement, what may
- * be chosen, and (as the other parts of the administration are built) the
- * fonts and icons in use and the seasons that were set up. Public.
+ * be chosen, the fonts in use, and (as the other parts of the administration
+ * are built) the icons and the seasons that were set up. Public.
  */
 export type SiteResponse = {
   announcement: SiteAnnouncement | null;
   /** What pods and accounts may choose: every choice less the switched-off ones. */
   options: SiteOptions;
+  /** The uploaded fonts in use, at most one for each slot. The app's own font stands in for a slot that has none. */
+  fonts: SiteFont[];
 };
 
 /**
@@ -905,6 +928,12 @@ export type UpdateSiteRequest = {
 export type AdminSiteResponse = {
   announcement: SiteAnnouncement | null;
   switches: SiteSwitches;
+  fonts: SiteFont[];
+};
+
+/** The font after it was uploaded, or null for the slot after it was removed. */
+export type AdminFontResponse = {
+  font: SiteFont | null;
 };
 
 /** How many days the site's recent figures cover. */
@@ -1183,6 +1212,14 @@ export const API = {
   adminPod: (slug: string) => `/api/admin/pods/${encodeURIComponent(slug)}`,
   /** What the whole site shares (`SiteResponse`). Public. */
   site: () => "/api/site",
-  /** The site's settings for an administrator: `adminSite()` answers GET and PATCH (`UpdateAnnouncementRequest`) with `AdminSiteResponse`. */
+  /** The site's settings for an administrator: `adminSite()` answers GET and PATCH (`UpdateSiteRequest`) with `AdminSiteResponse`. */
   adminSite: () => `${API.admin()}/site`,
+  /**
+   * A font file in use (`slot` is "display" or "body"). Public. `id` is the
+   * font's own id from `SiteFont`, so the address changes with every upload
+   * and a browser may keep the file.
+   */
+  siteFont: (slot: string, id: string) => `/api/site/fonts/${encodeURIComponent(slot)}?v=${encodeURIComponent(id)}`,
+  /** `adminFont(slot)` answers PUT with the file's bytes as the body (`AdminFontResponse`), and DELETE, which returns to the app's own font. */
+  adminFont: (slot: string) => `${API.adminSite()}/fonts/${encodeURIComponent(slot)}`,
 } as const;

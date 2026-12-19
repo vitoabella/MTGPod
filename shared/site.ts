@@ -169,6 +169,76 @@ export function isOffered(options: SiteOptions, list: keyof Omit<SiteOptions, "t
   return (options[list] as readonly string[]).includes(choice);
 }
 
+/** The two text fonts of the app, each of which the administrator may replace. */
+export const FONT_SLOTS = ["display", "body"] as const;
+
+export type FontSlot = (typeof FONT_SLOTS)[number];
+
+/** The font file formats a browser can use, as the app names them. */
+export const FONT_FORMATS = ["woff2", "woff", "truetype", "opentype"] as const;
+
+export type FontFormat = (typeof FONT_FORMATS)[number];
+
+/** The app's own font for each slot, which stands in until the administrator uploads one and returns when they remove it. */
+export const OWN_FONTS: Record<FontSlot, { family: string; note: string }> = {
+  display: { family: "Jersey 15", note: "Titles, headings, ranks and scores." },
+  body: { family: "Pixelify Sans", note: "Everything that is read." },
+};
+
+/** What a slot is called, for the page. */
+export const FONT_SLOT_NAMES: Record<FontSlot, string> = {
+  display: "Display font",
+  body: "Body font",
+};
+
+/** The family name an uploaded font is given in the page's styles, one per slot. */
+export const SITE_FONT_FAMILIES: Record<FontSlot, string> = {
+  display: "Site Display",
+  body: "Site Body",
+};
+
+/** The content type a font file is served with, by format. */
+export const FONT_CONTENT_TYPES: Record<FontFormat, string> = {
+  woff2: "font/woff2",
+  woff: "font/woff",
+  truetype: "font/ttf",
+  opentype: "font/otf",
+};
+
+/** The hint a style sheet gives with a font file's address, by format. */
+export const FONT_FORMAT_HINTS: Record<FontFormat, string> = {
+  woff2: "woff2",
+  woff: "woff",
+  truetype: "truetype",
+  opentype: "opentype",
+};
+
+/**
+ * The format of a font file, told from its first bytes, or null when the
+ * bytes are not a font file the app accepts. The type is read from the file
+ * itself and never from its name or from what a request claims.
+ */
+export function fontFormatOf(bytes: Uint8Array): FontFormat | null {
+  const text = (length: number) => String.fromCharCode(...bytes.slice(0, length));
+  if (bytes.length >= 4) {
+    const start = text(4);
+    if (start === "wOF2") return "woff2";
+    if (start === "wOFF") return "woff";
+    if (start === "OTTO") return "opentype";
+    if (start === "true") return "truetype";
+    // A TrueType file opens with the version number 1.0, four zero-and-one bytes.
+    if (bytes[0] === 0 && bytes[1] === 0 && bytes[2] === 0 && bytes[3] === 1) return "truetype";
+  }
+  return null;
+}
+
+/** The name a file is shown by: its last part only, never a path, and never longer than `max` characters. */
+export function fontFileNameOf(name: string, max: number): string {
+  const last = name.split(/[\\/]/).pop() ?? "";
+  const cleaned = last.replace(/[\u0000-\u001f]/g, "").trim();
+  return cleaned.length > max ? cleaned.slice(0, max) : cleaned;
+}
+
 /**
  * Why a set of switches cannot be saved, or null when it can. A choice that
  * a new pod or the default card starts with stays offered, so there is

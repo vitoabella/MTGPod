@@ -2,7 +2,55 @@ import { describe, expect, it } from "vitest";
 
 import { BANNER_SCENES, CARD_BODIES, DEFAULT_PLAYER_CARD, POD_ACCENTS } from "./api";
 import { BUILT_TROPHIES } from "./trophies";
-import { NO_SITE_SWITCHES, SITE_CHOICE_LISTS, isOffered, siteOptionsOf, switchesProblem } from "./site";
+import {
+  FONT_CONTENT_TYPES,
+  NO_SITE_SWITCHES,
+  SITE_CHOICE_LISTS,
+  fontFileNameOf,
+  fontFormatOf,
+  isOffered,
+  siteOptionsOf,
+  switchesProblem,
+} from "./site";
+
+const bytes = (text: string) => new TextEncoder().encode(text);
+
+describe("a font file, told from its first bytes", () => {
+  it("knows the four formats the app accepts", () => {
+    expect(fontFormatOf(bytes("wOF2padding"))).toBe("woff2");
+    expect(fontFormatOf(bytes("wOFFpadding"))).toBe("woff");
+    expect(fontFormatOf(bytes("OTTOpadding"))).toBe("opentype");
+    expect(fontFormatOf(bytes("truepadding"))).toBe("truetype");
+    // A TrueType file opens with its version number, 1.0.
+    expect(fontFormatOf(new Uint8Array([0, 0, 0, 1, 0, 10]))).toBe("truetype");
+  });
+
+  it("refuses anything else, including a file too short to tell", () => {
+    expect(fontFormatOf(bytes("<html>Not a font</html>"))).toBeNull();
+    expect(fontFormatOf(bytes("wOf"))).toBeNull();
+    expect(fontFormatOf(new Uint8Array(0))).toBeNull();
+    expect(fontFormatOf(bytes("PK\u0003\u0004zip"))).toBeNull();
+  });
+
+  it("serves each format with its own content type", () => {
+    expect(FONT_CONTENT_TYPES.woff2).toBe("font/woff2");
+    expect(FONT_CONTENT_TYPES.truetype).toBe("font/ttf");
+  });
+});
+
+describe("the name of an uploaded file", () => {
+  it("keeps only the last part of a path, and no control characters", () => {
+    expect(fontFileNameOf("C:\\Users\\Vito\\Fonts\\My Font.woff2", 120)).toBe("My Font.woff2");
+    expect(fontFileNameOf("/home/vito/fonts/serif.ttf", 120)).toBe("serif.ttf");
+    expect(fontFileNameOf("a\u0000b\u001fc.ttf", 120)).toBe("abc.ttf");
+  });
+
+  it("is cut to the length it is kept at, and is empty for an empty name", () => {
+    expect(fontFileNameOf("x".repeat(200), 10)).toHaveLength(10);
+    expect(fontFileNameOf("  ", 10)).toBe("");
+    expect(fontFileNameOf("C:\\", 10)).toBe("");
+  });
+});
 
 describe("what the site offers", () => {
   it("offers every choice while nothing is switched off", () => {
