@@ -169,6 +169,13 @@
       "when": 1797714142188,
       "tag": "0023_damp_chronomancer",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797714532252,
+      "tag": "0024_early_turbo",
+      "breakpoints": true
     }
   ]
 }

@@ -14,6 +14,8 @@ import { PALETTE } from "@/lib/pixel/palette";
 import { pathOfRects } from "@/lib/pixel/picture";
 import { PIXEL } from "@/lib/pixel/scale";
 import { coreSymbolMarks } from "@/lib/pixel/set-symbols";
+import { pixelIconPaths } from "@/lib/site-icons";
+import { sitePixelIconCells, useSite } from "@/lib/site";
 import { manaCostLabel, playerCardLabel, statsLabel, trophyLine, type CardSymbol, type PlayerCardView } from "@/lib/player-card-view";
 import { cn } from "@/lib/utils";
 import type { ManaColor } from "@shared/api";
@@ -129,6 +131,8 @@ export function CardCost({ cost, className }: { cost: PlayerCardView["cost"]; cl
 
 /** The expansion symbol at the right of the type bar, or the core set of a name still to be claimed. */
 function CardSymbol({ symbol, ink }: { symbol: CardSymbol; ink: string }) {
+  const { site } = useSite();
+
   if (symbol.kind === "core") {
     const marks = coreSymbolMarks(symbol.season);
     const rects = marks.flatMap((row, y) =>
@@ -140,6 +144,19 @@ function CardSymbol({ symbol, ink }: { symbol: CardSymbol; ink: string }) {
       </PixelPicture>
     );
   }
+
+  // A symbol the site's administrator uploaded stands in for the app's own, stamped in the same ink.
+  const uploaded = sitePixelIconCells(site.pixelIcons, `symbol:${symbol.symbol.id}`);
+  if (uploaded) {
+    return (
+      <PixelPicture columns={12} rows={12} cell={PIXEL} className="shrink-0">
+        {pixelIconPaths(uploaded, ink).map((path) => (
+          <path key={path.color} fill={path.color} d={path.d} />
+        ))}
+      </PixelPicture>
+    );
+  }
+
   return (
     <PixelPicture columns={12} rows={12} cell={PIXEL} className="shrink-0">
       <path fill={ink} d={pathOfRects(symbol.symbol.shapes.flatMap((shape) => shape.rects))} />

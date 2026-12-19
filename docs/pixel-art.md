@@ -176,8 +176,11 @@ make that possible:
   blur or layer effects.
 - **Export as PNG at 100%**, with no resizing.
 
-A script that turns such a PNG into the text grid does not exist yet. Until it
-is written, the grid can be typed by hand with the legends in this document.
+A script that turns such a PNG into the text grid does not exist yet for
+characters, scenes or motifs in the app's own files. For a glyph or a card's
+symbol, the Admin page does it: the site's administrator chooses a 12 by 12
+PNG there (one pixel for each cell), and the page turns it into the grid the
+API checks, cell by cell.
 
 ## 5. Characters
 

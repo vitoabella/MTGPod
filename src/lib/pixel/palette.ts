@@ -13,6 +13,9 @@
  * one swatch sheet.
  */
 
+// The shared list of names, which this object must cover exactly: no color missing, and none added here alone.
+import type { PaletteName as SharedPaletteName } from "@shared/palette";
+
 export const PALETTE = {
   /* Row 1, the darks: the outline, the cabinet, the night. */
   ink: "#0b0a10",
@@ -107,7 +110,7 @@ export const PALETTE = {
   sageDark: "#789c74",
   /** A zombie's sage skin. */
   sage: "#9fbf8f",
-} as const;
+} as const satisfies Record<SharedPaletteName, string>;
 
 export type PaletteName = keyof typeof PALETTE;
 

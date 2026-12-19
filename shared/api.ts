@@ -5,7 +5,14 @@
 
 import type { GameSort } from "./game-history";
 import { publicProfilePath } from "./public-profile";
-import type { FontFormat, FontSlot, SiteOptions, SiteSwitches } from "./site";
+import type {
+  FontFormat,
+  FontSlot,
+  PictureIconSlot,
+  PixelIconSlot,
+  SiteOptions,
+  SiteSwitches,
+} from "./site";
 import type { PlayerRecord } from "./stats";
 import type { TrophyOwner } from "./trophies";
 
@@ -911,6 +918,10 @@ export type SiteResponse = {
   options: SiteOptions;
   /** The uploaded fonts in use, at most one for each slot. The app's own font stands in for a slot that has none. */
   fonts: SiteFont[];
+  /** The uploaded pictures standing in for the app's own picture icons. */
+  pictures: SitePicture[];
+  /** The uploaded pixel icons standing in for the app's own glyphs and card symbols. */
+  pixelIcons: SitePixelIcon[];
 };
 
 /**
@@ -929,11 +940,48 @@ export type AdminSiteResponse = {
   announcement: SiteAnnouncement | null;
   switches: SiteSwitches;
   fonts: SiteFont[];
+  pictures: SitePicture[];
+  pixelIcons: SitePixelIcon[];
 };
 
 /** The font after it was uploaded, or null for the slot after it was removed. */
 export type AdminFontResponse = {
   font: SiteFont | null;
+};
+
+/** An uploaded picture standing in for one of the app's picture icons. The file is served from `API.sitePicture(slot, id)`. */
+export type SitePicture = {
+  slot: PictureIconSlot;
+  fileName: string;
+  bytes: number;
+  /** The picture's size in pixels, as its file declares it. */
+  width: number;
+  height: number;
+  uploadedAt: string;
+  /** Changes with every upload, and names the file's address for the browser's cache. */
+  id: string;
+};
+
+/** An uploaded pixel icon standing in for one of the app's glyphs or card symbols: a 12 by 12 grid of palette names, with a dot for an empty cell. */
+export type SitePixelIcon = {
+  slot: PixelIconSlot;
+  cells: string[][];
+  updatedAt: string;
+};
+
+/** The picture after it was uploaded, or null for the slot after it was removed. */
+export type AdminPictureResponse = {
+  picture: SitePicture | null;
+};
+
+/** An UploadPixelIconRequest: the grid of the icon. */
+export type UploadPixelIconRequest = {
+  cells: string[][];
+};
+
+/** The pixel icon after it was saved, or null for the slot after it was removed. */
+export type AdminPixelIconResponse = {
+  icon: SitePixelIcon | null;
 };
 
 /** How many days the site's recent figures cover. */
@@ -1222,4 +1270,10 @@ export const API = {
   siteFont: (slot: string, id: string) => `/api/site/fonts/${encodeURIComponent(slot)}?v=${encodeURIComponent(id)}`,
   /** `adminFont(slot)` answers PUT with the file's bytes as the body (`AdminFontResponse`), and DELETE, which returns to the app's own font. */
   adminFont: (slot: string) => `${API.adminSite()}/fonts/${encodeURIComponent(slot)}`,
+  /** A picture standing in for a picture icon (`slot` is one of `PICTURE_ICON_SLOTS`). Public. `id` changes with every upload. */
+  sitePicture: (slot: string, id: string) => `/api/site/pictures/${encodeURIComponent(slot)}?v=${encodeURIComponent(id)}`,
+  /** `adminPicture(slot)` answers PUT with a PNG file's bytes as the body (`AdminPictureResponse`), and DELETE. */
+  adminPicture: (slot: string) => `${API.adminSite()}/pictures/${encodeURIComponent(slot)}`,
+  /** `adminPixelIcon(slot)` answers PUT (`UploadPixelIconRequest`) and DELETE with `AdminPixelIconResponse`. */
+  adminPixelIcon: (slot: string) => `${API.adminSite()}/pixel-icons/${encodeURIComponent(slot)}`,
 } as const;

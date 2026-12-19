@@ -284,7 +284,7 @@ Left as they were, for the owner to decide:
 
 ## Phase 9: Site administration
 
-Status: being built, started on 19 December 2026. Steps 1 to 7 are built;
+Status: being built, started on 19 December 2026. Steps 1 to 8 are built;
 the other steps follow in the order below.
 
 The site's administration stands apart from any one pod and is open to the
@@ -401,7 +401,23 @@ The steps, in the order they are built:
      line of text and a label in it.
    - **Undo:** "Use the app's own font again" removes the upload.
    - The two icon fonts, Mana and Keyrune, are never replaced.
-8. **Icons.**
+8. **Icons (built):** the Icons section of the Admin page lists every icon
+   the app uses and where it stands.
+   - **Pictures:** the three keys of the owner strip (Pod settings, Invite
+     link and Add player) and the two of the sound key (on and off) may each
+     be replaced by an uploaded PNG of at most 64 by 64 pixels and 64 KB,
+     shown without smoothing at the size the app's own picture is shown at.
+     The file's bytes are kept in the `site_pictures` table.
+   - **Pixel icons:** the app's ten glyphs and the eight symbols of a
+     player's card may each be replaced by an uploaded 12 by 12 PNG, one
+     pixel for each cell, whose pixels are colors of the Cabinet 64 or fully
+     empty. The page turns the picture into a grid of palette names, and the
+     API checks every cell again. A card's symbol is one color only, as the
+     app's own are. The grid is kept in the `site_pixel_icons` table and
+     drawn by the code that draws the app's own glyphs, in its own colors or
+     stamped in one ink where the app stamps a glyph.
+   - **Never replaced:** the 22 trophy motifs, the Mana and Keyrune symbols
+     and the Google mark are listed for viewing only.
 9. **Seasons:** their numbers and their look.
 10. **Viewing:** the three galleries, open to the administrator on the live
     site.

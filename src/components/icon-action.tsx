@@ -5,6 +5,7 @@ import addPlayerIcon from "@/assets/icons/add-player.png";
 import inviteLinkIcon from "@/assets/icons/invite-link.png";
 import podSettingsIcon from "@/assets/icons/pod-settings.png";
 import { PixelTooltip } from "@/components/pixel-tooltip";
+import { sitePictureSrc, useSite } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
 const BUTTON =
@@ -40,6 +41,9 @@ type IconActionProps = {
  */
 export function IconAction({ label, card, icon, to, onClick, className }: IconActionProps) {
   const lastPointer = useRef<string | null>(null);
+  const { site } = useSite();
+  // A picture the site's administrator uploaded stands in for the app's own.
+  const src = sitePictureSrc(site.pictures, icon) ?? PICTURES[icon];
 
   // A finger's first tap opens the card rather than pressing the action, so the
   // press must not move focus into the button: focus would open the card early
@@ -61,7 +65,7 @@ export function IconAction({ label, card, icon, to, onClick, className }: IconAc
 
   const picture = (
     <img
-      src={PICTURES[icon]}
+      src={src}
       alt=""
       aria-hidden="true"
       width={32}

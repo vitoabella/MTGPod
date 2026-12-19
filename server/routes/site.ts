@@ -1,8 +1,9 @@
 import { Hono } from "hono";
 
-import type { SiteFont, SiteResponse } from "../../shared/api";
+import type { SiteFont, SitePicture, SitePixelIcon, SiteResponse } from "../../shared/api";
 import { FONT_CONTENT_TYPES, siteOptionsOf, type FontFormat, type FontSlot } from "../../shared/site";
-import type { SiteStore, StoredFont } from "../site-store";
+import { isPictureIconSlot } from "../../shared/site";
+import type { SiteStore, StoredFont, StoredPicture } from "../site-store";
 
 /** A stored font as the pages read it: everything but the bytes, which have their own address built from the id. */
 export function siteFontOf(font: StoredFont): SiteFont {
@@ -16,24 +17,64 @@ export function siteFontOf(font: StoredFont): SiteFont {
   };
 }
 
+/** A stored picture as the pages read it. */
+export function sitePictureOf(picture: StoredPicture): SitePicture {
+  return {
+    slot: picture.slot,
+    fileName: picture.fileName,
+    bytes: picture.bytes,
+    width: picture.width,
+    height: picture.height,
+    uploadedAt: picture.uploadedAt.toISOString(),
+    id: picture.id,
+  };
+}
+
+/** A stored pixel icon as the pages read it. */
+export function sitePixelIconOf(icon: {
+  slot: string;
+  cells: string[][];
+  updatedAt: Date;
+}): SitePixelIcon {
+  return { slot: icon.slot as SitePixelIcon["slot"], cells: icon.cells.map((row) => [...row]), updatedAt: icon.updatedAt.toISOString() };
+}
+
 /** True when the slot is one of the app's two text fonts. */
 export function isFontSlot(value: string): value is FontSlot {
   return value === "display" || value === "body";
 }
 
+/** The headers every uploaded file is served with: its type, and permission to be kept while its address holds. */
+export function fileHeaders(contentType: string, bytes: number): Record<string, string> {
+  return {
+    "Content-Type": contentType,
+    "Content-Length": String(bytes),
+    "Cache-Control": "public, max-age=31536000, immutable",
+    "X-Content-Type-Options": "nosniff",
+  };
+}
+
 /**
  * What the whole site shares, for every visitor: the announcement, what
- * pods and accounts may choose, and the fonts in use. It holds nothing that
- * is not shown on the site's pages, so anyone may read it.
+ * pods and accounts may choose, and the fonts and icons in use. It holds
+ * nothing that is not shown on the site's pages, so anyone may read it.
  */
 export function createSiteRoutes({ site }: { site: SiteStore }) {
   const app = new Hono();
 
   app.get("/site", async (c) => {
+    const [switches, fonts, pictures, pixelIcons] = await Promise.all([
+      site.switches(),
+      site.fonts(),
+      site.pictures(),
+      site.pixelIcons(),
+    ]);
     const body: SiteResponse = {
       announcement: await site.announcement(),
-      options: siteOptionsOf(await site.switches()),
-      fonts: (await site.fonts()).map(siteFontOf),
+      options: siteOptionsOf(switches),
+      fonts: fonts.map(siteFontOf),
+      pictures: pictures.map(sitePictureOf),
+      pixelIcons: pixelIcons.map(sitePixelIconOf),
     };
     return c.json(body);
   });
@@ -45,15 +86,17 @@ export function createSiteRoutes({ site }: { site: SiteStore }) {
     const font = await site.font(slot);
     if (!font) return c.json({ error: "Not found" }, 404);
 
-    return new Response(font.data, {
-      status: 200,
-      headers: {
-        "Content-Type": FONT_CONTENT_TYPES[font.format as FontFormat],
-        "Content-Length": String(font.bytes),
-        "Cache-Control": "public, max-age=31536000, immutable",
-        "X-Content-Type-Options": "nosniff",
-      },
-    });
+    return new Response(font.data, { status: 200, headers: fileHeaders(FONT_CONTENT_TYPES[font.format as FontFormat], font.bytes) });
+  });
+
+  /** A picture in use, served as the PNG file it was uploaded as. */
+  app.get("/site/pictures/:slot", async (c) => {
+    const slot = c.req.param("slot");
+    if (!isPictureIconSlot(slot)) return c.json({ error: "Not found" }, 404);
+    const picture = await site.picture(slot);
+    if (!picture) return c.json({ error: "Not found" }, 404);
+
+    return new Response(picture.data, { status: 200, headers: fileHeaders("image/png", picture.bytes) });
   });
 
   return app;

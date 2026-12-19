@@ -1,6 +1,7 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 
 import { PixelTooltip } from "@/components/pixel-tooltip";
+import { sitePictureSrc, useSite } from "@/lib/site";
 import {
   armAudio,
   isSoundEnabled,
@@ -20,7 +21,7 @@ const KEY =
   "flex h-11 w-11 shrink-0 items-center justify-center text-ink-soft transition-colors hover:text-foreground focus-visible:text-foreground md:h-10 md:w-10";
 
 /** A little pixel speaker, crossed out while sound is off. Drawn on a 12-cell grid at two pixels a cell. */
-function SpeakerIcon({ on }: { on: boolean }) {
+export function SpeakerIcon({ on }: { on: boolean }) {
   return (
     <svg viewBox="0 0 12 12" width="24" height="24" aria-hidden="true" shapeRendering="crispEdges">
       <rect x="1" y="4" width="2" height="4" fill="currentColor" />
@@ -56,6 +57,8 @@ function SpeakerIcon({ on }: { on: boolean }) {
 export function SoundToggle({ className }: { className?: string }) {
   const on = useSyncExternalStore(subscribeSound, isSoundEnabled, () => true);
   const lastPointer = useRef<string | null>(null);
+  const { site } = useSite();
+  const picture = sitePictureSrc(site.pictures, on ? "sound-on" : "sound-off");
 
   useEffect(() => {
     armAudio();
@@ -94,7 +97,12 @@ export function SoundToggle({ className }: { className?: string }) {
         }}
         className={cn(KEY, className)}
       >
-        <SpeakerIcon on={on} />
+        {picture ? (
+          // A picture the site's administrator uploaded stands in for the app's own speaker.
+          <img src={picture} alt="" aria-hidden="true" width={24} height={24} className="h-6 w-6 [image-rendering:pixelated]" />
+        ) : (
+          <SpeakerIcon on={on} />
+        )}
       </button>
     </PixelTooltip>
   );

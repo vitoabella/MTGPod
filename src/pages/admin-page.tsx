@@ -14,6 +14,7 @@ import { AdministratorsSection } from "@/components/admin/administrators-section
 import { AnnouncementSection } from "@/components/admin/announcement-section";
 import { ChoicesSection } from "@/components/admin/choices-section";
 import { FontsSection } from "@/components/admin/fonts-section";
+import { IconsSection } from "@/components/admin/icons-section";
 import { OverviewSection } from "@/components/admin/overview-section";
 import { PodsSection } from "@/components/admin/pods-section";
 import { Breadcrumbs } from "@/components/breadcrumbs";
@@ -177,6 +178,8 @@ export function AdminPage() {
         <ChoicesSection />
 
         <FontsSection />
+
+        <IconsSection />
 
         <AdministratorsSection admin={admin} onReload={readAgain} />
       </main>

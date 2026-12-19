@@ -4,6 +4,8 @@ import { Hono } from "hono";
 
 import type {
   AdminFontResponse,
+  AdminPictureResponse,
+  AdminPixelIconResponse,
   AdminPod,
   AdminPodResponse,
   AdminPodsResponse,
@@ -13,11 +15,22 @@ import type {
   AdministratorResponse,
 } from "../../shared/api";
 import { LIMITS, RECENT_DAYS, isoDateDaysBefore } from "../../shared/api";
-import { fontFileNameOf, fontFormatOf, switchesProblem, type SiteSwitches } from "../../shared/site";
+import {
+  PICTURE_MAX_BYTES,
+  PICTURE_MAX_SIDE,
+  fontFileNameOf,
+  fontFormatOf,
+  isPictureIconSlot,
+  isPixelIconSlot,
+  pixelIconProblem,
+  pngProblem,
+  switchesProblem,
+  type SiteSwitches,
+} from "../../shared/site";
 import type { StoredPod } from "../store";
-import { validateAddAdministratorInput, validateSetPodHiddenInput, validateSiteInput } from "../validation";
+import { isRecord, validateAddAdministratorInput, validateSetPodHiddenInput, validateSiteInput } from "../validation";
 import { healthFacts } from "./health";
-import { isFontSlot, siteFontOf } from "./site";
+import { isFontSlot, siteFontOf, sitePictureOf, sitePixelIconOf } from "./site";
 import {
   conflict,
   fail,
@@ -134,17 +147,30 @@ export function createAdminRoutes(deps: RouteDeps) {
     return c.body(null, 204);
   });
 
-  /** The site's settings as the administrator changes them: the announcement, the choices that are offered and the fonts in use. */
+  /** The site's settings, as every route that changes them answers with. */
+  async function siteView(): Promise<AdminSiteResponse> {
+    const [announcement, switches, fonts, pictures, pixelIcons] = await Promise.all([
+      site.announcement(),
+      site.switches(),
+      site.fonts(),
+      site.pictures(),
+      site.pixelIcons(),
+    ]);
+    return {
+      announcement,
+      switches,
+      fonts: fonts.map(siteFontOf),
+      pictures: pictures.map(sitePictureOf),
+      pixelIcons: pixelIcons.map(sitePixelIconOf),
+    };
+  }
+
+  /** The site's settings as the administrator changes them: the announcement, the choices that are offered, and the fonts and icons in use. */
   app.get("/admin/site", async (c) => {
     const admin = await siteAdminFor(c, deps);
     if ("denied" in admin) return admin.denied;
 
-    const body: AdminSiteResponse = {
-      announcement: await site.announcement(),
-      switches: await site.switches(),
-      fonts: (await site.fonts()).map(siteFontOf),
-    };
-    return c.json(body);
+    return c.json(await siteView());
   });
 
   app.patch("/admin/site", async (c) => {
@@ -166,12 +192,7 @@ export function createAdminRoutes(deps: RouteDeps) {
       await site.setAnnouncement(draft.value.announcement, randomUUID(), deps.now());
     }
 
-    const saved: AdminSiteResponse = {
-      announcement: await site.announcement(),
-      switches: await site.switches(),
-      fonts: (await site.fonts()).map(siteFontOf),
-    };
-    return c.json(saved);
+    return c.json(await siteView());
   });
 
   /**
@@ -215,7 +236,6 @@ export function createAdminRoutes(deps: RouteDeps) {
     const body: AdminFontResponse = { font: siteFontOf(stored) };
     return c.json(body);
   });
-
   /** Removes a slot's font, so the app's own font stands in again. */
   app.delete("/admin/site/fonts/:slot", async (c) => {
     const admin = await siteAdminFor(c, deps);
@@ -224,6 +244,80 @@ export function createAdminRoutes(deps: RouteDeps) {
     const slot = c.req.param("slot");
     if (!isFontSlot(slot)) return notFound(c);
     const removed = await site.removeFont(slot);
+    if (!removed) return notFound(c);
+
+    return c.body(null, 204);
+  });
+
+  /** Replaces a picture icon with the PNG file in the body. The file is checked by its bytes and by the size its header declares. */
+  app.put("/admin/site/pictures/:slot", async (c) => {
+    const admin = await siteAdminFor(c, deps);
+    if ("denied" in admin) return admin.denied;
+
+    const slot = c.req.param("slot");
+    if (!isPictureIconSlot(slot)) return notFound(c);
+
+    const declared = Number(c.req.header("content-length") ?? "0");
+    if (Number.isFinite(declared) && declared > PICTURE_MAX_BYTES) {
+      return invalid(c, { file: `Use a picture of at most ${Math.round(PICTURE_MAX_BYTES / 1024)} KB.` });
+    }
+
+    const bytes = new Uint8Array(await c.req.arrayBuffer());
+    const problem = pngProblem(bytes, PICTURE_MAX_BYTES, PICTURE_MAX_SIDE);
+    if (problem) return invalid(c, { file: problem });
+
+    const stored = await site.setPicture({
+      slot,
+      fileName: fontFileNameOf(c.req.query("name") ?? "", LIMITS.uploadedName) || "picture.png",
+      bytes: bytes.length,
+      width: new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(16),
+      height: new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(20),
+      uploadedAt: deps.now(),
+      data: bytes,
+    });
+    const body: AdminPictureResponse = { picture: sitePictureOf(stored) };
+    return c.json(body);
+  });
+
+  /** Removes a slot's picture, so the app's own picture stands in again. */
+  app.delete("/admin/site/pictures/:slot", async (c) => {
+    const admin = await siteAdminFor(c, deps);
+    if ("denied" in admin) return admin.denied;
+
+    const slot = c.req.param("slot");
+    if (!isPictureIconSlot(slot)) return notFound(c);
+    const removed = await site.removePicture(slot);
+    if (!removed) return notFound(c);
+
+    return c.body(null, 204);
+  });
+
+  /** Replaces a pixel icon, a glyph or a card's symbol, with the grid in the body. The grid is checked cell by cell. */
+  app.put("/admin/site/pixel-icons/:slot", async (c) => {
+    const admin = await siteAdminFor(c, deps);
+    if ("denied" in admin) return admin.denied;
+
+    const slot = c.req.param("slot");
+    if (!isPixelIconSlot(slot)) return notFound(c);
+
+    const body = await readJson(c);
+    const cells = isRecord(body) ? body.cells : undefined;
+    const problem = pixelIconProblem(cells, slot.startsWith("symbol:") ? "symbol" : "glyph");
+    if (problem) return invalid(c, { cells: problem });
+
+    const stored = await site.setPixelIcon({ slot, cells: cells as string[][], updatedAt: deps.now() });
+    const answer: AdminPixelIconResponse = { icon: sitePixelIconOf(stored) };
+    return c.json(answer);
+  });
+
+  /** Removes a slot's pixel icon, so the app's own stands in again. */
+  app.delete("/admin/site/pixel-icons/:slot", async (c) => {
+    const admin = await siteAdminFor(c, deps);
+    if ("denied" in admin) return admin.denied;
+
+    const slot = c.req.param("slot");
+    if (!isPixelIconSlot(slot)) return notFound(c);
+    const removed = await site.removePixelIcon(slot);
     if (!removed) return notFound(c);
 
     return c.body(null, 204);

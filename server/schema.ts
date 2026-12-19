@@ -37,6 +37,7 @@ import type {
 } from "../shared/api";
 import { LIMITS } from "../shared/api";
 import type { SiteSwitches } from "../shared/site";
+import { PICTURE_ICON_SLOTS, PICTURE_MAX_BYTES, PICTURE_MAX_SIDE } from "../shared/site";
 
 /**
  * A column that keeps an uploaded file's bytes. The installed database
@@ -450,7 +451,57 @@ export const siteFonts = pgTable(
     check("site_fonts_format_valid", sql`${table.format} in ('woff2', 'woff', 'truetype', 'opentype')`),
     // LIMITS.fontBytes, written into the rule itself, as a rule is part of the table.
     check("site_fonts_bytes_range", sql`${table.bytes} between 1 and ${sql.raw(String(LIMITS.fontBytes))}`),
+    // The column holds exactly as many bytes as it says it does.
+    check("site_fonts_bytes_match", sql`octet_length(${table.data}) = ${table.bytes}`),
   ],
+);
+
+/**
+ * The pictures the administrator uploaded in place of the app's own picture
+ * icons, one row for each slot that has one. A slot with no row uses the
+ * app's own picture.
+ */
+export const sitePictures = pgTable(
+  "site_pictures",
+  {
+    slot: text("slot").primaryKey(),
+    data: fileBytes("data").notNull(),
+    fileName: text("file_name").notNull(),
+    bytes: integer("bytes").notNull(),
+    width: integer("width").notNull(),
+    height: integer("height").notNull(),
+    uploadedAt: timestamp("uploaded_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    // The slots are written into the rule itself, not sent as values: a rule is part of the table.
+    check(
+      "site_pictures_slot_valid",
+      sql`${table.slot} in (${sql.raw(PICTURE_ICON_SLOTS.map((slot) => `'${slot}'`).join(", "))})`,
+    ),
+    // The limits of shared/site.ts, written into the rules themselves.
+    check("site_pictures_bytes_range", sql`${table.bytes} between 1 and ${sql.raw(String(PICTURE_MAX_BYTES))}`),
+    check("site_pictures_bytes_match", sql`octet_length(${table.data}) = ${table.bytes}`),
+    check(
+      "site_pictures_size_range",
+      sql`${table.width} between 1 and ${sql.raw(String(PICTURE_MAX_SIDE))} and ${table.height} between 1 and ${sql.raw(String(PICTURE_MAX_SIDE))}`,
+    ),
+  ],
+);
+
+/**
+ * The pixel icons the administrator drew or uploaded in place of the app's
+ * own glyphs and card symbols. An icon is a 12 by 12 grid of palette names,
+ * with a dot for an empty cell, so it is kept as text and drawn by the same
+ * code that draws the app's own.
+ */
+export const sitePixelIcons = pgTable(
+  "site_pixel_icons",
+  {
+    slot: text("slot").primaryKey(),
+    cells: jsonb("cells").$type<string[][]>().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [check("site_pixel_icons_cells_array", sql`jsonb_typeof(${table.cells}) = 'array'`)],
 );
 
 export type PodRow = typeof pods.$inferSelect;

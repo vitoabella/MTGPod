@@ -6,6 +6,7 @@ import { AnnouncementStrip } from "@/components/announcement-strip";
 import { SoundToggle } from "@/components/awards/sound-toggle";
 import { Button } from "@/components/ui/button";
 import { VisitorOnly } from "@/components/visitor-only";
+import { useLoadSite } from "@/lib/site";
 import { PODS_BOARD_NAME } from "@/lib/leaderboard-view";
 import { cn } from "@/lib/utils";
 
@@ -74,6 +75,8 @@ export function SiteHeader({
 }: SiteHeaderProps) {
   // The part of the bar that only a visitor sees.
   const Visitor = account ? VisitorOnly : Always;
+  // What the whole site shares is read once from the bar of a real page. The demo makes no request.
+  useLoadSite(account);
 
   return (
     <header data-site-header="" className="border-b-2 border-border">

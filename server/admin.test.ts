@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import type {
   AccessResponse,
   AdminFontResponse,
+  AdminPictureResponse,
+  AdminPixelIconResponse,
   AdminPodResponse,
   AdminPodsResponse,
   AdminResponse,
@@ -768,6 +770,113 @@ describe("fonts", () => {
       body: WOFF2,
     });
     expect(otherSlot.status).toBe(404);
+  });
+});
+
+describe("icons", () => {
+  const encoder = new TextEncoder();
+  const grid = (color: string) => Array.from({ length: 12 }, () => new Array<string>(12).fill(color));
+
+  function png(width: number, height: number): Uint8Array {
+    const bytes = new Uint8Array(33);
+    bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    bytes.set([0, 0, 0, 13], 8);
+    bytes.set(encoder.encode("IHDR"), 12);
+    new DataView(bytes.buffer).setUint32(16, width);
+    new DataView(bytes.buffer).setUint32(20, height);
+    return bytes;
+  }
+
+  const put = (app: ReturnType<typeof createApp>, path: string, body: unknown, headers: Record<string, string>, raw = false) =>
+    app.request(path, {
+      method: "PUT",
+      headers: { "Content-Type": raw ? "image/png" : "application/json", ...headers },
+      body: raw ? (body as Uint8Array) : JSON.stringify(body),
+    });
+
+  it("saves a pixel icon cell by cell and hands it to every page", async () => {
+    const { app, site } = setup();
+    await site.addAdministrator(USERS.vito.id, NOW);
+
+    const saved = await put(app, "/api/admin/site/pixel-icons/glyph:dice", { cells: grid("gold") }, as("vito"));
+
+    expect(saved.status).toBe(200);
+    const icon = ((await saved.json()) as AdminPixelIconResponse).icon;
+    expect(icon?.slot).toBe("glyph:dice");
+    expect(icon?.cells).toHaveLength(12);
+
+    const shared = (await (await app.request("/api/site")).json()) as SiteResponse;
+    expect(shared.pixelIcons).toEqual([icon]);
+    expect(shared.pictures).toEqual([]);
+  });
+
+  it("refuses a pixel icon that breaks the rules, names the slot, and stays behind the gate", async () => {
+    const { app, site } = setup();
+    await site.addAdministrator(USERS.vito.id, NOW);
+
+    const outside = await put(app, "/api/admin/site/pixel-icons/glyph:star", { cells: grid("neon") }, as("vito"));
+    expect(outside.status).toBe(400);
+    expect((await errorBody(outside)).fields?.cells).toContain("not a color of the palette");
+
+    // A card's symbol is one color only.
+    const twoColors = grid("ink").map((row, y) => row.map((cell, x) => ((x + y) % 3 === 0 ? "cream" : cell)));
+    expect((await put(app, "/api/admin/site/pixel-icons/symbol:sun", { cells: twoColors }, as("vito"))).status).toBe(400);
+
+    expect((await put(app, "/api/admin/site/pixel-icons/glyph:dragon", { cells: grid("gold") }, as("vito"))).status).toBe(404);
+    expect((await put(app, "/api/admin/site/pixel-icons/glyph:star", { cells: grid("gold") }, as("sam"))).status).toBe(403);
+    expect(await site.pixelIcons()).toEqual([]);
+  });
+
+  it("returns a pixel icon to the app's own by a removal", async () => {
+    const { app, site } = setup();
+    await site.addAdministrator(USERS.vito.id, NOW);
+    await put(app, "/api/admin/site/pixel-icons/glyph:cup", { cells: grid("gold") }, as("vito"));
+
+    const removed = await app.request("/api/admin/site/pixel-icons/glyph:cup", { method: "DELETE", headers: as("vito") });
+    expect(removed.status).toBe(204);
+    expect(await site.pixelIcons()).toEqual([]);
+    expect((await app.request("/api/admin/site/pixel-icons/glyph:cup", { method: "DELETE", headers: as("vito") })).status).toBe(404);
+  });
+
+  it("keeps a picture by its bytes and serves it as a PNG to every page", async () => {
+    const { app, site } = setup();
+    await site.addAdministrator(USERS.vito.id, NOW);
+    const file = png(32, 32);
+
+    const saved = await put(app, "/api/admin/site/pictures/pod-settings?name=Gear.png", file, as("vito"), true);
+
+    expect(saved.status).toBe(200);
+    const picture = ((await saved.json()) as AdminPictureResponse).picture;
+    expect(picture).toMatchObject({ slot: "pod-settings", fileName: "Gear.png", bytes: 33, width: 32, height: 32 });
+
+    const shared = (await (await app.request("/api/site")).json()) as SiteResponse;
+    expect(shared.pictures).toEqual([picture]);
+    const served = await app.request(`/api/site/pictures/pod-settings?v=${picture?.id ?? ""}`);
+    expect(served.status).toBe(200);
+    expect(served.headers.get("content-type")).toBe("image/png");
+    expect(served.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(new Uint8Array(await served.arrayBuffer())).toEqual(file);
+
+    expect((await app.request("/api/admin/site/pictures/pod-settings", { method: "DELETE", headers: as("vito") })).status).toBe(204);
+    expect((await app.request("/api/site/pictures/pod-settings")).status).toBe(404);
+    expect(await site.pictures()).toEqual([]);
+  });
+
+  it("refuses a picture that is not a PNG or is too large, and a slot it does not know", async () => {
+    const { app, site } = setup();
+    await site.addAdministrator(USERS.vito.id, NOW);
+
+    const notPng = await put(app, "/api/admin/site/pictures/sound-on", encoder.encode("GIF89a"), as("vito"), true);
+    expect(notPng.status).toBe(400);
+    expect((await errorBody(notPng)).fields?.file).toContain("not a PNG");
+
+    const tooWide = await put(app, "/api/admin/site/pictures/sound-on", png(128, 16), as("vito"), true);
+    expect(tooWide.status).toBe(400);
+    expect((await errorBody(tooWide)).fields?.file).toContain("at most 64 by 64 pixels");
+
+    expect((await put(app, "/api/admin/site/pictures/logo", png(16, 16), as("vito"), true)).status).toBe(404);
+    expect((await put(app, "/api/admin/site/pictures/sound-on", png(16, 16), as("sam"), true)).status).toBe(403);
+    expect(await site.pictures()).toEqual([]);
   });
 });
 

@@ -12,6 +12,8 @@ import {
   type AccountSettings,
   type AddAdministratorRequest,
   type AdminFontResponse,
+  type AdminPictureResponse,
+  type AdminPixelIconResponse,
   type AdminPod,
   type AdminPodResponse,
   type AdminPodsResponse,
@@ -58,6 +60,7 @@ import {
   type SiteResponse,
   type UpdateMySettingsRequest,
   type UpdateSiteRequest,
+  type UploadPixelIconRequest,
   type UpdateMySettingsResponse,
   type UpdatePlayerRequest,
   type UpdateIdentityRequest,
@@ -67,7 +70,7 @@ import {
   type UpdatePodRequest,
 } from "@shared/api";
 import type { StatsResponse } from "@shared/stats";
-import type { FontSlot } from "@shared/site";
+import type { FontSlot, PictureIconSlot, PixelIconSlot } from "@shared/site";
 
 /** The API's own codes plus the two ways a request can fail before it reaches the API. */
 export type RequestFailureCode = ApiErrorCode | "network" | "unexpected";
@@ -692,5 +695,36 @@ export const api = {
   /** Removes an uploaded font, so the app's own font stands in again. The contract names no response body. */
   async removeFont(slot: FontSlot, signal?: AbortSignal): Promise<void> {
     await requestBytes<unknown>(API.adminFont(slot), { method: "DELETE", contentType: "application/json", signal });
+  },
+
+  /** Uploads a PNG picture in place of one of the app's picture icons. The file's bytes are the body. */
+  uploadPicture(slot: PictureIconSlot, file: Blob, fileName: string, signal?: AbortSignal): Promise<AdminPictureResponse> {
+    return file.arrayBuffer().then((body) =>
+      requestBytes<AdminPictureResponse>(`${API.adminPicture(slot)}?name=${encodeURIComponent(fileName)}`, {
+        method: "PUT",
+        body,
+        contentType: "image/png",
+        signal,
+      }),
+    );
+  },
+
+  /** Removes an uploaded picture, so the app's own picture stands in again. The contract names no response body. */
+  async removePicture(slot: PictureIconSlot, signal?: AbortSignal): Promise<void> {
+    await requestBytes<unknown>(API.adminPicture(slot), { method: "DELETE", contentType: "application/json", signal });
+  },
+
+  /** Saves a pixel icon in place of one of the app's glyphs or card symbols: a 12 by 12 grid of palette names. */
+  savePixelIcon(slot: PixelIconSlot, cells: string[][], signal?: AbortSignal): Promise<AdminPixelIconResponse> {
+    return request<AdminPixelIconResponse>(API.adminPixelIcon(slot), {
+      method: "PUT",
+      body: { cells } satisfies UploadPixelIconRequest,
+      signal,
+    });
+  },
+
+  /** Removes an uploaded pixel icon, so the app's own stands in again. The contract names no response body. */
+  async removePixelIcon(slot: PixelIconSlot, signal?: AbortSignal): Promise<void> {
+    await requestBytes<unknown>(API.adminPixelIcon(slot), { method: "DELETE", contentType: "application/json", signal });
   },
 };

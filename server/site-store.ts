@@ -9,10 +9,15 @@
 import { desc, eq } from "drizzle-orm";
 
 import type { SiteAnnouncement } from "../shared/api";
-import type { FontFormat, FontSlot } from "../shared/site";
+import type {
+  FontFormat,
+  FontSlot,
+  PictureIconSlot,
+  PixelIconSlot,
+} from "../shared/site";
 import { NO_SITE_SWITCHES, type SiteSwitches } from "../shared/site";
 import type { Database } from "./db";
-import { siteAdmins, siteFonts, siteSettings } from "./schema";
+import { siteAdmins, siteFonts, sitePictures, sitePixelIcons, siteSettings } from "./schema";
 
 export type StoredAdministrator = {
   userId: string;
@@ -50,7 +55,45 @@ export interface SiteStore {
   setFont(font: Omit<StoredFont, "id">): Promise<StoredFont>;
   /** Removes a slot's font, so the app's own font stands in again. False when there was none. */
   removeFont(slot: FontSlot): Promise<boolean>;
+
+  /** The uploaded picture of a slot, or null while the app's own picture stands in. */
+  picture(slot: PictureIconSlot): Promise<StoredPicture | null>;
+  /** Every uploaded picture. */
+  pictures(): Promise<StoredPicture[]>;
+  /** Saves a slot's picture, replacing the one there. */
+  setPicture(picture: Omit<StoredPicture, "id">): Promise<StoredPicture>;
+  /** Removes a slot's picture. False when there was none. */
+  removePicture(slot: PictureIconSlot): Promise<boolean>;
+
+  /** The uploaded pixel icon of a slot, or null while the app's own stands in. */
+  pixelIcon(slot: PixelIconSlot): Promise<StoredPixelIcon | null>;
+  /** Every uploaded pixel icon. */
+  pixelIcons(): Promise<StoredPixelIcon[]>;
+  /** Saves a slot's pixel icon, replacing the one there. */
+  setPixelIcon(icon: StoredPixelIcon): Promise<StoredPixelIcon>;
+  /** Removes a slot's pixel icon. False when there was none. */
+  removePixelIcon(slot: PixelIconSlot): Promise<boolean>;
 }
+
+/** An uploaded picture as it is stored. */
+export type StoredPicture = {
+  slot: PictureIconSlot;
+  fileName: string;
+  bytes: number;
+  width: number;
+  height: number;
+  uploadedAt: Date;
+  data: Uint8Array;
+  /** Changes with every upload: the moment of the upload, in milliseconds. */
+  id: string;
+};
+
+/** An uploaded pixel icon as it is stored. */
+export type StoredPixelIcon = {
+  slot: PixelIconSlot;
+  cells: string[][];
+  updatedAt: Date;
+};
 
 /** An uploaded font as it is stored: its bytes, and what the pages need to load it. */
 export type StoredFont = {
@@ -160,7 +203,83 @@ export function createSiteStore(db: Database): SiteStore {
       const removed = await db.delete(siteFonts).where(eq(siteFonts.slot, slot)).returning();
       return removed.length > 0;
     },
+    async picture(slot) {
+      const [row] = await db.select().from(sitePictures).where(eq(sitePictures.slot, slot)).limit(1);
+      return row ? toStoredPicture(row) : null;
+    },
+    async pictures() {
+      return (await db.select().from(sitePictures)).map(toStoredPicture);
+    },
+    async setPicture(picture) {
+      const values = {
+        slot: picture.slot,
+        data: picture.data,
+        fileName: picture.fileName,
+        bytes: picture.bytes,
+        width: picture.width,
+        height: picture.height,
+        uploadedAt: picture.uploadedAt,
+      };
+      const [row] = await db
+        .insert(sitePictures)
+        .values(values)
+        .onConflictDoUpdate({ target: sitePictures.slot, set: values })
+        .returning();
+      if (!row) throw new Error("The picture was not saved.");
+      return toStoredPicture(row);
+    },
+    async removePicture(slot) {
+      const removed = await db.delete(sitePictures).where(eq(sitePictures.slot, slot)).returning();
+      return removed.length > 0;
+    },
+    async pixelIcon(slot) {
+      const [row] = await db.select().from(sitePixelIcons).where(eq(sitePixelIcons.slot, slot)).limit(1);
+      return row ? toStoredPixelIcon(row) : null;
+    },
+    async pixelIcons() {
+      return (await db.select().from(sitePixelIcons)).map(toStoredPixelIcon);
+    },
+    async setPixelIcon(icon) {
+      const values = { slot: icon.slot, cells: icon.cells.map((row) => [...row]), updatedAt: icon.updatedAt };
+      const [row] = await db
+        .insert(sitePixelIcons)
+        .values(values)
+        .onConflictDoUpdate({ target: sitePixelIcons.slot, set: values })
+        .returning();
+      if (!row) throw new Error("The pixel icon was not saved.");
+      return toStoredPixelIcon(row);
+    },
+    async removePixelIcon(slot) {
+      const removed = await db.delete(sitePixelIcons).where(eq(sitePixelIcons.slot, slot)).returning();
+      return removed.length > 0;
+    },
   };
+}
+
+/** A stored picture row as the app reads it. The id is the moment of the upload, so it changes with every upload. */
+function toStoredPicture(row: {
+  slot: string;
+  fileName: string;
+  bytes: number;
+  width: number;
+  height: number;
+  uploadedAt: Date;
+  data: Uint8Array;
+}): StoredPicture {
+  return {
+    slot: row.slot as PictureIconSlot,
+    fileName: row.fileName,
+    bytes: row.bytes,
+    width: row.width,
+    height: row.height,
+    uploadedAt: row.uploadedAt,
+    data: row.data,
+    id: String(row.uploadedAt.getTime()),
+  };
+}
+
+function toStoredPixelIcon(row: { slot: string; cells: string[][]; updatedAt: Date }): StoredPixelIcon {
+  return { slot: row.slot as PixelIconSlot, cells: row.cells.map((cells) => [...cells]), updatedAt: row.updatedAt };
 }
 
 /** A stored row as the app reads it. The id is the moment of the upload, so it changes with every upload. */
@@ -189,6 +308,8 @@ export function createMemorySiteStore(): SiteStore {
   let announcement: SiteAnnouncement | null = null;
   let switches: SiteSwitches = { ...NO_SITE_SWITCHES };
   const fonts = new Map<FontSlot, StoredFont>();
+  const pictures = new Map<PictureIconSlot, StoredPicture>();
+  const pixelIcons = new Map<PixelIconSlot, StoredPixelIcon>();
 
   return {
     async listAdministrators() {
@@ -241,6 +362,40 @@ export function createMemorySiteStore(): SiteStore {
     },
     async removeFont(slot) {
       return fonts.delete(slot);
+    },
+    async picture(slot) {
+      const picture = pictures.get(slot) ?? null;
+      return picture ? { ...picture, data: new Uint8Array(picture.data) } : picture;
+    },
+    async pictures() {
+      return [...pictures.values()].map((picture) => ({ ...picture, data: new Uint8Array(picture.data) }));
+    },
+    async setPicture(picture) {
+      const stored: StoredPicture = {
+        ...picture,
+        data: new Uint8Array(picture.data),
+        id: String(picture.uploadedAt.getTime()),
+      };
+      pictures.set(picture.slot, stored);
+      return { ...stored, data: new Uint8Array(stored.data) };
+    },
+    async removePicture(slot) {
+      return pictures.delete(slot);
+    },
+    async pixelIcon(slot) {
+      const icon = pixelIcons.get(slot) ?? null;
+      return icon ? { ...icon, cells: icon.cells.map((row) => [...row]) } : icon;
+    },
+    async pixelIcons() {
+      return [...pixelIcons.values()].map((icon) => ({ ...icon, cells: icon.cells.map((row) => [...row]) }));
+    },
+    async setPixelIcon(icon) {
+      const stored: StoredPixelIcon = { ...icon, cells: icon.cells.map((row) => [...row]) };
+      pixelIcons.set(icon.slot, stored);
+      return { ...stored, cells: stored.cells.map((row) => [...row]) };
+    },
+    async removePixelIcon(slot) {
+      return pixelIcons.delete(slot);
     },
   };
 }

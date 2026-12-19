@@ -11,6 +11,8 @@ import { useEffect, useSyncExternalStore } from "react";
 
 import { api } from "@/lib/api";
 import { applySiteFonts } from "@/lib/site-fonts";
+import { API, type SitePicture, type SitePixelIcon } from "@shared/api";
+import type { PictureIconSlot } from "@shared/site";
 import type { SiteResponse } from "@shared/api";
 import { NO_SITE_SWITCHES, siteOptionsOf, type SiteSwitches } from "@shared/site";
 
@@ -20,8 +22,25 @@ export type SiteState = {
   site: SiteResponse;
 };
 
-/** What stands in until the answer arrives, and after a failure: no announcement, every choice offered and the app's own fonts. */
-export const EMPTY_SITE: SiteResponse = { announcement: null, options: siteOptionsOf(NO_SITE_SWITCHES), fonts: [] };
+/** What stands in until the answer arrives, and after a failure: no announcement, every choice offered, and the app's own fonts and icons. */
+export const EMPTY_SITE: SiteResponse = {
+  announcement: null,
+  options: siteOptionsOf(NO_SITE_SWITCHES),
+  fonts: [],
+  pictures: [],
+  pixelIcons: [],
+};
+
+/** The uploaded picture standing in for a picture icon, as the address the page loads it from, or null. */
+export function sitePictureSrc(pictures: readonly SitePicture[], slot: PictureIconSlot): string | null {
+  const picture = pictures.find((candidate) => candidate.slot === slot);
+  return picture ? API.sitePicture(picture.slot, picture.id) : null;
+}
+
+/** The uploaded pixel icon standing in for a glyph or a card's symbol, or null. `slot` is looked up as given, so a name the app has no slot for finds nothing. */
+export function sitePixelIconCells(icons: readonly SitePixelIcon[], slot: string): string[][] | null {
+  return icons.find((icon) => icon.slot === slot)?.cells ?? null;
+}
 
 export type { SiteSwitches };
 
@@ -93,14 +112,23 @@ export function offeredChoices<T extends string>(all: readonly T[], offered: rea
 }
 
 /**
- * What the whole site shares, fetched the first time anything asks for it.
- * After a failure the defaults stand, and the next page load tries again,
- * so a server that cannot answer is not asked over and over.
+ * What the whole site shares, as far as it has been read. This never asks
+ * the API: anything may read it, including the demo, which makes no request
+ * of the API and so always shows the app's own choices, fonts and icons.
+ * `useLoadSite` starts the reading.
  */
 export function useSite(): SiteState {
-  const current = useSyncExternalStore(subscribe, snapshot, snapshot);
+  return useSyncExternalStore(subscribe, snapshot, snapshot);
+}
+
+/**
+ * Reads what the whole site shares, once in a visit, when `enabled`. After a
+ * failure the defaults stand until the next page load, so a server that
+ * cannot answer is not asked over and over.
+ */
+export function useLoadSite(enabled = true): void {
+  const current = useSite();
   useEffect(() => {
-    if (current.status === "idle") void loadSite();
-  }, [current.status]);
-  return current;
+    if (enabled && current.status === "idle") void loadSite();
+  }, [enabled, current.status]);
 }
