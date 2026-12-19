@@ -26,7 +26,7 @@ import {
   commanderIdsInGames,
   commanderIdsInPlayers,
 } from "../views";
-import { fail, invalid, readJson, signInRequired, type RouteDeps } from "./support";
+import { fail, invalid, readJson, signInRequired, unofferedFields, type RouteDeps } from "./support";
 
 export function createMeRoutes(deps: RouteDeps) {
   const app = new Hono();
@@ -115,6 +115,19 @@ export function createMeRoutes(deps: RouteDeps) {
 
     const draft = validateUpdateMeInput(await readJson(c));
     if (!draft.ok) return invalid(c, draft.fields);
+
+    // A part the administrator switched off is kept on a card that has it, but not chosen anew.
+    const saved = (await store.findAccountCard(user.id))?.card ?? DEFAULT_PLAYER_CARD;
+    const next = draft.value;
+    if (next.body !== saved.body || next.hair !== saved.hair || next.skin !== saved.skin || next.art !== saved.art) {
+      const unoffered = unofferedFields(await deps.site.switches(), [
+        { list: "bodies", singular: "body", value: next.body, current: saved.body, field: "card.body" },
+        { list: "hairs", singular: "hair style", value: next.hair, current: saved.hair, field: "card.hair" },
+        { list: "skins", singular: "skin", value: next.skin, current: saved.skin, field: "card.skin" },
+        { list: "places", singular: "place", value: next.art, current: saved.art, field: "card.art" },
+      ]);
+      if (unoffered) return invalid(c, unoffered);
+    }
 
     await store.setAccountCard(user.id, draft.value, now());
     const body: MeCardResponse = { card: draft.value };

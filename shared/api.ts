@@ -5,6 +5,7 @@
 
 import type { GameSort } from "./game-history";
 import { publicProfilePath } from "./public-profile";
+import type { SiteOptions, SiteSwitches } from "./site";
 import type { PlayerRecord } from "./stats";
 import type { TrophyOwner } from "./trophies";
 
@@ -879,22 +880,31 @@ export type SiteAnnouncement = {
 };
 
 /**
- * What the whole site shares, read by every page: the announcement, and (as
- * the other parts of the administration are built) what may be chosen, the
- * fonts and icons in use, and the seasons that were set up. Public.
+ * What the whole site shares, read by every page: the announcement, what may
+ * be chosen, and (as the other parts of the administration are built) the
+ * fonts and icons in use and the seasons that were set up. Public.
  */
 export type SiteResponse = {
   announcement: SiteAnnouncement | null;
+  /** What pods and accounts may choose: every choice less the switched-off ones. */
+  options: SiteOptions;
 };
 
-/** An UpdateAnnouncementRequest: the new announcement, or null to remove it. */
-export type UpdateAnnouncementRequest = {
-  announcement: string | null;
+/**
+ * A change to what the whole site shares. Only the parts that are present
+ * change: `announcement` is the new announcement, or null to remove it, and
+ * `switches` holds, for each list that is present, every choice to switch
+ * off (an empty list offers them all again).
+ */
+export type UpdateSiteRequest = {
+  announcement?: string | null;
+  switches?: Partial<SiteSwitches>;
 };
 
-/** The announcement after it was changed. For an administrator. */
+/** The site's settings for an administrator. */
 export type AdminSiteResponse = {
   announcement: SiteAnnouncement | null;
+  switches: SiteSwitches;
 };
 
 /** How many days the site's recent figures cover. */

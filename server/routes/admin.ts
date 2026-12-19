@@ -12,12 +12,9 @@ import type {
   AdministratorResponse,
 } from "../../shared/api";
 import { LIMITS, RECENT_DAYS, isoDateDaysBefore } from "../../shared/api";
+import { switchesProblem, type SiteSwitches } from "../../shared/site";
 import type { StoredPod } from "../store";
-import {
-  validateAddAdministratorInput,
-  validateAnnouncementInput,
-  validateSetPodHiddenInput,
-} from "../validation";
+import { validateAddAdministratorInput, validateSetPodHiddenInput, validateSiteInput } from "../validation";
 import { healthFacts } from "./health";
 import {
   conflict,
@@ -135,12 +132,12 @@ export function createAdminRoutes(deps: RouteDeps) {
     return c.body(null, 204);
   });
 
-  /** The site's settings as the administrator changes them, starting with the announcement. */
+  /** The site's settings as the administrator changes them: the announcement and the choices that are offered. */
   app.get("/admin/site", async (c) => {
     const admin = await siteAdminFor(c, deps);
     if ("denied" in admin) return admin.denied;
 
-    const body: AdminSiteResponse = { announcement: await site.announcement() };
+    const body: AdminSiteResponse = { announcement: await site.announcement(), switches: await site.switches() };
     return c.json(body);
   });
 
@@ -148,12 +145,22 @@ export function createAdminRoutes(deps: RouteDeps) {
     const admin = await siteAdminFor(c, deps);
     if ("denied" in admin) return admin.denied;
 
-    const draft = validateAnnouncementInput(await readJson(c));
+    const draft = validateSiteInput(await readJson(c));
     if (!draft.ok) return invalid(c, draft.fields);
 
-    // Every new announcement gets a new id, so every browser shows it again.
-    await site.setAnnouncement(draft.value.announcement, randomUUID(), deps.now());
-    const body: AdminSiteResponse = { announcement: await site.announcement() };
+    if (draft.value.switches) {
+      // Each list that was sent replaces its own; the others stay as they were.
+      const merged: SiteSwitches = { ...(await site.switches()), ...draft.value.switches };
+      const problem = switchesProblem(merged);
+      if (problem) return invalid(c, { [`switches.${problem.list}`]: problem.message });
+      await site.setSwitches(merged, deps.now());
+    }
+    if (draft.value.announcement !== undefined) {
+      // Every new announcement gets a new id, so every browser shows it again.
+      await site.setAnnouncement(draft.value.announcement, randomUUID(), deps.now());
+    }
+
+    const body: AdminSiteResponse = { announcement: await site.announcement(), switches: await site.switches() };
     return c.json(body);
   });
 

@@ -284,7 +284,7 @@ Left as they were, for the owner to decide:
 
 ## Phase 9: Site administration
 
-Status: being built, started on 19 December 2026. Steps 1 to 5 are built;
+Status: being built, started on 19 December 2026. Steps 1 to 6 are built;
 the other steps follow in the order below.
 
 The site's administration stands apart from any one pod and is open to the
@@ -363,8 +363,23 @@ The steps, in the order they are built:
    is shown again. The announcement is the first column of the
    `site_settings` table, the one row that holds what the whole site shares,
    and every page reads it once through `GET /api/site`.
-6. **The choices pods and accounts make:** color schemes, backgrounds, places,
-   bodies, hair styles, skins and trophies.
+6. **The choices pods and accounts make (built):** the Choices section of
+   the Admin page has a switch for every color scheme, background, place,
+   body, hair style and skin, and for each of the 22 built trophies. The
+   choice every pod or card starts with (Gold, Grid, Blind Eternities, and
+   the Sturdy body, Short hair and Light skin of the default card) has no
+   switch that can be turned off. The switched-off choices are kept as one
+   JSON column of the `site_settings` table, and `GET /api/site` hands every
+   page what is offered.
+   - The pickers show only what is offered, and still show the one choice a
+     pod or an account already has, so it can be seen. The randomizer of a
+     card lands only on what is offered.
+   - The API refuses a save that would choose a switched-off choice anew,
+     with "This color scheme is no longer offered. Choose another." A save
+     that keeps such a choice, or changes something else, goes through.
+   - A switched-off trophy is not awarded. The trophies already earned stay
+     on the shelves and keep their points.
+   - The rules are in `shared/site.ts`, so the API and the web app agree.
 7. **Fonts.**
 8. **Icons.**
 9. **Seasons:** their numbers and their look.

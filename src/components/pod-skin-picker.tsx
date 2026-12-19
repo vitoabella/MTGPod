@@ -8,6 +8,7 @@ import {
   patternStyle,
   type AccentAppearance,
 } from "@/lib/pod-skin";
+import { offeredChoices, useSite } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
 const LABEL = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft";
@@ -29,7 +30,10 @@ function AccentSwatch({ look, className }: { look: AccentAppearance; className?:
 
 /** Six square accent choices, with the pod's own accent offered where a player may inherit it. */
 export function AccentPicker({ idPrefix, value, podAccent, allowInherit = false, note, onChange }: AccentPickerProps) {
+  const { site } = useSite();
   const podLook = ACCENT_APPEARANCE[podAccent];
+  // Only the color schemes the site offers are shown, with the one already chosen.
+  const accents = offeredChoices(POD_ACCENTS, site.options.accents, value);
 
   return (
     <fieldset>
@@ -52,7 +56,7 @@ export function AccentPicker({ idPrefix, value, podAccent, allowInherit = false,
             </span>
           </button>
         ) : null}
-        {POD_ACCENTS.map((accent) => {
+        {accents.map((accent) => {
           const look = ACCENT_APPEARANCE[accent];
           const selected = value === accent;
           return (
@@ -90,11 +94,15 @@ type PatternPickerProps = {
 
 /** Four square background choices, each drawn with its own pattern and the current accent. */
 export function PatternPicker({ value, accent, onChange }: PatternPickerProps) {
+  const { site } = useSite();
+  // Only the backgrounds the site offers are shown, with the one already chosen.
+  const patterns = offeredChoices(POD_PATTERNS, site.options.patterns, value);
+
   return (
     <fieldset>
       <legend className={LABEL}>Background</legend>
       <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {POD_PATTERNS.map((pattern) => {
+        {patterns.map((pattern) => {
           const selected = value === pattern;
           return (
             <button

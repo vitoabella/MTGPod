@@ -8,12 +8,18 @@ import type {
   AdminSiteResponse,
   AdministratorResponse,
   ApiError,
+  CreatePodResponse,
   LeaderboardResponse,
   MeResponse,
+  PlayerListResponse,
   PodResponse,
+  PodTrophiesResponse,
+  SaveGameResponse,
   SessionUser,
+  SiteResponse,
 } from "../shared/api";
-import { LIMITS } from "../shared/api";
+import { DEFAULT_PLAYER_CARD, LIMITS } from "../shared/api";
+import { NO_SITE_SWITCHES } from "../shared/site";
 import type { Accounts } from "./accounts";
 import { createApp } from "./app";
 import { hashOwnerKey } from "./owner-key";
@@ -454,7 +460,7 @@ describe("the announcement", () => {
     const { app, site } = setup();
     await site.addAdministrator(USERS.vito.id, NOW);
 
-    expect(await (await app.request("/api/site")).json()).toEqual({ announcement: null });
+    expect(((await (await app.request("/api/site")).json()) as SiteResponse).announcement).toBeNull();
     expect((await patch(app, { announcement: "Maintenance on Sunday" }, as("sam"))).status).toBe(403);
     expect((await patch(app, { announcement: "Maintenance on Sunday" }, {})).status).toBe(401);
 
@@ -465,7 +471,7 @@ describe("the announcement", () => {
     // The announcement is one paragraph: line breaks become spaces and the ends are trimmed.
     expect(first.announcement?.text).toBe("Maintenance on Sunday");
     expect(first.announcement?.id).toBeTruthy();
-    expect(await (await app.request("/api/site")).json()).toEqual({ announcement: first.announcement });
+    expect(((await (await app.request("/api/site")).json()) as SiteResponse).announcement).toEqual(first.announcement);
   });
 
   it("gets a new id with every change, so a browser shows a new announcement again", async () => {
@@ -487,7 +493,7 @@ describe("the announcement", () => {
     expect(((await (await patch(app, { announcement: "   " }, as("vito"))).json()) as AdminSiteResponse).announcement).toBeNull();
     await patch(app, { announcement: "Two" }, as("vito"));
     expect(((await (await patch(app, { announcement: null }, as("vito"))).json()) as AdminSiteResponse).announcement).toBeNull();
-    expect(await (await app.request("/api/site")).json()).toEqual({ announcement: null });
+    expect(((await (await app.request("/api/site")).json()) as SiteResponse).announcement).toBeNull();
   });
 
   it("refuses text that is too long or not text", async () => {
@@ -500,6 +506,171 @@ describe("the announcement", () => {
 
     const notText = await patch(app, { announcement: 42 }, as("vito"));
     expect(notText.status).toBe(400);
+  });
+});
+
+describe("the choices pods and accounts make", () => {
+  /** A pod made through the API, with the owner key that may record its games. */
+  async function podThroughApi(app: ReturnType<typeof createApp>) {
+    const response = await post(app, "/api/pods", {
+      name: "Switched Pod",
+      tagline: null,
+      isPrivate: false,
+      players: [
+        { name: "Ana", commanderCardId: null },
+        { name: "Ben", commanderCardId: null },
+      ],
+    });
+    expect(response.status).toBe(201);
+    const created = (await response.json()) as CreatePodResponse & { ownerToken: string };
+    const rosterResponse = await app.request(`/api/pods/${created.pod.slug}/players`);
+    const roster = (await rosterResponse.json()) as PlayerListResponse;
+    return { ...created, players: roster.players };
+  }
+
+  async function saveGame(
+    app: ReturnType<typeof createApp>,
+    pod: Awaited<ReturnType<typeof podThroughApi>>,
+    playedOn: string,
+  ): Promise<SaveGameResponse> {
+    const response = await app.request(`/api/pods/${pod.pod.slug}/games`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-owner-key": pod.ownerToken },
+      body: JSON.stringify(gameAt(playedOn, pod.players.map((player) => player.id))),
+    });
+    expect(response.status).toBe(201);
+    return (await response.json()) as SaveGameResponse;
+  }
+
+  const patchSite = (app: ReturnType<typeof createApp>, body: unknown, headers: Record<string, string>) =>
+    app.request("/api/admin/site", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify(body),
+    });
+
+  it("offers every choice until one is switched off, then takes it out of what the site shares", async () => {
+    const { app, site } = setup();
+    await site.addAdministrator(USERS.vito.id, NOW);
+    const before = (await (await app.request("/api/site")).json()) as SiteResponse;
+    expect(before.options.accents).toContain("red");
+    expect(before.options.trophies).toContain("rule-0");
+
+    const changed = await patchSite(app, { switches: { accents: ["red"], trophies: ["rule-0"] } }, as("vito"));
+
+    expect(changed.status).toBe(200);
+    expect(((await changed.json()) as AdminSiteResponse).switches).toMatchObject({ accents: ["red"], trophies: ["rule-0"] });
+    const after = (await (await app.request("/api/site")).json()) as SiteResponse;
+    expect(after.options.accents).not.toContain("red");
+    expect(after.options.patterns).toEqual(before.options.patterns);
+    expect(after.options.trophies).not.toContain("rule-0");
+  });
+
+  it("refuses a choice the app does not hold, a default, and a change from anyone but an administrator", async () => {
+    const { app, site } = setup();
+    await site.addAdministrator(USERS.vito.id, NOW);
+
+    const unknown = await patchSite(app, { switches: { accents: ["pink"] } }, as("vito"));
+    expect(unknown.status).toBe(400);
+    expect((await errorBody(unknown)).fields?.["switches.accents"]).toBeTruthy();
+
+    const unknownTrophy = await patchSite(app, { switches: { trophies: ["made-up"] } }, as("vito"));
+    expect(unknownTrophy.status).toBe(400);
+
+    const gold = await patchSite(app, { switches: { accents: ["gold"] } }, as("vito"));
+    expect(gold.status).toBe(400);
+    expect((await errorBody(gold)).fields?.["switches.accents"]).toContain("stays offered");
+    // Nothing of a refused change is saved.
+    expect((await site.switches()).accents).toEqual([]);
+
+    expect((await patchSite(app, { switches: { accents: ["red"] } }, as("sam"))).status).toBe(403);
+    expect((await patchSite(app, {}, as("vito"))).status).toBe(400);
+  });
+
+  it("lets a pod keep a switched-off color scheme but not choose it anew", async () => {
+    const { app, site, store } = setup();
+    await site.addAdministrator(USERS.vito.id, NOW);
+    const pod = await podThroughApi(app);
+    const patchPod = (body: unknown) =>
+      app.request(`/api/pods/${pod.pod.slug}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", "x-owner-key": pod.ownerToken },
+        body: JSON.stringify(body),
+      });
+
+    // Red is chosen while it is offered.
+    expect((await patchPod({ accent: "red" })).status).toBe(200);
+    await site.setSwitches({ ...NO_SITE_SWITCHES, accents: ["red"] }, NOW);
+
+    // The pod keeps red while its name changes.
+    const renamed = await patchPod({ name: "Still Red" });
+    expect(renamed.status).toBe(200);
+    expect(((await renamed.json()) as PodResponse).pod.skin.accent).toBe("red");
+
+    // Choosing red anew is refused, and nothing changes.
+    expect((await patchPod({ accent: "blue" })).status).toBe(200);
+    const refused = await patchPod({ accent: "red" });
+    expect(refused.status).toBe(400);
+    expect((await errorBody(refused)).fields?.accent).toContain("no longer offered");
+    expect((await store.findPodBySlug(pod.pod.slug))?.accent).toBe("blue");
+  });
+
+  it("lets an account keep a switched-off part of its card but not choose it anew", async () => {
+    const { app, site, store } = setup();
+    await site.setSwitches({ ...NO_SITE_SWITCHES, hairs: ["spiky"] }, NOW);
+    const card = (hair: string, flavor: string | null) => ({
+      card: { ...DEFAULT_PLAYER_CARD, hair, flavor },
+    });
+
+    // The default card has short hair, so choosing spiky is refused.
+    const refused = await app.request("/api/me", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", ...as("vito") },
+      body: JSON.stringify(card("spiky", null)),
+    });
+    expect(refused.status).toBe(400);
+    expect((await errorBody(refused)).fields?.["card.hair"]).toContain("no longer offered");
+
+    // Short hair is chosen while it is offered, then it is switched off; the card still saves.
+    await site.setSwitches(NO_SITE_SWITCHES, NOW);
+    const chosen = await app.request("/api/me", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", ...as("vito") },
+      body: JSON.stringify(card("spiky", null)),
+    });
+    expect(chosen.status).toBe(200);
+    await site.setSwitches({ ...NO_SITE_SWITCHES, hairs: ["spiky", "short"] }, NOW);
+    const kept = await app.request("/api/me", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", ...as("vito") },
+      body: JSON.stringify(card("spiky", "Still mine")),
+    });
+    expect(kept.status).toBe(200);
+    expect((await store.findAccountCard(USERS.vito.id))?.card.flavor).toBe("Still mine");
+  });
+
+  it("stops awarding a switched-off trophy while the ones already earned stay", async () => {
+    const { app, site } = setup();
+    const pod = await podThroughApi(app);
+
+    await site.setSwitches({ ...NO_SITE_SWITCHES, trophies: ["the-99"] }, NOW);
+    const first = await saveGame(app, pod, "2026-10-03");
+    expect(first.awards.map((award) => award.trophyId)).not.toContain("the-99");
+
+    // Ten games would earn The 99. With the trophy switched off they do not.
+    for (const day of [4, 5, 6, 7, 8, 9, 10, 11, 12]) {
+      const saved = await saveGame(app, pod, `2026-10-${String(day).padStart(2, "0")}`);
+      expect(saved.awards.map((award) => award.trophyId)).not.toContain("the-99");
+    }
+
+    await site.setSwitches(NO_SITE_SWITCHES, NOW);
+    const awarded = await saveGame(app, pod, "2026-10-13");
+    expect(awarded.awards.map((award) => award.trophyId)).toContain("the-99");
+
+    // Switched off again, the trophy stays on the pod's shelves with its points.
+    await site.setSwitches({ ...NO_SITE_SWITCHES, trophies: ["the-99"] }, NOW);
+    const trophies = (await (await app.request(`/api/pods/${pod.pod.slug}/trophies`)).json()) as PodTrophiesResponse;
+    expect(JSON.stringify(trophies)).toContain("the-99");
   });
 });
 

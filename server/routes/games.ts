@@ -185,7 +185,7 @@ export function createGameRoutes(deps: RouteDeps) {
       return c.json(body, 200);
     }
 
-    const awards = await awardNewTrophies(store, pod, at);
+    const awards = await awardNewTrophies(store, pod, at, new Set((await deps.site.switches()).trophies));
     const awardsByGame = await gameAwardsFor(store, pod.id, [saved.game.id]);
     const body: SaveGameResponse = {
       game: buildGameRecord(saved.game, prepared.cards, awardsByGame.get(saved.game.id) ?? []),
@@ -214,7 +214,7 @@ export function createGameRoutes(deps: RouteDeps) {
     const game = await store.replaceGame(pod.id, gameId, toGameInput(prepared.draft));
     if (!game) return notFound(c);
 
-    const awards = await awardNewTrophies(store, pod, at);
+    const awards = await awardNewTrophies(store, pod, at, new Set((await deps.site.switches()).trophies));
     const awardsByGame = await gameAwardsFor(store, pod.id, [gameId]);
     const body: SaveGameResponse = {
       game: buildGameRecord(game, prepared.cards, awardsByGame.get(gameId) ?? []),

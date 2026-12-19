@@ -55,8 +55,8 @@ import {
   type SaveGameResponse,
   type SetPodHiddenRequest,
   type SiteResponse,
-  type UpdateAnnouncementRequest,
   type UpdateMySettingsRequest,
+  type UpdateSiteRequest,
   type UpdateMySettingsResponse,
   type UpdatePlayerRequest,
   type UpdateIdentityRequest,
@@ -619,17 +619,27 @@ export const api = {
     return answer.pod;
   },
 
-  /** What the whole site shares: the announcement, and what may be chosen. Public. */
+  /** What the whole site shares: the announcement and what may be chosen. Public. */
   getSite(signal?: AbortSignal): Promise<SiteResponse> {
     return request<SiteResponse>(API.site(), { signal });
   },
 
-  /** Sets the announcement shown on every page, or removes it with null. Answers the announcement as it now stands. */
-  async updateAnnouncement(announcement: string | null, signal?: AbortSignal): Promise<AdminSiteResponse> {
-    return request<AdminSiteResponse>(API.adminSite(), {
-      method: "PATCH",
-      body: { announcement } satisfies UpdateAnnouncementRequest,
-      signal,
-    });
+  /** The site's settings for an administrator: the announcement and the choices that are switched off. */
+  getAdminSite(signal?: AbortSignal): Promise<AdminSiteResponse> {
+    return request<AdminSiteResponse>(API.adminSite(), { signal });
+  },
+
+  /**
+   * Changes what the whole site shares. Only the parts that are present
+   * change: the announcement (null removes it) and, by list, the choices that
+   * are switched off (an empty list offers them all again).
+   */
+  updateSite(change: UpdateSiteRequest, signal?: AbortSignal): Promise<AdminSiteResponse> {
+    return request<AdminSiteResponse>(API.adminSite(), { method: "PATCH", body: change, signal });
+  },
+
+  /** Sets the announcement shown on every page, or removes it with null. Answers the site's settings as they now stand. */
+  updateAnnouncement(announcement: string | null, signal?: AbortSignal): Promise<AdminSiteResponse> {
+    return this.updateSite({ announcement }, signal);
   },
 };

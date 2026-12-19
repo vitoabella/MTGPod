@@ -13,6 +13,7 @@ import {
   date,
   index,
   integer,
+  jsonb,
   numeric,
   pgTable,
   primaryKey,
@@ -34,6 +35,7 @@ import type {
   StatsVisibility,
 } from "../shared/api";
 import { LIMITS } from "../shared/api";
+import type { SiteSwitches } from "../shared/site";
 
 export const pods = pgTable("pods", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -395,6 +397,13 @@ export const siteSettings = pgTable(
      * new announcement from one it has already closed.
      */
     announcementId: text("announcement_id"),
+    /**
+     * The choices that are switched off for the whole site, by list, as the
+     * lists of `SiteSwitches` in shared/site.ts. An empty object offers every
+     * choice. Nothing new can be added here: a choice the app does not hold
+     * is refused before it reaches the table.
+     */
+    switchedOff: jsonb("switched_off").$type<SiteSwitches>().notNull().default(sql`'{}'::jsonb`),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
@@ -404,6 +413,7 @@ export const siteSettings = pgTable(
       "site_settings_announcement_length",
       sql`${table.announcement} is null or char_length(${table.announcement}) <= ${sql.raw(String(LIMITS.announcement))}`,
     ),
+    check("site_settings_switched_off_object", sql`jsonb_typeof(${table.switchedOff}) = 'object'`),
   ],
 );
 

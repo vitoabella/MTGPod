@@ -9,6 +9,7 @@
 import { desc, eq } from "drizzle-orm";
 
 import type { SiteAnnouncement } from "../shared/api";
+import { NO_SITE_SWITCHES, type SiteSwitches } from "../shared/site";
 import type { Database } from "./db";
 import { siteAdmins, siteSettings } from "./schema";
 
@@ -34,6 +35,11 @@ export interface SiteStore {
    * again, or removes it when the text is null.
    */
   setAnnouncement(text: string | null, id: string, at: Date): Promise<void>;
+
+  /** The choices that are switched off for the whole site. Every list is present, empty when all is offered. */
+  switches(): Promise<SiteSwitches>;
+  /** Saves the switched-off choices as a whole. */
+  setSwitches(switches: SiteSwitches, at: Date): Promise<void>;
 }
 
 export function createSiteStore(db: Database): SiteStore {
@@ -85,6 +91,22 @@ export function createSiteStore(db: Database): SiteStore {
         .values({ id: 1, ...changed })
         .onConflictDoUpdate({ target: siteSettings.id, set: changed });
     },
+    async switches() {
+      const [row] = await db
+        .select({ switchedOff: siteSettings.switchedOff })
+        .from(siteSettings)
+        .where(eq(siteSettings.id, 1))
+        .limit(1);
+      // A row written before a list existed has no entry for it, so each list is filled in.
+      return { ...NO_SITE_SWITCHES, ...(row?.switchedOff ?? {}) };
+    },
+    async setSwitches(switches, at) {
+      const changed = { switchedOff: switches, updatedAt: at };
+      await db
+        .insert(siteSettings)
+        .values({ id: 1, ...changed })
+        .onConflictDoUpdate({ target: siteSettings.id, set: changed });
+    },
   };
 }
 
@@ -92,6 +114,7 @@ export function createSiteStore(db: Database): SiteStore {
 export function createMemorySiteStore(): SiteStore {
   const rows = new Map<string, StoredAdministrator>();
   let announcement: SiteAnnouncement | null = null;
+  let switches: SiteSwitches = { ...NO_SITE_SWITCHES };
 
   return {
     async listAdministrators() {
@@ -115,6 +138,20 @@ export function createMemorySiteStore(): SiteStore {
     },
     async setAnnouncement(text, id) {
       announcement = text === null ? null : { id, text };
+    },
+    async switches() {
+      return { ...switches, trophies: [...switches.trophies] };
+    },
+    async setSwitches(next) {
+      switches = {
+        accents: [...next.accents],
+        patterns: [...next.patterns],
+        places: [...next.places],
+        bodies: [...next.bodies],
+        hairs: [...next.hairs],
+        skins: [...next.skins],
+        trophies: [...next.trophies],
+      };
     },
   };
 }

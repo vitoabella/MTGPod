@@ -15,6 +15,7 @@ import { api, isApiRequestError, messageForError } from "@/lib/api";
 import { useElementWidth } from "@/lib/pixel/use-element-width";
 import { levelFor } from "@shared/level";
 import { playSaveChime, playTap } from "@/lib/sound";
+import { useSite } from "@/lib/site";
 import { characterOf, randomCharacter, sameCard } from "@/lib/player-card-parts";
 import { profilePlayerCard } from "@/lib/player-card-view";
 import { cn } from "@/lib/utils";
@@ -66,6 +67,8 @@ export function PlayerCardEditor({
   const flavorId = useId();
   const [previewRef, previewWidth] = useElementWidth<HTMLDivElement>();
   const [draft, setDraft] = useState<PlayerCardData>(profile.card);
+  // What the site offers, so a roll lands only on a body, hair style and skin that can be saved.
+  const { site } = useSite();
   const [displayName, setDisplayName] = useState(profile.identity?.displayName ?? profile.user.name);
   // The hashtag name is typed and shown with spaces; it is kept without them.
   const [hashtag, setHashtag] = useState(profile.identity ? hashtagForDisplay(profile.identity.hashtag) : "");
@@ -111,7 +114,7 @@ export function PlayerCardEditor({
   }
 
   function randomize() {
-    patch(randomCharacter(characterOf(draft)));
+    patch(randomCharacter(characterOf(draft), site.options));
     playTap();
   }
 

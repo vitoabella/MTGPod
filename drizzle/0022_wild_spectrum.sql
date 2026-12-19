@@ -1,0 +1,2 @@
+ALTER TABLE "site_settings" ADD COLUMN "switched_off" jsonb DEFAULT '{}'::jsonb NOT NULL;--> statement-breakpoint
+ALTER TABLE "site_settings" ADD CONSTRAINT "site_settings_switched_off_object" CHECK (jsonb_typeof("site_settings"."switched_off") = 'object');

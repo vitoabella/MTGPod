@@ -23,6 +23,7 @@ import {
   podForSlug,
   readJson,
   requireRecord,
+  unofferedFields,
   type RouteDeps,
 } from "./support";
 
@@ -133,6 +134,13 @@ export function createPlayerRoutes(deps: RouteDeps) {
 
     const draft = validateUpdatePlayerInput(raw);
     if (!draft.ok) return invalid(c, draft.fields);
+
+    if (draft.value.accent !== undefined) {
+      const unoffered = unofferedFields(await deps.site.switches(), [
+        { list: "accents", singular: "color scheme", value: draft.value.accent, current: existing.accent, field: "accent" },
+      ]);
+      if (unoffered) return invalid(c, unoffered);
+    }
 
     if (draft.value.commanderCardId) {
       try {

@@ -11,6 +11,7 @@ import { useEffect, useSyncExternalStore } from "react";
 
 import { api } from "@/lib/api";
 import type { SiteResponse } from "@shared/api";
+import { NO_SITE_SWITCHES, siteOptionsOf, type SiteSwitches } from "@shared/site";
 
 export type SiteState = {
   status: "idle" | "loading" | "ready" | "error";
@@ -18,8 +19,10 @@ export type SiteState = {
   site: SiteResponse;
 };
 
-/** What stands in until the answer arrives, and after a failure: nothing is set. */
-export const EMPTY_SITE: SiteResponse = { announcement: null };
+/** What stands in until the answer arrives, and after a failure: no announcement and every choice offered. */
+export const EMPTY_SITE: SiteResponse = { announcement: null, options: siteOptionsOf(NO_SITE_SWITCHES) };
+
+export type { SiteSwitches };
 
 const IDLE: SiteState = { status: "idle", site: EMPTY_SITE };
 
@@ -72,6 +75,18 @@ export function loadSite(): Promise<SiteResponse> {
 /** Keeps an answer the administrator just saved, so every page shows it without asking again. */
 export function rememberSite(site: SiteResponse): void {
   publish({ status: "ready", site });
+}
+
+/**
+ * The choices a picker shows: those the site offers, and the one already
+ * chosen even when it is no longer offered, so a pod or an account can still
+ * see what it has. A choice that is switched off cannot be chosen anew: the
+ * API refuses it.
+ */
+export function offeredChoices<T extends string>(all: readonly T[], offered: readonly string[], current: T | null): T[] {
+  const shown = all.filter((choice) => offered.includes(choice));
+  if (current !== null && !shown.includes(current) && all.includes(current)) shown.push(current);
+  return shown;
 }
 
 /**

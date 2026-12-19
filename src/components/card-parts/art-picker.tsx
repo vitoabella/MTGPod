@@ -2,7 +2,8 @@ import { PixelRows } from "@/components/pixel-picture";
 import { CardChoice } from "@/components/card-parts/card-choice";
 import { drawCardArt, rowsOf } from "@/lib/pixel/card-art";
 import { PIXEL } from "@/lib/pixel/scale";
-import { ART_CHOICES } from "@/lib/player-card-parts";
+import { artChoices } from "@/lib/player-card-parts";
+import { useSite } from "@/lib/site";
 import type { CardArt } from "@shared/api";
 
 type ArtPickerProps = {
@@ -12,9 +13,11 @@ type ArtPickerProps = {
 
 /** The places a card's art can be set in, each drawn without its character. */
 export function ArtPicker({ art, onChange }: ArtPickerProps) {
+  const { site } = useSite();
+  const choices = artChoices(site.options, art);
   return (
     <div className="grid grid-cols-3 gap-2 lg:grid-cols-4" role="group" aria-label="Art">
-      {ART_CHOICES.map((choice) => (
+      {choices.map((choice) => (
         <CardChoice
           key={choice.value}
           pressed={art === choice.value}

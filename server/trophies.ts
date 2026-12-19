@@ -251,11 +251,16 @@ function awardEvent(award: StoredAward): TrophyAwardEvent {
 /**
  * Raises every trophy the games now support above what is already earned.
  * Returns only the awards that changed, in definition order (pod first).
+ *
+ * A trophy the site's administrator switched off (`offTrophies`) is not
+ * awarded: nothing new is earned for it, while what was already earned
+ * stays on the shelves and keeps its points.
  */
 export async function awardNewTrophies(
   store: Store,
   pod: StoredPod,
   now: Date,
+  offTrophies: ReadonlySet<string> = new Set(),
 ): Promise<TrophyAwardEvent[]> {
   const storedGames = await store.listGames(pod.id);
   const roster = await store.listPlayers(pod.id);
@@ -269,6 +274,7 @@ export async function awardNewTrophies(
   const events: TrophyAwardEvent[] = [];
 
   for (const trophy of BUILT_TROPHIES) {
+    if (offTrophies.has(trophy.id)) continue;
     for (const playerId of ownersOf(trophy.id, roster)) {
       const ownerKey = ownerKeyOf(playerId);
       const supported = supportedTier(trophy.id, playerId, rulePlayers, games);
