@@ -1030,8 +1030,9 @@ export function createStore(db: Database): Store {
     },
 
     async siteCounts(since, rankedPodGames) {
-      // A person is the account behind a claimed name, or the name itself while nobody has claimed it.
-      const person = sql`coalesce(${players.accountId}, ${players.id})`;
+      // A person is the account behind a claimed name, or the name itself while nobody has claimed it. An account
+      // id is text and a name's id is not, so the two are brought to one type before they are joined.
+      const person = sql`coalesce(${players.accountId}, cast(${players.id} as text))`;
       const [podFigures, nameFigures, gameFigures, recentGames, recentPeople, ranked, hiddenRows] = await Promise.all([
         db
           .select({
