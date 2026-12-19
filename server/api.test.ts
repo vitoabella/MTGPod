@@ -199,6 +199,9 @@ function fakeAccounts(): Accounts {
     async carryOverOldHandles() {
       return 0;
     },
+    async countAccounts() {
+      return Object.keys(USERS).length;
+    },
   };
 }
 

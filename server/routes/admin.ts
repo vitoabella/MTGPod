@@ -5,11 +5,13 @@ import type {
   Administrator,
   AdministratorResponse,
 } from "../../shared/api";
+import { LIMITS, RECENT_DAYS, isoDateDaysBefore } from "../../shared/api";
 import { validateAddAdministratorInput } from "../validation";
 import {
   conflict,
   fail,
   invalid,
+  localToday,
   notAllowed,
   notFound,
   readJson,
@@ -39,6 +41,16 @@ export function createAdminRoutes(deps: RouteDeps) {
     };
   }
 
+  /** The site's figures, with the recent ones counted from a date `RECENT_DAYS` before today. */
+  async function statistics() {
+    const today = localToday(deps.now());
+    const [counts, accounts] = await Promise.all([
+      deps.store.siteCounts(isoDateDaysBefore(today, RECENT_DAYS), LIMITS.rankedPodGames),
+      deps.accounts.countAccounts(),
+    ]);
+    return { ...counts, accounts, recentDays: RECENT_DAYS };
+  }
+
   app.get("/admin", async (c) => {
     const admin = await siteAdminFor(c, deps);
     if ("denied" in admin) return admin.denied;
@@ -49,6 +61,7 @@ export function createAdminRoutes(deps: RouteDeps) {
       administrators: await Promise.all(
         administrators.map((administrator) => administratorView(administrator.userId, administrator.grantedAt)),
       ),
+      statistics: await statistics(),
     };
     return c.json(body);
   });

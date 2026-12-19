@@ -807,11 +807,12 @@ export type Administrator = {
   since: string;
 };
 
-/** The site's administration as an administrator sees it: who the administrators are, and which one is asking. */
+/** The site's administration as an administrator sees it: who the administrators are, which one is asking, and the site's figures. */
 export type AdminResponse = {
   /** The administrator who is asking. */
   me: string;
   administrators: Administrator[];
+  statistics: AdminStatistics;
 };
 
 /** An AddAdministratorRequest: the email of the account to appoint. */
@@ -822,6 +823,51 @@ export type AddAdministratorRequest = {
 /** The administrator who was just appointed. */
 export type AdministratorResponse = {
   administrator: Administrator;
+};
+
+/** How many days the site's recent figures cover. */
+export const RECENT_DAYS = 30;
+
+/**
+ * A calendar date written as YYYY-MM-DD, a number of days earlier. Dates are
+ * compared as text, so the day, month and year keep their two figures.
+ */
+export function isoDateDaysBefore(isoDate: string, days: number): string {
+  const [year, month, day] = isoDate.split("-").map(Number);
+  const earlier = new Date(year, month - 1, day - days);
+  const two = (value: number) => String(value).padStart(2, "0");
+  return `${earlier.getFullYear()}-${two(earlier.getMonth() + 1)}-${two(earlier.getDate())}`;
+}
+
+/**
+ * What the site holds, counted over every pod. `people` joins the names that
+ * belong to one account, so a person with a name in three pods counts once;
+ * an unclaimed name counts as a person of its own. `recent` counts the games
+ * of the last `RECENT_DAYS` days and the people who sat down for them.
+ */
+export type SiteCounts = {
+  pods: {
+    all: number;
+    /** With at least `LIMITS.rankedPodGames` recorded games, so they stand on the Pods board. */
+    onBoard: number;
+    private: number;
+  };
+  /** Names on every roster, claimed or not. */
+  players: number;
+  people: number;
+  games: number;
+  recent: {
+    games: number;
+    people: number;
+  };
+};
+
+/** The site's figures for an administrator: what it holds and every account, beside the recent days. */
+export type AdminStatistics = SiteCounts & {
+  /** Every account, whether or not it has a name in a pod. */
+  accounts: number;
+  /** How many days `recent` covers. */
+  recentDays: number;
 };
 
 export type ApiErrorCode =

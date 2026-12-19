@@ -400,6 +400,43 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
       return { rankedPods: ranked.size, podsByTrophy };
     },
 
+    async siteCounts(since, rankedPodGames) {
+      // The same figures the Drizzle store counts, over the rows kept in memory.
+      const gameCounts = new Map<string, number>();
+      const recentPeople = new Set<string>();
+      let games = 0;
+      let recentGames = 0;
+
+      for (const game of gameRows.values()) {
+        games += 1;
+        gameCounts.set(game.podId, (gameCounts.get(game.podId) ?? 0) + 1);
+        if (game.playedOn < since) continue;
+        recentGames += 1;
+        for (const seat of game.table) {
+          const player = playerRows.get(seat.playerId);
+          if (player) recentPeople.add(player.accountId ?? player.id);
+        }
+      }
+
+      let podList = [...podRows.values()];
+      const people = new Set<string>();
+      for (const player of playerRows.values()) {
+        people.add(player.accountId ?? player.id);
+      }
+
+      return {
+        pods: {
+          all: podList.length,
+          onBoard: [...gameCounts.values()].filter((count) => count >= rankedPodGames).length,
+          private: podList.filter((pod) => pod.isPrivate).length,
+        },
+        players: playerRows.size,
+        people: people.size,
+        games,
+        recent: { games: recentGames, people: recentPeople.size },
+      };
+    },
+
     async awardStep(input: AwardInput) {
       const key = awardKey(input.podId, input.trophyId, input.ownerKey);
       const existing = awardRows.get(key);

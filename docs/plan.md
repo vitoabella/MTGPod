@@ -284,8 +284,8 @@ Left as they were, for the owner to decide:
 
 ## Phase 9: Site administration
 
-Status: being built, started on 19 December 2026. Step 1 is built; the other
-steps follow in the order below.
+Status: being built, started on 19 December 2026. Steps 1 and 2 are built;
+the other steps follow in the order below.
 
 The site's administration stands apart from any one pod and is open to the
 site's administrators only. The owner's decisions of 19 December 2026:
@@ -328,8 +328,11 @@ The steps, in the order they are built:
    page is for the administrators and sees nothing of it. The page's first
    section lists the administrators, adds one by the email the account signed
    up with, and removes one.
-2. **Statistics:** how many pods, names, people, accounts and games the site
-   has, and how many played in the last 30 days.
+2. **Statistics (built):** the Overview of the Admin page counts pods (and
+   how many stand on the board and how many are private), the names on every
+   roster, people (the names joined by the account behind them, so a person
+   with a name in three pods counts once), accounts and games, and the games
+   and people of the last 30 days.
 3. **The record:** every request to the API is kept in memory with its method,
    its path, its status and how long it took, never with its headers, its query
    or its body. An error that nothing catches is answered with the API's usual

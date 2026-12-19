@@ -11,6 +11,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
 
 import { AdministratorsSection } from "@/components/admin/administrators-section";
+import { OverviewSection } from "@/components/admin/overview-section";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { SectionPill } from "@/components/section-pill";
 import { ErrorPanel, LoadingPanel } from "@/components/status-panels";
@@ -162,6 +163,8 @@ export function AdminPage() {
         <p className="mt-3 max-w-prose text-[15px] leading-relaxed text-ink-soft">
           What the whole site shares, which no one pod owns. Every change here takes effect at once, for everyone.
         </p>
+
+        <OverviewSection statistics={admin.statistics} />
 
         <AdministratorsSection admin={admin} onReload={readAgain} />
       </main>

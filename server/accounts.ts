@@ -69,6 +69,8 @@ export interface Accounts {
    * ID with the display name it already has. It is safe to run again.
    */
   carryOverOldHandles: () => Promise<number>;
+  /** How many accounts the site has, whether or not they have a name in a pod. */
+  countAccounts: () => Promise<number>;
 }
 
 /**
@@ -181,6 +183,10 @@ export function createAccounts(
     async carryOverOldHandles() {
       return carryOverLegacyHandles(db);
     },
+    async countAccounts() {
+      const [row] = await db.select({ accounts: sql<string>`count(*)` }).from(authUsers);
+      return Number(row?.accounts ?? 0);
+    },
   };
 }
 
@@ -195,4 +201,5 @@ export const anonymousAccounts: Accounts = {
   accountIdTaken: async () => false,
   rename: async () => ({ ok: false, taken: true }),
   carryOverOldHandles: async () => 0,
+  countAccounts: async () => 0,
 };

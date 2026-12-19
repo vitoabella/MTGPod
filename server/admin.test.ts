@@ -47,22 +47,45 @@ function fakeAccounts(): Accounts {
     async carryOverOldHandles() {
       return 0;
     },
+    async countAccounts() {
+      return Object.keys(USERS).length;
+    },
   };
 }
 
 function setup() {
   const site = createMemorySiteStore();
+  const store = createMemoryStore({ now: () => NOW });
   const app = createApp({
     db: { query: async () => ({ rows: [] }) },
-    store: createMemoryStore({ now: () => NOW }),
+    store,
     site,
     accounts: fakeAccounts(),
     now: () => NOW,
   });
-  return { app, site };
+  return { app, site, store };
 }
 
 const as = (name: keyof typeof USERS) => ({ "x-test-user": name });
+
+/** A game of `playedOn` at which every named player sat down; the first of them won. */
+function gameAt(playedOn: string, playerIds: string[]) {
+  return {
+    playedOn,
+    winnerId: playerIds[0]!,
+    howWon: null,
+    notes: null,
+    oneSidedness: null,
+    turnCount: 8,
+    bracket: null,
+    table: playerIds.map((playerId, position) => ({
+      playerId,
+      commanderCardId: null,
+      turnOneSolRing: false,
+      position,
+    })),
+  };
+}
 
 async function errorBody(response: Response): Promise<ApiError> {
   return (await response.json()) as ApiError;
@@ -184,6 +207,75 @@ describe("administrators", () => {
       headers: as("vito"),
     });
     expect(missing.status).toBe(404);
+  });
+});
+
+describe("the site's figures", () => {
+  it("counts what the site holds, joining the names of one account into one person", async () => {
+    const { app, site, store } = setup();
+    await site.addAdministrator(USERS.vito.id, NOW);
+
+    // A public pod with six games, two of them inside the last 30 days, and a private pod with one old game.
+    const first = await store.createPod({
+      slug: "first-pod",
+      name: "First Pod",
+      tagline: null,
+      isPrivate: false,
+      ownerKeyHash: "hash-1",
+      players: [{ name: "Ana", commanderCardId: null }, { name: "Ben", commanderCardId: null }],
+    });
+    const second = await store.createPod({
+      slug: "second-pod",
+      name: "Second Pod",
+      tagline: null,
+      isPrivate: true,
+      ownerKeyHash: "hash-2",
+      players: [{ name: "Ana", commanderCardId: null }, { name: "Cyd", commanderCardId: null }],
+    });
+    const [anaOfFirst, ben] = first.players;
+    const [anaOfSecond, cyd] = second.players;
+    if (!anaOfFirst || !ben || !anaOfSecond || !cyd) throw new Error("The roster was not built.");
+
+    // The same account claimed the name Ana in both pods, so it is one person.
+    await store.claimPlayer(first.pod.id, anaOfFirst.id, USERS.vito.id, NOW);
+    await store.claimPlayer(second.pod.id, anaOfSecond.id, USERS.vito.id, NOW);
+
+    for (const playedOn of ["2026-06-04", "2026-07-07", "2026-08-11", "2026-10-01", "2026-12-02", "2026-12-10"]) {
+      await store.createGame(first.pod.id, gameAt(playedOn, [anaOfFirst.id, ben.id]), null);
+    }
+    await store.createGame(second.pod.id, gameAt("2026-05-20", [anaOfSecond.id, cyd.id]), null);
+
+    const response = await app.request("/api/admin", { headers: as("vito") });
+
+    expect(response.status).toBe(200);
+    // Today is 16 December 2026, so the recent games are those of 2 December and 10 December.
+    const body = (await response.json()) as AdminResponse;
+    expect(body.statistics).toEqual({
+      pods: { all: 2, onBoard: 1, private: 1 },
+      players: 4,
+      people: 3,
+      games: 7,
+      accounts: 3,
+      recent: { games: 2, people: 2 },
+      recentDays: 30,
+    });
+  });
+
+  it("counts nothing on an empty site, and still names every account", async () => {
+    const { app, site } = setup();
+    await site.addAdministrator(USERS.ada.id, NOW);
+
+    const body = (await (await app.request("/api/admin", { headers: as("ada") })).json()) as AdminResponse;
+
+    expect(body.statistics).toEqual({
+      pods: { all: 0, onBoard: 0, private: 0 },
+      players: 0,
+      people: 0,
+      games: 0,
+      accounts: 3,
+      recent: { games: 0, people: 0 },
+      recentDays: 30,
+    });
   });
 });
 

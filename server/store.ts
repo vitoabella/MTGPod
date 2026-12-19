@@ -11,6 +11,7 @@ import type {
   PodPattern,
   PodRole,
   ProfileVisibility,
+  SiteCounts,
   StatsVisibility,
   TrophyRarity,
 } from "../shared/api";
@@ -254,6 +255,12 @@ export interface Store {
    * when none of those pods holds it.
    */
   countPodsHoldingTrophies(minGames: number): Promise<TrophyRarity>;
+  /**
+   * What the whole site holds, over every pod at once. `since` is a date
+   * written as YYYY-MM-DD: the recent figures count the games played on it or
+   * later. A pod stands on the board from its `rankedPodGames`-th game.
+   */
+  siteCounts(since: string, rankedPodGames: number): Promise<SiteCounts>;
   /** Raises a trophy's step, or inserts it. Never lowers an earned step. */
   awardStep(input: AwardInput): Promise<{ award: StoredAward; changed: boolean }>;
 
@@ -982,6 +989,54 @@ export function createStore(db: Database): Store {
       }
 
       return { rankedPods: ranked.length, podsByTrophy };
+    },
+
+    async siteCounts(since, rankedPodGames) {
+      // A person is the account behind a claimed name, or the name itself while nobody has claimed it.
+      const person = sql`coalesce(${players.accountId}, ${players.id})`;
+      const [podFigures, nameFigures, gameFigures, recentGames, recentPeople, ranked] = await Promise.all([
+        db
+          .select({
+            all: sql<string>`count(*)`,
+            private: sql<string>`count(*) filter (where ${pods.isPrivate})`,
+          })
+          .from(pods),
+        db
+          .select({
+            players: sql<string>`count(*)`,
+            people: sql<string>`count(distinct ${person})`,
+          })
+          .from(players),
+        db.select({ games: sql<string>`count(*)` }).from(games),
+        db.select({ games: sql<string>`count(*)` }).from(games).where(gte(games.playedOn, since)),
+        db
+          .select({ people: sql<string>`count(distinct ${person})` })
+          .from(gamePlayers)
+          .innerJoin(players, eq(players.id, gamePlayers.playerId))
+          .innerJoin(games, eq(games.id, gamePlayers.gameId))
+          .where(gte(games.playedOn, since)),
+        // The pods the board ranks: those with enough recorded games.
+        db
+          .select({ podId: games.podId })
+          .from(games)
+          .groupBy(games.podId)
+          .having(sql`count(*) >= ${rankedPodGames}`),
+      ]);
+
+      return {
+        pods: {
+          all: Number(podFigures[0]?.all ?? 0),
+          onBoard: ranked.length,
+          private: Number(podFigures[0]?.private ?? 0),
+        },
+        players: Number(nameFigures[0]?.players ?? 0),
+        people: Number(nameFigures[0]?.people ?? 0),
+        games: Number(gameFigures[0]?.games ?? 0),
+        recent: {
+          games: Number(recentGames[0]?.games ?? 0),
+          people: Number(recentPeople[0]?.people ?? 0),
+        },
+      };
     },
 
     async awardsForGames(podId, gameIds) {
