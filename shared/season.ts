@@ -2,6 +2,11 @@
  * Seasons are fixed on the calendar and are the same for every pod:
  * January to April, May to August, and September to December.
  *
+ * The calendar is kept on GMT+00. A season turns over at midnight GMT+00, so
+ * the countdown on a pod's page reaches zero at the same moment everywhere,
+ * whatever clock the server or the browser is set to and whatever locality
+ * the pod keeps for its trophies (shared/time-zone.ts).
+ *
  * This file is shared by the API and the web app, so both always agree on
  * which season a date belongs to.
  */
@@ -76,9 +81,9 @@ export function seasonById(id: string): Season {
   return seasonStartingIn(Number(match[1]), Number(match[2]) - 1);
 }
 
-/** The season running on the given date. */
+/** The season running at a moment, by the GMT+00 calendar. */
 export function currentSeason(now: Date = new Date()): Season {
-  return seasonStartingIn(now.getFullYear(), startMonthFor(now.getMonth()));
+  return seasonStartingIn(now.getUTCFullYear(), startMonthFor(now.getUTCMonth()));
 }
 
 /**
@@ -106,10 +111,19 @@ export function seasonsBetween(firstIso: string, lastIso: string): Season[] {
   return seasons;
 }
 
-/** The moment a season ends: midnight at the start of the following day, in local time. */
+function utcMidnightAfter(isoDate: string, days: number): Date {
+  const year = Number(isoDate.slice(0, 4));
+  const month = Number(isoDate.slice(5, 7));
+  const day = Number(isoDate.slice(8, 10));
+  return new Date(Date.UTC(year, month - 1, day + days, 0, 0, 0, 0));
+}
+
+/** The moment a season begins: midnight GMT+00 on its first day. */
+export function seasonStartsAt(season: Season): Date {
+  return utcMidnightAfter(season.startsOn, 0);
+}
+
+/** The moment a season ends: midnight GMT+00 at the start of the day after its last. */
 export function seasonEndsAt(season: Season): Date {
-  const year = Number(season.endsOn.slice(0, 4));
-  const month = Number(season.endsOn.slice(5, 7));
-  const day = Number(season.endsOn.slice(8, 10));
-  return new Date(year, month - 1, day + 1, 0, 0, 0, 0);
+  return utcMidnightAfter(season.endsOn, 1);
 }

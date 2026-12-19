@@ -32,6 +32,7 @@ import {
 } from "../shared/account-name";
 import { cleanBracket, isBracket } from "../shared/bracket";
 import { isIsoDate } from "../shared/season";
+import { timeZoneFrom } from "../shared/time-zone";
 
 export type FieldErrors = Record<string, string>;
 
@@ -82,6 +83,8 @@ export type PodUpdateDraft = {
   isPrivate?: boolean;
   accent?: PodAccent;
   pattern?: PodPattern;
+  /** The pod's locality, as a time zone name spelled the way the runtime spells it. */
+  timeZone?: string;
 };
 
 const IDEMPOTENCY_KEY = /^[A-Za-z0-9_-]+$/;
@@ -566,14 +569,26 @@ export function validatePodUpdateInput(body: unknown): Validation<PodUpdateDraft
     }
   }
 
+  // A locality is a place the runtime knows, not a bare offset or an old
+  // alias: the settings page lists the same places.
+  if (body.timeZone !== undefined) {
+    const timeZone = timeZoneFrom(body.timeZone);
+    if (timeZone === null) {
+      fields.timeZone = "Choose a time zone from the list.";
+    } else {
+      value.timeZone = timeZone;
+    }
+  }
+
   if (
     body.name === undefined &&
     body.tagline === undefined &&
     body.isPrivate === undefined &&
     body.accent === undefined &&
-    body.pattern === undefined
+    body.pattern === undefined &&
+    body.timeZone === undefined
   ) {
-    fields.body = "Change the name, tagline, privacy, accent, pattern, or several of them.";
+    fields.body = "Change the name, tagline, privacy, accent, pattern, locality, or several of them.";
   }
 
   if (Object.keys(fields).length > 0) return { ok: false, fields };

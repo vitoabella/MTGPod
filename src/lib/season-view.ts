@@ -99,7 +99,11 @@ export type Countdown = {
   seconds: number;
 };
 
-/** Time left in a season, measured to midnight after its last day. */
+/**
+ * Time left in a season, measured to midnight GMT+00 after its last day. It
+ * is the same on every visitor's clock, as the calendar never changes: the
+ * countdown ends when the season does, wherever the page is open.
+ */
 export function seasonCountdown(season: Season, now: Date = new Date()): Countdown {
   const remaining = Math.max(0, seasonEndsAt(season).getTime() - now.getTime());
   const totalSeconds = Math.floor(remaining / 1000);

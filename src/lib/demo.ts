@@ -6,6 +6,7 @@ import type { CommanderCard, GameAward, GameRecord, ManaColor, PlayerSummary, Po
 import { DEFAULT_POD_SKIN } from "@shared/api";
 import { progressFor } from "@shared/level";
 import { computePlayerOverview } from "@shared/stats";
+import { DEFAULT_POD_TIME_ZONE } from "@shared/time-zone";
 import { computeDemoTrophies } from "@/lib/demo-trophies";
 
 /**
@@ -50,6 +51,7 @@ export const DEMO_POD: PodSummary = {
   seasonIds: ["2026-09", "2026-05", "2026-01", "2025-09", "2025-05", "2025-01"],
   skin: DEFAULT_POD_SKIN,
   banner: { scene: "city" },
+  timeZone: DEFAULT_POD_TIME_ZONE,
 };
 
 // The sample cards carry the address of their page on scryfall.com, so the demo

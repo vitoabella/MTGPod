@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import type { CommanderCard, PlayerCard, TrophyRarity } from "../shared/api";
+import { DEFAULT_POD_TIME_ZONE } from "../shared/time-zone";
 import { BUILT_TROPHIES } from "../shared/trophies";
 import {
   PlayerNameConflictError,
@@ -75,6 +76,7 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
         accent: "gold",
         pattern: "grid",
         bannerScene: "void",
+        timeZone: DEFAULT_POD_TIME_ZONE,
         ownerKeyHash: input.ownerKeyHash,
         trophiesStartedAt: null,
         createdAt: stamp(),
@@ -127,6 +129,7 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
       if (input.accent !== undefined) pod.accent = input.accent;
       if (input.pattern !== undefined) pod.pattern = input.pattern;
       if (input.bannerScene !== undefined) pod.bannerScene = input.bannerScene;
+      if (input.timeZone !== undefined) pod.timeZone = input.timeZone;
       return pod;
     },
 

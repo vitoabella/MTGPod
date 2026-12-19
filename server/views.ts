@@ -33,6 +33,7 @@ export async function buildPodSummary(store: Store, pod: StoredPod, now: Date): 
     seasonIds: [...seasonIds].sort().reverse(),
     skin: { accent: pod.accent, pattern: pod.pattern },
     banner: { scene: pod.bannerScene },
+    timeZone: pod.timeZone,
   };
 }
 

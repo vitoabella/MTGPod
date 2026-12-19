@@ -206,6 +206,8 @@ export const LIMITS = {
   passwordMax: 200,
   /** Longest search text for the game history. */
   gameSearch: 100,
+  /** Longest name of a pod's locality, an IANA time zone such as "America/Argentina/ComodRivadavia". */
+  podTimeZone: 64,
 } as const;
 
 export type PodSummary = {
@@ -220,6 +222,13 @@ export type PodSummary = {
   skin: PodSkin;
   /** The scene the pod's banner is set in. */
   banner: PodBanner;
+  /**
+   * The pod's locality: the IANA time zone its clock keeps for trophies that
+   * depend on the time of day, such as "Europe/Amsterdam". "UTC" (GMT+00)
+   * until the owner picks another. Seasons never read it: they turn over at
+   * midnight GMT+00 for every pod. See shared/time-zone.ts.
+   */
+  timeZone: string;
 };
 
 /**
@@ -585,6 +594,8 @@ export type UpdatePodRequest = {
   isPrivate?: boolean;
   accent?: PodAccent;
   pattern?: PodPattern;
+  /** The pod's locality: an IANA time zone name that names a place, such as "Europe/Amsterdam". It is saved as the clock that stands for it (see shared/time-zone.ts). */
+  timeZone?: string;
 };
 
 export type PodResponse = { pod: PodSummary };

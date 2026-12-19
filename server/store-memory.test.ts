@@ -197,6 +197,31 @@ describe("the in-memory store's pod banners", () => {
   });
 });
 
+describe("the in-memory store's pod localities", () => {
+  it("starts every pod on GMT+00 and changes the locality it is given", async () => {
+    const { store, pod } = await podWithRoster();
+    expect(pod.timeZone).toBe("UTC");
+
+    const changed = await store.updatePod(pod.id, { timeZone: "Europe/Amsterdam" });
+    expect(changed).toMatchObject({ name: "Tuesday Pod", bannerScene: "void", timeZone: "Europe/Amsterdam" });
+
+    // A change to something else leaves the locality alone.
+    const renamed = await store.updatePod(pod.id, { name: "Wednesday Pod" });
+    expect(renamed).toMatchObject({ name: "Wednesday Pod", timeZone: "Europe/Amsterdam" });
+
+    const other = await store.createPod({
+      slug: "other-pod",
+      name: "Other Pod",
+      tagline: null,
+      isPrivate: false,
+      ownerKeyHash: "other-hash",
+      players: [{ name: "Cyd", commanderCardId: null }],
+    });
+    expect(other.pod.timeZone).toBe("UTC");
+    expect(await store.updatePod("missing-pod", { timeZone: "Europe/Amsterdam" })).toBeNull();
+  });
+});
+
 /** A game with the two-player table the rarity count needs. */
 function gameInput(playerIds: string[], winnerId: string, index: number): GameInput {
   return {

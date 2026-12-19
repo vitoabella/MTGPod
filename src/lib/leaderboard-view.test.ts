@@ -29,6 +29,7 @@ function entry(slug: string, points: number, rank: number): LeaderboardEntry {
       seasonIds: [],
       skin: { accent: "gold", pattern: "grid" },
       banner: { scene: "void" },
+      timeZone: "UTC",
     },
     points,
     games: 12,

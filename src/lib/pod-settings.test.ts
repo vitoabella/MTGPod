@@ -24,7 +24,11 @@ const POD: PodSummary = {
   seasonIds: ["2026-09", "2026-05"],
   skin: { accent: "gold", pattern: "grid" },
   banner: { scene: "void" },
+  timeZone: "UTC",
 };
+
+/** A pod that keeps Amsterdam's clock. */
+const AMSTERDAM: PodSummary = { ...POD, timeZone: "Europe/Amsterdam" };
 
 function player(id: string, name: string): PlayerSummary {
   return { id, name, commander: null, claimed: false, tagline: null, accent: null, card: null, progress: null };
@@ -54,28 +58,48 @@ describe("pod details", () => {
       name: "Thursday Night Pod",
       tagline: "Commander games, recorded by hand after play",
       isPrivate: false,
+      timeZone: "UTC",
     });
     expect(podDetailsFromPod({ ...POD, tagline: null }).tagline).toBe("");
+    expect(podDetailsFromPod(AMSTERDAM).timeZone).toBe("Europe/Amsterdam");
+    // An answer from before localities existed leaves the pod on GMT+00.
+    expect(podDetailsFromPod({ ...POD, timeZone: "" }).timeZone).toBe("UTC");
+    // A name an engine spells the older way fills the form with the clock it keeps.
+    expect(podDetailsFromPod({ ...POD, timeZone: "Asia/Calcutta" }).timeZone).toBe("Asia/Kolkata");
   });
 
   it("trims the request and removes an emptied tagline", () => {
     expect(
-      podDetailsRequest({ name: "  New Pod  ", tagline: "  A tagline  ", isPrivate: true }),
-    ).toEqual({ name: "New Pod", tagline: "A tagline", isPrivate: true });
-    expect(podDetailsRequest({ name: "Pod", tagline: "   ", isPrivate: false })).toEqual({
+      podDetailsRequest({ name: "  New Pod  ", tagline: "  A tagline  ", isPrivate: true, timeZone: "UTC" }),
+    ).toEqual({ name: "New Pod", tagline: "A tagline", isPrivate: true, timeZone: "UTC" });
+    expect(
+      podDetailsRequest({ name: "Pod", tagline: "   ", isPrivate: false, timeZone: "Europe/Amsterdam" }),
+    ).toEqual({
       name: "Pod",
       tagline: null,
       isPrivate: false,
+      timeZone: "Europe/Amsterdam",
     });
   });
 
   it("requires a name and keeps both lengths in bounds", () => {
-    expect(validatePodDetails({ name: "", tagline: "", isPrivate: false }).name).toMatch(/Give the pod a name/);
-    expect(validatePodDetails({ name: "a".repeat(61), tagline: "", isPrivate: false }).name).toBeDefined();
-    expect(validatePodDetails({ name: "Pod", tagline: "a".repeat(121), isPrivate: false }).tagline).toBeDefined();
-    expect(validatePodDetails({ name: "Pod", tagline: "", isPrivate: false })).toEqual({});
+    const values = { name: "", tagline: "", isPrivate: false, timeZone: "UTC" };
+    expect(validatePodDetails(values).name).toMatch(/Give the pod a name/);
+    expect(validatePodDetails({ ...values, name: "a".repeat(61) }).name).toBeDefined();
+    expect(validatePodDetails({ ...values, name: "Pod", tagline: "a".repeat(121) }).tagline).toBeDefined();
+    expect(validatePodDetails({ ...values, name: "Pod" })).toEqual({});
     expect(hasPodDetailsErrors({})).toBe(false);
     expect(hasPodDetailsErrors({ name: "..." })).toBe(true);
+  });
+
+  it("accepts a locality the list offers, and only that", () => {
+    const values = { name: "Pod", tagline: "", isPrivate: false };
+    expect(validatePodDetails({ ...values, timeZone: "UTC" })).toEqual({});
+    expect(validatePodDetails({ ...values, timeZone: "Europe/Amsterdam" })).toEqual({});
+    expect(validatePodDetails({ ...values, timeZone: "Mars/Olympus" }).timeZone).toMatch(
+      /Choose a time zone from the list/,
+    );
+    expect(validatePodDetails({ ...values, timeZone: "+02:00" }).timeZone).toBeDefined();
   });
 
   it("knows when the form differs from the pod", () => {
@@ -86,6 +110,9 @@ describe("pod details", () => {
       podDetailsChanged({ ...current, tagline: `  ${current.tagline}  ` }, POD),
     ).toBe(false);
     expect(podDetailsChanged({ ...current, isPrivate: true }, POD)).toBe(true);
+    expect(podDetailsChanged({ ...current, timeZone: "Europe/Amsterdam" }, POD)).toBe(true);
+    expect(podDetailsChanged(podDetailsFromPod(AMSTERDAM), AMSTERDAM)).toBe(false);
+    expect(podDetailsChanged({ ...podDetailsFromPod(AMSTERDAM), timeZone: "UTC" }, AMSTERDAM)).toBe(true);
   });
 });
 
@@ -124,8 +151,18 @@ describe("played players", () => {
 describe("settings field errors", () => {
   it("puts pod field messages beside the right inputs", () => {
     expect(
-      mapPodDetailsErrors({ name: "Too long.", tagline: "Too long.", isPrivate: "Choose one." }),
-    ).toEqual({ name: "Too long.", tagline: "Too long.", form: "Choose one." });
+      mapPodDetailsErrors({
+        name: "Too long.",
+        tagline: "Too long.",
+        timeZone: "Choose a time zone from the list.",
+        isPrivate: "Choose one.",
+      }),
+    ).toEqual({
+      name: "Too long.",
+      tagline: "Too long.",
+      timeZone: "Choose a time zone from the list.",
+      form: "Choose one.",
+    });
   });
 
   it("puts player field messages beside the right inputs", () => {

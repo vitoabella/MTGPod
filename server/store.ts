@@ -43,6 +43,8 @@ export type StoredPod = {
   pattern: PodPattern;
   /** The scene the pod's banner is set in. */
   bannerScene: BannerScene;
+  /** The pod's locality: an IANA time zone name, or "UTC" (GMT+00) until the owner picks another. */
+  timeZone: string;
   ownerKeyHash: string;
   /** Null until trophies have been worked out for this pod. */
   trophiesStartedAt: Date | null;
@@ -217,6 +219,7 @@ export interface Store {
       accent?: PodAccent;
       pattern?: PodPattern;
       bannerScene?: BannerScene;
+      timeZone?: string;
     },
   ): Promise<StoredPod | null>;
   markTrophiesStarted(podId: string, at: Date): Promise<StoredPod | null>;
@@ -569,6 +572,7 @@ export function createStore(db: Database): Store {
         accent?: PodAccent;
         pattern?: PodPattern;
         bannerScene?: BannerScene;
+        timeZone?: string;
       } = {};
       if (input.name !== undefined) changes.name = input.name;
       if (input.tagline !== undefined) changes.tagline = input.tagline;
@@ -576,6 +580,7 @@ export function createStore(db: Database): Store {
       if (input.accent !== undefined) changes.accent = input.accent;
       if (input.pattern !== undefined) changes.pattern = input.pattern;
       if (input.bannerScene !== undefined) changes.bannerScene = input.bannerScene;
+      if (input.timeZone !== undefined) changes.timeZone = input.timeZone;
       if (Object.keys(changes).length === 0) {
         const [existing] = await db.select().from(pods).where(eq(pods.id, podId)).limit(1);
         return existing ?? null;

@@ -49,7 +49,7 @@ describe("seasonOptions", () => {
 });
 
 describe("defaultSeasonId", () => {
-  const now = new Date(2026, 11, 16);
+  const now = new Date(Date.UTC(2026, 11, 16, 12));
 
   it("prefers the current season", () => {
     expect(defaultSeasonId(["2026-05", "2026-09"], now)).toBe("2026-09");
@@ -65,32 +65,35 @@ describe("defaultSeasonId", () => {
 });
 
 describe("seasonCountdown", () => {
-  it("counts down to the last second", () => {
-    const countdown = seasonCountdown(SEASON, new Date(2026, 11, 31, 23, 59, 30));
+  it("counts down to the last second before midnight GMT+00", () => {
+    const countdown = seasonCountdown(SEASON, new Date("2026-12-31T23:59:30Z"));
     expect(countdown).toEqual({ ended: false, days: 0, hours: 0, minutes: 0, seconds: 30 });
   });
 
-  it("is over at midnight after the last day", () => {
-    const countdown = seasonCountdown(SEASON, new Date(2027, 0, 1, 0, 0, 1));
+  it("is over at midnight GMT+00 after the last day", () => {
+    const countdown = seasonCountdown(SEASON, new Date("2027-01-01T00:00:01Z"));
     expect(countdown.ended).toBe(true);
     expect(countdown.days + countdown.hours + countdown.minutes + countdown.seconds).toBe(0);
   });
 
   it("splits the time left into whole days, hours, minutes and seconds", () => {
-    // The local season is 121 or 122 whole days depending on daylight saving,
-    // so the sum is checked instead of any one part.
-    const now = new Date(2026, 8, 1, 4, 5, 6);
-    const countdown = seasonCountdown(SEASON, now);
-    const end = new Date(2027, 0, 1, 0, 0, 0).getTime();
-    const expectedSeconds = Math.floor((end - now.getTime()) / 1000);
+    // The season is 122 whole days on the GMT+00 calendar, so every part is exact.
+    const now = new Date("2026-09-01T04:05:06Z");
+    expect(seasonCountdown(SEASON, now)).toEqual({
+      ended: false,
+      days: 121,
+      hours: 19,
+      minutes: 54,
+      seconds: 54,
+    });
+  });
 
-    expect(countdown.ended).toBe(false);
-    expect(countdown.days * 86_400 + countdown.hours * 3600 + countdown.minutes * 60 + countdown.seconds).toBe(
-      expectedSeconds,
-    );
-    expect(countdown.hours).toBeLessThan(24);
-    expect(countdown.minutes).toBeLessThan(60);
-    expect(countdown.seconds).toBeLessThan(60);
+  it("keeps the same time left on a clock set anywhere", () => {
+    // The last second of the year in Greenwich is already the new year in
+    // Tokyo, but the season ends at the same moment for both.
+    const last = new Date("2026-12-31T23:59:59Z");
+    expect(seasonCountdown(SEASON, last)).toEqual({ ended: false, days: 0, hours: 0, minutes: 0, seconds: 1 });
+    expect(seasonCountdown(SEASON, new Date(last.getTime() + 1000)).ended).toBe(true);
   });
 });
 

@@ -2,6 +2,8 @@
 
 Changed on 16 December 2026: every trophy is always on for every pod, so the trophy switches described below are not built. A trophy that has not been earned is not shown at all, so a secret trophy no longer appears as a locked square. The Turn 1 Sol Ring trophy counts the games in which a player is marked as having had one, and the games recorded before that mark existed that carry the old tag.
 
+Changed on 19 December 2026: a pod has a locality, the time zone its owner picks by country in the pod settings; a pod keeps GMT+00 until one is picked. A trophy that depends on the time of day is read on the locality's clock, so a game is late where the pod plays. Seasons are not read on it: a season turns over at midnight GMT+00 for every pod, so the countdown on a pod's page ends at the same moment everywhere, whatever clock the server or the visitor's device keeps.
+
 Status: decided with the owner. The first 22 trophies are built: the recommended first
 batch below (20), plus Combo Off and Battlecruiser. They are the trophies the app awards,
 listed in `shared/trophies.ts`. The other 44, including the two checked when a season ends,
@@ -38,6 +40,7 @@ end.
 - Every rule is computed over the pod's whole history unless it names a season.
 - Games are ordered by day of play, then by the moment they were recorded.
 - A game's season is the calendar season of its day of play.
+- A trophy that depends on the time of day is read on the pod's locality, the time zone its owner picks in the pod settings. A pod with no locality keeps GMT+00. Seasons always turn over at midnight GMT+00, whatever the locality.
 - Conditions are checked after a game is saved and after a game is edited.
 - Every game records the turn it ended on, and the record form requires an answer. Late
   Night is the only trophy still waiting on a field: the time a game started.
@@ -190,7 +193,7 @@ need no new data.
 | --- | --- | --- | --- | --- | --- |
 | Dragon | The player wins a game with a commander whose card type includes "Dragon". | none (300) | Uncommon | Yes | No |
 | Phasing | The player wins a game played 60 days or more after their previous game. A first game never counts. | none (300) | Uncommon | Yes | No |
-| Late Night | The player wins a game that started at 22:00 or later. | none (300) | Common in a group of night owls | Yes | Yes: the time the game started |
+| Late Night | The player wins a game that started at 22:00 or later, by the clock of the pod's locality. | none (300) | Common in a group of night owls | Yes | Yes: the time the game started |
 | Heads-Up Win | The player wins a game with exactly 2 players. | none (300) | Common | Yes | No |
 | Ramp | The player's first win comes in their 11th game or later. | none (300) | Uncommon | Yes | No |
 

@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { currentSeason, isIsoDate, seasonById, seasonEndsAt, seasonForDate, seasonsBetween } from "./season";
+import {
+  currentSeason,
+  isIsoDate,
+  seasonById,
+  seasonEndsAt,
+  seasonForDate,
+  seasonStartsAt,
+  seasonsBetween,
+} from "./season";
 
 describe("isIsoDate", () => {
   it("accepts a real calendar date", () => {
@@ -55,9 +63,16 @@ describe("seasonById", () => {
 });
 
 describe("currentSeason", () => {
-  it("follows the computer's clock", () => {
-    expect(currentSeason(new Date(2026, 6, 1)).id).toBe("2026-05");
-    expect(currentSeason(new Date(2027, 0, 1)).id).toBe("2027-01");
+  it("follows the GMT+00 calendar, whatever clock it runs on", () => {
+    expect(currentSeason(new Date(Date.UTC(2026, 6, 1, 12))).id).toBe("2026-05");
+    expect(currentSeason(new Date(Date.UTC(2027, 0, 1, 12))).id).toBe("2027-01");
+  });
+
+  it("turns a season over at midnight GMT+00", () => {
+    expect(currentSeason(new Date("2026-12-31T23:59:59Z")).id).toBe("2026-09");
+    expect(currentSeason(new Date("2027-01-01T00:00:00Z")).id).toBe("2027-01");
+    expect(currentSeason(new Date("2026-04-30T23:59:59Z")).id).toBe("2026-01");
+    expect(currentSeason(new Date("2026-05-01T00:00:00Z")).id).toBe("2026-05");
   });
 });
 
@@ -84,12 +99,20 @@ describe("seasonsBetween", () => {
   });
 });
 
-describe("seasonEndsAt", () => {
-  it("ends at midnight after the last day", () => {
-    const end = seasonEndsAt(seasonForDate("2026-12-16"));
-    expect(end.getFullYear()).toBe(2027);
-    expect(end.getMonth()).toBe(0);
-    expect(end.getDate()).toBe(1);
-    expect(end.getHours()).toBe(0);
+describe("seasonStartsAt and seasonEndsAt", () => {
+  it("ends at midnight GMT+00 after the last day", () => {
+    expect(seasonEndsAt(seasonForDate("2026-12-16")).toISOString()).toBe("2027-01-01T00:00:00.000Z");
+    expect(seasonEndsAt(seasonForDate("2026-02-03")).toISOString()).toBe("2026-05-01T00:00:00.000Z");
+  });
+
+  it("begins at midnight GMT+00 on the first day", () => {
+    expect(seasonStartsAt(seasonForDate("2026-12-16")).toISOString()).toBe("2026-09-01T00:00:00.000Z");
+  });
+
+  it("ends exactly where the next season begins", () => {
+    for (const date of ["2026-01-15", "2026-05-01", "2026-08-31", "2026-12-31"]) {
+      const end = seasonEndsAt(seasonForDate(date));
+      expect(seasonStartsAt(currentSeason(end)).getTime()).toBe(end.getTime());
+    }
   });
 });

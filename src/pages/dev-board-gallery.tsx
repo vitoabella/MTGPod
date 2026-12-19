@@ -64,6 +64,7 @@ function board(scope: "all" | "season", points: Record<string, number> = {}, omi
           seasonIds: ["2026-09"],
           skin: { accent: "gold", pattern: "grid" },
           banner: { scene: "void" },
+          timeZone: "UTC",
         },
         points: value,
         games: 40,

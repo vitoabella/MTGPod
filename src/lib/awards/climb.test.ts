@@ -18,7 +18,7 @@ import {
 function entry(slug: string, points: number, rank: number, name = slug.toUpperCase()): LeaderboardEntry {
   return {
     rank,
-    pod: { slug, name, tagline: null, isPrivate: false, seasonIds: [], skin: { accent: "gold", pattern: "grid" }, banner: { scene: "void" } },
+    pod: { slug, name, tagline: null, isPrivate: false, seasonIds: [], skin: { accent: "gold", pattern: "grid" }, banner: { scene: "void" }, timeZone: "UTC" },
     points,
     games: 20,
     players: 4,

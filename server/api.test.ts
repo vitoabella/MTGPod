@@ -954,14 +954,31 @@ describe("pod settings", () => {
       expect((await asJson<PodResponse>(cleared)).pod.tagline).toBeNull();
     }
 
+    // A new pod keeps GMT+00 until its owner picks a locality, which is saved
+    // as the runtime spells the place's name.
+    expect(created.pod.timeZone).toBe("UTC");
+    const moved = await patch(app, url, { timeZone: " europe/amsterdam " }, key);
+    expect(moved.status).toBe(200);
+    expect((await asJson<PodResponse>(moved)).pod.timeZone).toBe("Europe/Amsterdam");
+
     // Updating only the privacy leaves the other fields alone.
     const publicAgain = await patch(app, url, { isPrivate: false }, key);
     expect(publicAgain.status).toBe(200);
     const current = (await asJson<PodResponse>(publicAgain)).pod;
-    expect(current).toMatchObject({ name: "Renamed Pod", tagline: null, isPrivate: false });
+    expect(current).toMatchObject({
+      name: "Renamed Pod",
+      tagline: null,
+      isPrivate: false,
+      timeZone: "Europe/Amsterdam",
+    });
 
     const fetched = await asJson<PodResponse>(await request(app, url));
     expect(fetched.pod).toEqual(current);
+
+    // A name an engine spells the older way is saved as the clock it keeps.
+    const older = await patch(app, url, { timeZone: "Europe/Kiev" }, key);
+    expect(older.status).toBe(200);
+    expect((await asJson<PodResponse>(older)).pod.timeZone).toBe("Europe/Kyiv");
   });
 
   it("validates the update and requires the owner key", async () => {
@@ -980,6 +997,11 @@ describe("pod settings", () => {
       { tagline: "x".repeat(121) },
       { tagline: 5 },
       { isPrivate: "yes" },
+      // A locality must be a place from the list: not a made-up name, a bare
+      // offset or a number.
+      { timeZone: "Mars/Olympus" },
+      { timeZone: "+02:00" },
+      { timeZone: 5 },
     ];
     for (const body of badBodies) {
       const response = await patch(app, url, body, key);

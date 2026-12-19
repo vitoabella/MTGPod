@@ -5,6 +5,7 @@
  */
 import { LIMITS, type PlayerSummary, type PodSummary, type UpdatePodRequest } from "@shared/api";
 import type { StatsResponse } from "@shared/stats";
+import { DEFAULT_POD_TIME_ZONE, timeZoneFrom } from "@shared/time-zone";
 
 import { rootFieldPath } from "@/lib/api-fields";
 
@@ -12,13 +13,23 @@ export type PodDetailsValues = {
   name: string;
   tagline: string;
   isPrivate: boolean;
+  /** The pod's locality: the time zone that stands for a clock of the locality list, or GMT+00 as "UTC". */
+  timeZone: string;
 };
 
-export type PodDetailsErrors = Partial<Record<"name" | "tagline" | "form", string>>;
+export type PodDetailsErrors = Partial<Record<"name" | "tagline" | "timeZone" | "form", string>>;
 export type PlayerSettingsErrors = Partial<Record<"name" | "commanderCardId" | "form", string>>;
 
 export function podDetailsFromPod(pod: PodSummary): PodDetailsValues {
-  return { name: pod.name, tagline: pod.tagline ?? "", isPrivate: pod.isPrivate };
+  return {
+    name: pod.name,
+    tagline: pod.tagline ?? "",
+    isPrivate: pod.isPrivate,
+    // A saved zone that is not a choice of the list, such as a name an engine
+    // spells the older way, shows as the clock that keeps the same time; an
+    // answer from before localities existed leaves the pod on GMT+00.
+    timeZone: timeZoneFrom(pod.timeZone) ?? DEFAULT_POD_TIME_ZONE,
+  };
 }
 
 export function validatePodDetails(values: PodDetailsValues): PodDetailsErrors {
@@ -31,6 +42,10 @@ export function validatePodDetails(values: PodDetailsValues): PodDetailsErrors {
   if (values.tagline.trim().length > LIMITS.podTagline) {
     errors.tagline = `Keep the tagline to ${LIMITS.podTagline} characters.`;
   }
+
+  // The list only offers places the runtime knows, so this guards a stale or
+  // hand-made choice.
+  if (timeZoneFrom(values.timeZone) === null) errors.timeZone = "Choose a time zone from the list.";
 
   return errors;
 }
@@ -46,6 +61,7 @@ export function podDetailsRequest(values: PodDetailsValues): UpdatePodRequest {
     name: values.name.trim(),
     tagline: tagline ? tagline : null,
     isPrivate: values.isPrivate,
+    timeZone: values.timeZone,
   };
 }
 
@@ -54,7 +70,8 @@ export function podDetailsChanged(values: PodDetailsValues, pod: PodSummary): bo
   return (
     values.name.trim() !== current.name.trim() ||
     values.tagline.trim() !== current.tagline.trim() ||
-    values.isPrivate !== current.isPrivate
+    values.isPrivate !== current.isPrivate ||
+    values.timeZone !== current.timeZone
   );
 }
 
@@ -104,7 +121,7 @@ export function mapPodDetailsErrors(fields: Record<string, string> | undefined):
   const errors: PodDetailsErrors = {};
   for (const [path, message] of Object.entries(fields ?? {})) {
     const root = rootFieldPath(path);
-    if (root === "name" || root === "tagline") {
+    if (root === "name" || root === "tagline" || root === "timeZone") {
       if (!errors[root]) errors[root] = message;
     } else if (!errors.form) {
       errors.form = message;

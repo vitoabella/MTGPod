@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -24,6 +24,7 @@ import {
   roleLabel,
 } from "@/lib/membership";
 import { forgetOwnerKey, ownerLink, readOwnerKey } from "@/lib/owner-key";
+import { LOCALITY_CHOICES, UNIVERSAL_TIME_LABEL, browserTimeZone, localityNote } from "@/lib/pod-locality";
 import {
   hasPodDetailsErrors,
   canRemovePlayer,
@@ -55,6 +56,7 @@ import {
   type PodSkin,
   type PodSummary,
 } from "@shared/api";
+import { DEFAULT_POD_TIME_ZONE, hasTimeZoneChoice, timeZoneLabel } from "@shared/time-zone";
 
 type SettingsStatus = "loading" | "ready" | "error" | "notFound" | "denied";
 type PlayedStatus = "loading" | "ready" | "error";
@@ -89,7 +91,12 @@ export function PodSettingsPage() {
   const [removingMemberBusy, setRemovingMemberBusy] = useState(false);
   const [removingMemberError, setRemovingMemberError] = useState<string | null>(null);
 
-  const [details, setDetails] = useState<PodDetailsValues>({ name: "", tagline: "", isPrivate: false });
+  const [details, setDetails] = useState<PodDetailsValues>({
+    name: "",
+    tagline: "",
+    isPrivate: false,
+    timeZone: DEFAULT_POD_TIME_ZONE,
+  });
   const [detailsErrors, setDetailsErrors] = useState<PodDetailsErrors>({});
   const [savingDetails, setSavingDetails] = useState(false);
   const [detailsSaved, setDetailsSaved] = useState(false);
@@ -128,6 +135,9 @@ export function PodSettingsPage() {
   useDocumentTitle(pod ? `${pod.name} · Settings · MTGPod` : "Pod settings · MTGPod");
 
   const handleRenameFocusDone = useCallback(() => setRenameFocusId(null), []);
+
+  // Read once: the clock this browser is set to does not change while the page is open.
+  const browserZone = useMemo(() => browserTimeZone(), []);
 
   useEffect(() => {
     if (!slug) return;
@@ -586,6 +596,8 @@ export function PodSettingsPage() {
   const detailsChanged = podDetailsChanged(details, pod);
   const currentSkin = podSkinOf(pod);
   const skinChanged = skin.accent !== currentSkin.accent || skin.pattern !== currentSkin.pattern;
+  // The offer to switch to this browser's clock stands only while it differs from the chosen locality.
+  const browserLocalityOffered = browserZone !== null && browserZone !== details.timeZone;
 
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground">
@@ -609,7 +621,7 @@ export function PodSettingsPage() {
               Pod details
             </h2>
             <p className="mt-1.5 text-[15px] text-ink-soft">
-              The name the leaderboard sits under, and who can see the games.
+              The name the leaderboard sits under, who can see the games, and where in the world the pod plays.
             </p>
 
             <form onSubmit={saveDetails} noValidate className="mt-4 space-y-5">
@@ -707,6 +719,68 @@ export function PodSettingsPage() {
                   </label>
                 </div>
               </fieldset>
+
+              <div className="space-y-2">
+                <label htmlFor="settings-pod-locality" className={LABEL}>
+                  Locality
+                </label>
+                <select
+                  id="settings-pod-locality"
+                  value={details.timeZone}
+                  onChange={(event) => {
+                    setDetails((current) => ({ ...current, timeZone: event.target.value }));
+                    setDetailsSaved(false);
+                    setDetailsErrors((current) => ({ ...current, timeZone: undefined, form: undefined }));
+                  }}
+                  aria-invalid={Boolean(detailsErrors.timeZone)}
+                  aria-describedby={
+                    detailsErrors.timeZone
+                      ? "settings-pod-locality-error"
+                      : browserLocalityOffered
+                        ? "settings-pod-locality-note settings-pod-locality-browser"
+                        : "settings-pod-locality-note"
+                  }
+                  className={cn(
+                    "h-11 w-full border-2 border-border bg-card px-2 text-base text-foreground focus-visible:border-foreground md:h-10",
+                    detailsErrors.timeZone && "border-destructive",
+                  )}
+                >
+                  <option value={DEFAULT_POD_TIME_ZONE}>{UNIVERSAL_TIME_LABEL} · GMT+00</option>
+                  {/* A locality the tables do not know still shows as the pod's own, rather than as another place. */}
+                  {hasTimeZoneChoice(details.timeZone) ? null : (
+                    <option value={details.timeZone}>{details.timeZone}</option>
+                  )}
+                  {LOCALITY_CHOICES.map((choice) => (
+                    <option key={choice.id} value={choice.id}>
+                      {choice.label}
+                    </option>
+                  ))}
+                </select>
+                <p id="settings-pod-locality-note" className="text-[13px] leading-snug text-ink-faint">
+                  {localityNote(details.timeZone)}
+                </p>
+                {browserLocalityOffered && browserZone ? (
+                  <p id="settings-pod-locality-browser" className="text-[13px] leading-snug text-ink-faint">
+                    This browser&rsquo;s time zone is {timeZoneLabel(browserZone)}.{" "}
+                    <button
+                      type="button"
+                      className="font-bold text-foreground underline underline-offset-4"
+                      onClick={() => {
+                        setDetails((current) => ({ ...current, timeZone: browserZone }));
+                        setDetailsSaved(false);
+                        setDetailsErrors((current) => ({ ...current, timeZone: undefined, form: undefined }));
+                      }}
+                    >
+                      Use this browser&rsquo;s time zone
+                    </button>
+                  </p>
+                ) : null}
+                {detailsErrors.timeZone ? (
+                  <p id="settings-pod-locality-error" className={FIELD_ERROR}>
+                    {detailsErrors.timeZone}
+                  </p>
+                ) : null}
+              </div>
 
               {detailsErrors.form ? (
                 <p role="alert" className={FIELD_ERROR}>

@@ -18,7 +18,7 @@ function board(
     }
     return {
       rank,
-      pod: { slug, name, tagline: null, isPrivate: false, seasonIds: [], skin: { accent: "gold", pattern: "grid" }, banner: { scene: "void" } },
+      pod: { slug, name, tagline: null, isPrivate: false, seasonIds: [], skin: { accent: "gold", pattern: "grid" }, banner: { scene: "void" }, timeZone: "UTC" },
       points,
       games: 10,
       players: 4,

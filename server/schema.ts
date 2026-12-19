@@ -47,6 +47,14 @@ export const pods = pgTable("pods", {
   pattern: text("pattern").$type<PodPattern>().notNull().default("grid"),
   /** The scene the pod's banner is set in, one of BANNER_SCENES. Blind Eternities until a member picks another. */
   bannerScene: text("banner_scene").$type<BannerScene>().notNull().default("void"),
+  /**
+   * The pod's locality: the IANA time zone its trophies are read on when they
+   * depend on the time of day, such as "Europe/Amsterdam". The API checks
+   * that it is a name the runtime lists (shared/time-zone.ts); GMT+00, as
+   * "UTC", until the owner picks another. Seasons never read it, as they turn
+   * over at midnight GMT+00 for every pod.
+   */
+  timeZone: text("time_zone").notNull().default("UTC"),
   /** SHA-256 hex of the owner key. The key itself is never stored. */
   ownerKeyHash: text("owner_key_hash").notNull(),
   /** When trophies first began counting for this pod. Null until they are worked out. */
@@ -64,6 +72,12 @@ export const pods = pgTable("pods", {
   check(
     "pods_banner_scene_valid",
     sql`${table.bannerScene} in ('void', 'plains', 'island', 'swamp', 'mountain', 'forest', 'city')`,
+  ),
+  // LIMITS.podTimeZone, written into the rule itself. Which names are real
+  // time zones is checked by the API, as the list belongs to the runtime.
+  check(
+    "pods_time_zone_length",
+    sql`char_length(${table.timeZone}) between 1 and ${sql.raw(String(LIMITS.podTimeZone))}`,
   ),
 ]);
 

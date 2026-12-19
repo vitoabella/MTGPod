@@ -11,7 +11,7 @@ import type {
   TrophyState,
 } from "../shared/api";
 import { LIMITS } from "../shared/api";
-import { currentSeason, seasonEndsAt } from "../shared/season";
+import { currentSeason, seasonEndsAt, seasonStartsAt } from "../shared/season";
 import { BUILT_TROPHIES, trophyById } from "../shared/trophies";
 import {
   gameThatCompletedTier,
@@ -400,7 +400,8 @@ export async function computeLeaderboard(
   now: Date,
 ): Promise<LeaderboardResponse> {
   const season = currentSeason(now);
-  const seasonStart = new Date(`${season.startsOn}T00:00:00`);
+  // The season's bounds on the GMT+00 calendar, the same clock the countdown keeps.
+  const seasonStart = seasonStartsAt(season);
   const seasonEnd = seasonEndsAt(season);
 
   type Unranked = Omit<LeaderboardEntry, "rank">;

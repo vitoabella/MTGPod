@@ -1,0 +1,2 @@
+ALTER TABLE "pods" ADD COLUMN "time_zone" text DEFAULT 'UTC' NOT NULL;--> statement-breakpoint
+ALTER TABLE "pods" ADD CONSTRAINT "pods_time_zone_length" CHECK (char_length("pods"."time_zone") between 1 and 64);

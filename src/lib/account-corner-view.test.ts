@@ -21,6 +21,7 @@ function membership(slug: string, name: string, role: PodRole | null): PodMember
     seasonIds: [],
     skin: { accent: "gold", pattern: "grid" },
     banner: { scene: "void" },
+    timeZone: "UTC",
   };
   return { pod, role, player: null, players: [], record: null };
 }

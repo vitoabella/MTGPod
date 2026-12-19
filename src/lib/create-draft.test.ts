@@ -13,6 +13,7 @@ const CREATED: CreatePodResponse = {
     seasonIds: ["2026-09", "2026-05"],
     skin: { accent: "gold", pattern: "grid" },
     banner: { scene: "void" },
+    timeZone: "UTC",
   },
   ownerToken: "owner-token-123",
 };
