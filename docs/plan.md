@@ -42,9 +42,10 @@ are in `PRODUCT.md`, the look is in `DESIGN.md`, and the trophies are in
 - The owner can switch trophies off for the pod.
 - A pod can have several owners: the owner adds an account by its email in the
   pod settings.
-- A gallery of every award, for the developer of the app only. It exists only
-  while the app is run in development mode, at `/dev/trophies`, and players
-  never see it or reach it.
+- A gallery of every award, at `/dev/trophies`. It was for the developer of
+  the app only, while it is run in development mode. Since Phase 9, on 19
+  December 2026, it also opens to a site administrator on the live site,
+  from the Admin page; players still never reach it.
 
 ## Phase 4: The game history (done)
 
@@ -284,8 +285,8 @@ Left as they were, for the owner to decide:
 
 ## Phase 9: Site administration
 
-Status: being built, started on 19 December 2026. Steps 1 to 9 are built;
-step 10 follows below.
+Status: built, on 19 December 2026. The owner's decisions and the ten steps
+are recorded below.
 
 The site's administration stands apart from any one pod and is open to the
 site's administrators only. The owner's decisions of 19 December 2026:
@@ -439,8 +440,24 @@ The steps, in the order they are built:
      with no game, or one whose first season has no number, shows the first
      season, as before. The API now tells each name the date of its first
      game in its pod.
-10. **Viewing:** the three galleries, open to the administrator on the live
-    site.
+10. **Viewing (built):** the three galleries (every trophy and its award at
+    `/dev/trophies`, every piece of pixel art at `/dev/pixels`, and the
+    tiered board with its three climbs at `/dev/board`) are open to the
+    administrator on the live site, from the Viewing section of the Admin
+    page. The API decides who is an administrator there too. While the app
+    runs in development mode they stay open to the developer, as before.
+    Each gallery is still loaded only when its address is opened. This
+    replaces the line in Phase 3 that said the trophy gallery exists only in
+    development mode.
+
+Still left for the owner to decide, or as a later project:
+
+- Adding new choices on the site, such as a color scheme or a scene the
+  administrator draws in the browser.
+- Changing when a season starts or ends.
+- Switching animations on or off.
+- Keeping the record of requests and errors in the database.
+- A chosen set symbol for each account, in place of the rolled one.
 
 ## Later
 

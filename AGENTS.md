@@ -35,8 +35,8 @@ The project is a React web app with a separate API server and a Postgres databas
 | `bunx auth@latest migrate --yes` | Applies Better Auth table changes |
 | `bun run db:generate` then `bun run db:migrate` | Turns a change to the tables in `server/schema.ts` into a migration file, then applies it |
 | `.\setup.ps1 -Status` / `.\setup.ps1 -StopDev` | Setup progress / stop dev servers |
-| `/dev/trophies` while `bun run dev` runs | The developer's gallery of every trophy and its award. It is left out of production builds. |
-| `/dev/board` while `bun run dev` runs | The developer's gallery of the tiered Pods board, which also plays the board's three climbs with sample pods. It is left out of production builds. |
+| `bun run admin:grant <email>` | Appoints an account as the site's administrator, by the email it signed up with. `admin:revoke <email>` removes one and `admin:list` lists them. The first administrator is appointed this way; the others on the Admin page |
+| `/dev/trophies`, `/dev/pixels`, `/dev/board` | Three galleries with sample data: every trophy and its award, every piece of pixel art, and the tiered Pods board with its three climbs. In development they are open to the developer. On the live site they are open to a site administrator only, from the Admin page at `/admin` |
 
 ## Stack
 
@@ -74,12 +74,17 @@ server/              API
   index.ts           Starts the server (also serves dist/ when it exists)
   schema.ts          The database tables (Drizzle)
   store.ts           Database access for pods, players and games
+  site-store.ts      What the whole site shares: administrators, the announcement, the choices offered, fonts, icons, seasons
   scryfall.ts        The only code that calls Scryfall
   routes/            One file per group of routes
   auth.ts, ai.ts     Better Auth and model access
 drizzle/             Migration files. Never edit them by hand; run bun run db:generate.
 docs/                Longer notes, such as docs/achievements.md, the draft trophy list
 ```
+
+`shared/site.ts` holds the rules the API and the web app share for what the
+site offers: the choices that may be switched off, the fonts and icon slots,
+the seasons, and how an uploaded file is checked.
 
 ## Rules
 
