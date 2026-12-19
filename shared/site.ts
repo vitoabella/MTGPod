@@ -227,8 +227,8 @@ export function fontFormatOf(bytes: Uint8Array): FontFormat | null {
     if (start === "wOFF") return "woff";
     if (start === "OTTO") return "opentype";
     if (start === "true") return "truetype";
-    // A TrueType file opens with the version number 1.0, four zero-and-one bytes.
-    if (bytes[0] === 0 && bytes[1] === 0 && bytes[2] === 0 && bytes[3] === 1) return "truetype";
+    // A TrueType file opens with its version number, 1.0, written as 0x00010000: the bytes 00 01 00 00.
+    if (bytes[0] === 0x00 && bytes[1] === 0x01 && bytes[2] === 0x00 && bytes[3] === 0x00) return "truetype";
   }
   return null;
 }

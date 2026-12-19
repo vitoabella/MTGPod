@@ -90,8 +90,13 @@ describe("a font file, told from its first bytes", () => {
     expect(fontFormatOf(bytes("wOFFpadding"))).toBe("woff");
     expect(fontFormatOf(bytes("OTTOpadding"))).toBe("opentype");
     expect(fontFormatOf(bytes("truepadding"))).toBe("truetype");
-    // A TrueType file opens with its version number, 1.0.
-    expect(fontFormatOf(new Uint8Array([0, 0, 0, 1, 0, 10]))).toBe("truetype");
+    // A TrueType file opens with its version number, 1.0, written as the bytes 00 01 00 00.
+    // These are the first bytes of a real TrueType file (VT323-Regular.ttf).
+    expect(fontFormatOf(new Uint8Array([0x00, 0x01, 0x00, 0x00, 0x00, 0x11, 0x01, 0x00, 0x00, 0x04, 0x00, 0x10]))).toBe(
+      "truetype",
+    );
+    // The same bytes in another order are no version number that a font has.
+    expect(fontFormatOf(new Uint8Array([0, 0, 0, 1, 0, 10]))).toBeNull();
   });
 
   it("refuses anything else, including a file too short to tell", () => {
