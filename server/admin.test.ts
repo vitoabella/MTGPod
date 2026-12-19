@@ -1,8 +1,20 @@
 import { describe, expect, it, vi } from "vitest";
 
-import type { AdminResponse, AdministratorResponse, ApiError, MeResponse, SessionUser } from "../shared/api";
+import type {
+  AccessResponse,
+  AdminPodResponse,
+  AdminPodsResponse,
+  AdminResponse,
+  AdministratorResponse,
+  ApiError,
+  LeaderboardResponse,
+  MeResponse,
+  PodResponse,
+  SessionUser,
+} from "../shared/api";
 import type { Accounts } from "./accounts";
 import { createApp } from "./app";
+import { hashOwnerKey } from "./owner-key";
 import { createRequestRecord } from "./record";
 import { createMemorySiteStore } from "./site-store";
 import { createMemoryStore } from "./store-memory";
@@ -254,7 +266,7 @@ describe("the site's figures", () => {
     // Today is 16 December 2026, so the recent games are those of 2 December and 10 December.
     const body = (await response.json()) as AdminResponse;
     expect(body.statistics).toEqual({
-      pods: { all: 2, onBoard: 1, private: 1 },
+      pods: { all: 2, onBoard: 1, private: 1, hidden: 0 },
       players: 4,
       people: 3,
       games: 7,
@@ -271,7 +283,7 @@ describe("the site's figures", () => {
     const body = (await (await app.request("/api/admin", { headers: as("ada") })).json()) as AdminResponse;
 
     expect(body.statistics).toEqual({
-      pods: { all: 0, onBoard: 0, private: 0 },
+      pods: { all: 0, onBoard: 0, private: 0, hidden: 0 },
       players: 0,
       people: 0,
       games: 0,
@@ -279,6 +291,152 @@ describe("the site's figures", () => {
       recent: { games: 0, people: 0 },
       recentDays: 30,
     });
+  });
+});
+
+describe("pods, for the administrator", () => {
+  const OWNER_KEY = "the-first-pods-owner-key";
+
+  /** Two pods that each have enough games to stand on the board. */
+  async function twoRankedPods() {
+    const world = setup();
+    const first = await world.store.createPod({
+      slug: "first-pod",
+      name: "Thursday Night Pod",
+      tagline: "Games after work",
+      isPrivate: false,
+      ownerKeyHash: hashOwnerKey(OWNER_KEY),
+      players: [{ name: "Ana", commanderCardId: null }, { name: "Ben", commanderCardId: null }],
+    });
+    const second = await world.store.createPod({
+      slug: "second-pod",
+      name: "Weekend Pod",
+      tagline: null,
+      isPrivate: true,
+      ownerKeyHash: hashOwnerKey("the-second-pods-owner-key"),
+      players: [{ name: "Cyd", commanderCardId: null }, { name: "Dee", commanderCardId: null }],
+    });
+    for (const [index, pod] of [first, second].entries()) {
+      for (const day of [3, 9, 14, 21, 27]) {
+        await world.store.createGame(
+          pod.pod.id,
+          gameAt(`2026-10-${String(day).padStart(2, "0")}`, [pod.players[0]!.id, pod.players[1]!.id]),
+          null,
+        );
+      }
+      if (index === 1) await world.store.addMember(pod.pod.id, USERS.vito.id, "member");
+    }
+    await world.store.upsertMember(first.pod.id, USERS.vito.id, "owner");
+    await world.site.addAdministrator(USERS.vito.id, NOW);
+    return { ...world, first: first.pod, second: second.pod };
+  }
+
+  it("finds pods by their name and by their address, ignoring case, and shows what each holds", async () => {
+    const { app } = await twoRankedPods();
+
+    const byName = (await (await app.request("/api/admin/pods?q=night", { headers: as("vito") })).json()) as AdminPodsResponse;
+    expect(byName.pods.map((pod) => pod.slug)).toEqual(["first-pod"]);
+    expect(byName.pods[0]).toMatchObject({
+      name: "Thursday Night Pod",
+      isPrivate: false,
+      hidden: false,
+      players: 2,
+      games: 5,
+      // Games written straight to the store earn no trophies; only a saved game does.
+      trophies: 0,
+      lastPlayedOn: "2026-10-27",
+    });
+
+    const byAddress = (await (await app.request("/api/admin/pods?q=SECOND-POD", { headers: as("vito") })).json()) as AdminPodsResponse;
+    expect(byAddress.pods.map((pod) => pod.slug)).toEqual(["second-pod"]);
+
+    // With no text, every pod stands in the list, newest first.
+    const all = (await (await app.request("/api/admin/pods", { headers: as("vito") })).json()) as AdminPodsResponse;
+    expect(all.pods.map((pod) => pod.slug)).toEqual(["second-pod", "first-pod"]);
+  });
+
+  it("keeps the list and the change behind the gate", async () => {
+    const { app } = await twoRankedPods();
+
+    expect((await app.request("/api/admin/pods")).status).toBe(401);
+    expect((await app.request("/api/admin/pods", { headers: as("sam") })).status).toBe(403);
+    const patch = (headers: Record<string, string>) =>
+      app.request("/api/admin/pods/first-pod", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", ...headers },
+        body: JSON.stringify({ hidden: true }),
+      });
+    expect((await patch(as("sam"))).status).toBe(403);
+    expect(((await (await app.request("/api/leaderboard")).json()) as LeaderboardResponse).pods).toHaveLength(2);
+  });
+
+  it("hides a pod from the board and from the rarity count, leaves its own page alone, and takes it back", async () => {
+    const { app, store } = await twoRankedPods();
+    expect((await store.countPodsHoldingTrophies(5)).rankedPods).toBe(2);
+
+    const hidden = await app.request("/api/admin/pods/first-pod", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", ...as("vito") },
+      body: JSON.stringify({ hidden: true }),
+    });
+
+    expect(hidden.status).toBe(200);
+    expect(((await hidden.json()) as AdminPodResponse).pod.hidden).toBe(true);
+
+    // The board leaves the pod out, in either scope.
+    for (const scope of ["all", "season"]) {
+      const board = (await (await app.request(`/api/leaderboard?scope=${scope}`)).json()) as LeaderboardResponse;
+      expect(board.pods.map((entry) => entry.pod.slug)).toEqual(["second-pod"]);
+    }
+    expect((await store.countPodsHoldingTrophies(5)).rankedPods).toBe(1);
+
+    // The pod's own page and its games are untouched.
+    const page = await app.request("/api/pods/first-pod");
+    expect(page.status).toBe(200);
+    expect(((await page.json()) as PodResponse).pod.slug).toBe("first-pod");
+    expect((await app.request("/api/pods/first-pod/games")).status).toBe(200);
+
+    // The figures no longer count it as being on the board, and count it as hidden.
+    const admin = (await (await app.request("/api/admin", { headers: as("vito") })).json()) as AdminResponse;
+    expect(admin.statistics.pods).toEqual({ all: 2, onBoard: 1, private: 1, hidden: 1 });
+
+    // Whoever holds the owner key is told, on the pod's access, why the pod is not on the board.
+    const access = (await (await app.request("/api/pods/first-pod/access", { headers: { "x-owner-key": OWNER_KEY } })).json()) as AccessResponse;
+    expect(access.hiddenFromBoard).toBe(true);
+
+    const shown = await app.request("/api/admin/pods/first-pod", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", ...as("vito") },
+      body: JSON.stringify({ hidden: false }),
+    });
+    expect(((await shown.json()) as AdminPodResponse).pod.hidden).toBe(false);
+    expect(((await (await app.request("/api/leaderboard")).json()) as LeaderboardResponse).pods).toHaveLength(2);
+  });
+
+  it("refuses a change that does not say whether the pod is hidden, and a pod that does not exist", async () => {
+    const { app } = await twoRankedPods();
+    const patch = (slug: string, body: unknown) =>
+      app.request(`/api/admin/pods/${slug}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", ...as("vito") },
+        body: JSON.stringify(body),
+      });
+
+    expect((await patch("first-pod", {})).status).toBe(400);
+    expect((await patch("no-such-pod", { hidden: true })).status).toBe(404);
+  });
+
+  it("tells an account that its own pod is hidden, on its profile", async () => {
+    const { app, store, first } = await twoRankedPods();
+    await store.setPodHidden(first.id, true);
+
+    const me = (await (await app.request("/api/me", { headers: as("vito") })).json()) as MeResponse;
+
+    // Vito owns the first pod and is only a member of the second.
+    expect(me.pods.map((membership) => [membership.pod.slug, membership.hiddenFromBoard])).toEqual([
+      ["second-pod", false],
+      ["first-pod", true],
+    ]);
   });
 });
 

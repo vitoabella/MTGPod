@@ -11,6 +11,9 @@ import {
   type AccountIdCheckResponse,
   type AccountSettings,
   type AddAdministratorRequest,
+  type AdminPod,
+  type AdminPodResponse,
+  type AdminPodsResponse,
   type AdminResponse,
   type AdministratorResponse,
   type ApiError,
@@ -49,6 +52,7 @@ import {
   type PublicProfileResponse,
   type SaveGameRequest,
   type SaveGameResponse,
+  type SetPodHiddenRequest,
   type UpdateMySettingsRequest,
   type UpdateMySettingsResponse,
   type UpdatePlayerRequest,
@@ -595,5 +599,20 @@ export const api = {
   /** The contract names no response body for a delete; whatever comes back is ignored. */
   async removeAdministrator(userId: string, signal?: AbortSignal): Promise<void> {
     await request<unknown>(API.administrator(userId), { method: "DELETE", signal });
+  },
+
+  /** Every pod for the administrator's search, newest first. `query` matches a pod's name or its address. */
+  getAdminPods(query: string, signal?: AbortSignal): Promise<AdminPodsResponse> {
+    return request<AdminPodsResponse>(API.adminPods(query.trim() || undefined), { signal });
+  },
+
+  /** Hides a pod from the Pods board, or lets it back. Answers the pod as it stands now. */
+  async setPodHidden(slug: string, hidden: boolean, signal?: AbortSignal): Promise<AdminPod> {
+    const answer = await request<AdminPodResponse>(API.adminPod(slug), {
+      method: "PATCH",
+      body: { hidden } satisfies SetPodHiddenRequest,
+      signal,
+    });
+    return answer.pod;
   },
 };

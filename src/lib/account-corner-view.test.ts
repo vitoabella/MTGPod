@@ -24,7 +24,7 @@ function membership(slug: string, name: string, role: PodRole | null): PodMember
     skin: { accent: "gold", pattern: "grid" },
     banner: { scene: "void" },
   };
-  return { pod, role, player: null, players: [], record: null };
+  return { pod, role, player: null, players: [], record: null, hiddenFromBoard: false };
 }
 
 describe("the bar's pod control", () => {

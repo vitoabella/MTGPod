@@ -49,6 +49,12 @@ export const pods = pgTable("pods", {
   bannerScene: text("banner_scene").$type<BannerScene>().notNull().default("void"),
   /** SHA-256 hex of the owner key. The key itself is never stored. */
   ownerKeyHash: text("owner_key_hash").notNull(),
+  /**
+   * Set by the site's administrator: the pod is left out of the Pods board
+   * and out of how many pods hold each trophy. Its own page, its games and
+   * its trophies are untouched, and it returns when the mark is cleared.
+   */
+  hiddenFromLeaderboard: boolean("hidden_from_leaderboard").notNull().default(false),
   /** When trophies first began counting for this pod. Null until they are worked out. */
   trophiesStartedAt: timestamp("trophies_started_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

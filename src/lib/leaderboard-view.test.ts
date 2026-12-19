@@ -11,6 +11,7 @@ import {
   leaderboardScopeLabel,
   placeInTier,
   podsInTier,
+  podsOffTheBoard,
   tierCounts,
   tierGroups,
   tierProgressText,
@@ -133,6 +134,26 @@ describe("the board cut into tiers", () => {
     expect(yourRankedPod(BOARD, ["lgs", "deck"])?.pod.slug).toBe("lgs");
     expect(yourRankedPod(BOARD, ["mine"])).toBeNull();
     expect(yourRankedPod(BOARD, [])).toBeNull();
+  });
+
+  it("sets a pod the administrator hid apart from the pods that are not on the board yet", () => {
+    const memberships = [
+      { pod: { slug: "mine", name: "Mine" }, hiddenFromBoard: false },
+      { pod: { slug: "hidden", name: "Hidden Pod" }, hiddenFromBoard: true },
+      { pod: { slug: "young", name: "Young Pod" }, hiddenFromBoard: false },
+    ];
+
+    expect(podsOffTheBoard(memberships, new Set(["mine"]))).toEqual({
+      hidden: ["Hidden Pod"],
+      notYet: ["Young Pod"],
+    });
+    // A pod is named only when it is off the board; which group is decided by the hidden mark.
+    expect(podsOffTheBoard(memberships, new Set(["hidden"]))).toEqual({
+      hidden: [],
+      notYet: ["Mine", "Young Pod"],
+    });
+    expect(podsOffTheBoard(memberships, new Set(["mine", "hidden", "young"]))).toEqual({ hidden: [], notYet: [] });
+    expect(podsOffTheBoard([], new Set())).toEqual({ hidden: [], notYet: [] });
   });
 
   it("says how many points remain to the next tier, or that the top tier is reached", () => {

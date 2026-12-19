@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 
 import { createAiRoutes, type GenerateText } from "./routes/ai";
-import { createAdminRoutes } from "./routes/admin";
+import { createAdminPodRoutes, createAdminRoutes } from "./routes/admin";
 import { createClaimRoutes } from "./routes/claims";
 import { createCommanderRoutes } from "./routes/commanders";
 import { createGameRoutes } from "./routes/games";
@@ -94,6 +94,7 @@ export function createApp({
     app.route("/api", createTrophyRoutes(deps));
     app.route("/api", createLeaderboardRoutes(deps));
     app.route("/api", createAdminRoutes(deps));
+    app.route("/api", createAdminPodRoutes(deps));
   }
 
   if (auth) {

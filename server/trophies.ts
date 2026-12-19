@@ -407,6 +407,8 @@ export async function computeLeaderboard(
   const rows: Unranked[] = [];
 
   for (const podInput of await store.listPods()) {
+    // A pod the site's administrator hides is left off the board, in either scope.
+    if (podInput.hiddenFromLeaderboard) continue;
     const pod = await ensureTrophiesStarted(store, podInput, now);
     const games = await store.listGames(pod.id);
     if (games.length < LIMITS.rankedPodGames) continue;

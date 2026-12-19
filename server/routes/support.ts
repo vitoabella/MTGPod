@@ -134,6 +134,8 @@ export function accessFor(pod: StoredPod, caller: Caller): PodAccess {
     role: caller.role,
     user: caller.user,
     playerId: caller.playerId,
+    // Only an owner is told that the pod is hidden, on the pod's settings.
+    hiddenFromBoard: isOwner && pod.hiddenFromLeaderboard,
   };
 }
 

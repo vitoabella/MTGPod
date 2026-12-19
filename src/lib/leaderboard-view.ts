@@ -113,6 +113,24 @@ export function yourRankedPod(pods: readonly LeaderboardEntry[], yourSlugs: read
   return null;
 }
 
+/**
+ * The names of the account's pods that are not on the board, in two groups:
+ * those the site's administrator has hidden, which are said apart so their
+ * owner is not told they are "not on the board yet", and all the others.
+ */
+export function podsOffTheBoard(
+  memberships: readonly { pod: { slug: string; name: string }; hiddenFromBoard: boolean }[],
+  onBoard: ReadonlySet<string>,
+): { hidden: string[]; notYet: string[] } {
+  const hidden: string[] = [];
+  const notYet: string[] = [];
+  for (const membership of memberships) {
+    if (onBoard.has(membership.pod.slug)) continue;
+    (membership.hiddenFromBoard ? hidden : notYet).push(membership.pod.name);
+  }
+  return { hidden, notYet };
+}
+
 /** What stands under a pod's tier bar: "60 points to Tier 6 · Deck Techs", or "Top tier". */
 export function tierProgressText(points: number): string {
   const progress = podTierProgress(points);

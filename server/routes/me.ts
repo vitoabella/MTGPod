@@ -81,6 +81,7 @@ export function createMeRoutes(deps: RouteDeps) {
               ),
             )
           : null,
+        hiddenFromBoard: pod.hiddenFromLeaderboard,
       });
     }
 

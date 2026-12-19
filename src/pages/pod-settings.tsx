@@ -602,6 +602,12 @@ export function PodSettingsPage() {
         <p className="mt-2 text-[15px] text-ink-soft">
           {pod.isPrivate ? "This pod is private." : "This pod is public."}
         </p>
+        {access?.hiddenFromBoard ? (
+          <p role="status" className="mt-4 border-2 border-border p-3 text-[15px] leading-snug text-ink-soft">
+            The site&rsquo;s administrator has hidden this pod from the Pods board. Its page, its games and its trophies
+            are untouched, and it returns to the board when they show it again.
+          </p>
+        ) : null}
 
         <div className="mt-8 space-y-8">
           <section aria-labelledby="details-heading">

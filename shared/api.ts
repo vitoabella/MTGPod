@@ -477,6 +477,11 @@ export type PodAccess = {
   user: SessionUser | null;
   /** The roster name this account has claimed in this pod, or null. */
   playerId: string | null;
+  /**
+   * True when the site's administrator has hidden this pod from the Pods
+   * board. Said to the pod's owners only, so they know why it is not there.
+   */
+  hiddenFromBoard: boolean;
 };
 
 export type PlayerInput = {
@@ -680,6 +685,8 @@ export type PodMembership = {
   players: PlayerSummary[];
   /** The claimed name's record over every season in this pod. Null when the account has no name there. */
   record: PlayerRecord | null;
+  /** True when the site's administrator has hidden this pod from the Pods board. */
+  hiddenFromBoard: boolean;
 };
 
 /** The signed-in visitor's profile: who they are, their character, their record over every pod, and their pods. */
@@ -826,6 +833,39 @@ export type AdministratorResponse = {
   administrator: Administrator;
 };
 
+/** A pod as the site's administrator sees it in the list of every pod. */
+export type AdminPod = {
+  slug: string;
+  name: string;
+  tagline: string | null;
+  isPrivate: boolean;
+  /** True when the pod is hidden from the Pods board. */
+  hidden: boolean;
+  /** Names on the roster. */
+  players: number;
+  games: number;
+  /** Trophies the pod and its players hold. */
+  trophies: number;
+  createdAt: string;
+  /** The date of the newest game, or null when the pod has none. */
+  lastPlayedOn: string | null;
+};
+
+/** The pods that match an administrator's search, newest first. */
+export type AdminPodsResponse = {
+  pods: AdminPod[];
+};
+
+/** A SetPodHiddenRequest: whether the pod stands on the Pods board. */
+export type SetPodHiddenRequest = {
+  hidden: boolean;
+};
+
+/** The pod after the administrator hid it or let it back on the board. */
+export type AdminPodResponse = {
+  pod: AdminPod;
+};
+
 /** How many days the site's recent figures cover. */
 export const RECENT_DAYS = 30;
 
@@ -852,6 +892,8 @@ export type SiteCounts = {
     /** With at least `LIMITS.rankedPodGames` recorded games, so they stand on the Pods board. */
     onBoard: number;
     private: number;
+    /** Hidden from the Pods board by the site's administrator. */
+    hidden: number;
   };
   /** Names on every roster, claimed or not. */
   players: number;
@@ -1094,4 +1136,8 @@ export const API = {
   administrators: () => `${API.admin()}/administrators`,
   /** `administrator(userId)` answers DELETE, which removes the administrator. */
   administrator: (userId: string) => `${API.administrators()}/${encodeURIComponent(userId)}`,
+  /** Every pod for the administrator's search (`AdminPodsResponse`); `q` matches a pod's name or its address. */
+  adminPods: (query?: string) => `/api/admin/pods${query ? `?q=${encodeURIComponent(query)}` : ""}`,
+  /** `adminPod(slug)` answers PATCH (`SetPodHiddenRequest`) with `AdminPodResponse`. */
+  adminPod: (slug: string) => `/api/admin/pods/${encodeURIComponent(slug)}`,
 } as const;

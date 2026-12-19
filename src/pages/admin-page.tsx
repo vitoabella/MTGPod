@@ -12,6 +12,7 @@ import { Link } from "react-router";
 
 import { AdministratorsSection } from "@/components/admin/administrators-section";
 import { OverviewSection } from "@/components/admin/overview-section";
+import { PodsSection } from "@/components/admin/pods-section";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { SectionPill } from "@/components/section-pill";
 import { ErrorPanel, LoadingPanel } from "@/components/status-panels";
@@ -165,6 +166,8 @@ export function AdminPage() {
         </p>
 
         <OverviewSection statistics={admin.statistics} health={admin.health} />
+
+        <PodsSection />
 
         <AdministratorsSection admin={admin} onReload={readAgain} />
       </main>

@@ -284,7 +284,7 @@ Left as they were, for the owner to decide:
 
 ## Phase 9: Site administration
 
-Status: being built, started on 19 December 2026. Steps 1 to 3 are built;
+Status: being built, started on 19 December 2026. Steps 1 to 4 are built;
 the other steps follow in the order below.
 
 The site's administration stands apart from any one pod and is open to the
@@ -344,8 +344,17 @@ The steps, in the order they are built:
    server has been up, the facts of the health check (the server, the
    database and the model), the last hour's requests by outcome, the average
    answer, the five slowest requests and the latest errors.
-4. **Pods:** finding any pod by its name or its address, opening its page, and
-   hiding it from the Pods board.
+4. **Pods (built):** the Pods section of the Admin page lists every pod,
+   newest first, and finds one by a piece of its name or its address. Each
+   row shows what the pod is and what it holds, opens the pod's page, and
+   hides the pod from the board or lets it back. A hidden pod (the column
+   `hidden_from_leaderboard` of the pods table) is left out of the Pods board
+   in either scope and out of how many pods hold each trophy. Its own page,
+   its games and its trophies are untouched. Hiding is the only power the
+   administrator has over a pod: a private pod stays private, and its games
+   and its settings stay with its owners. The pod's owners are told why it is
+   not on the board: the strip above the board says the pod is hidden by the
+   site's administrator, and the pod's settings say the same to an owner.
 5. **Announcements.**
 6. **The choices pods and accounts make:** color schemes, backgrounds, places,
    bodies, hair styles, skins and trophies.

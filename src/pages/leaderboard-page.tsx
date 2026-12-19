@@ -22,6 +22,7 @@ import {
   leaderboardEmptyNote,
   leaderboardScopeLabel,
   podsInTier,
+  podsOffTheBoard,
   tierCounts,
   yourRankedPod,
   type LeaderboardScope,
@@ -135,10 +136,10 @@ export function LeaderboardPage() {
   const yourSlugSet = useMemo(() => new Set(yourSlugs), [yourSlugs]);
   const yourEntry = useMemo(() => yourRankedPod(pods, yourSlugs), [pods, yourSlugs]);
   const yourTier = yourEntry ? podTierFor(yourEntry.points).tier : null;
-  const unrankedNames = useMemo(() => {
-    const onBoard = new Set(pods.map((entry) => entry.pod.slug));
-    return (me?.pods ?? []).filter((membership) => !onBoard.has(membership.pod.slug)).map((membership) => membership.pod.name);
-  }, [me, pods]);
+  const offTheBoard = useMemo(
+    () => podsOffTheBoard(me?.pods ?? [], new Set(pods.map((entry) => entry.pod.slug))),
+    [me, pods],
+  );
 
   const counts = useMemo(() => tierCounts(pods), [pods]);
   const presentTiers = useMemo(() => new Set(counts.map(({ tier }) => tier.tier)), [counts]);
@@ -218,7 +219,9 @@ export function LeaderboardPage() {
           <p className="text-[15px] text-ink-soft">{seasonText}</p>
         </div>
 
-        {signedIn && me ? <YourPodStrip entry={yourEntry} board={pods} unrankedNames={unrankedNames} /> : null}
+        {signedIn && me ? (
+          <YourPodStrip entry={yourEntry} board={pods} hiddenNames={offTheBoard.hidden} unrankedNames={offTheBoard.notYet} />
+        ) : null}
 
         {pods.length > 0 ? (
           <div className="mt-6">

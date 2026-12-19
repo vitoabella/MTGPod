@@ -709,3 +709,12 @@ export function validateAddAdministratorInput(body: unknown): Validation<{ email
   }
   return { ok: true, value: { email } };
 }
+
+/** A SetPodHiddenRequest: whether the site's administrator hides a pod from the Pods board. */
+export function validateSetPodHiddenInput(body: unknown): Validation<{ hidden: boolean }> {
+  if (!isRecord(body)) return { ok: false, fields: { body: "Send a JSON object." } };
+  if (typeof body.hidden !== "boolean") {
+    return { ok: false, fields: { hidden: "Say whether the pod is hidden from the board." } };
+  }
+  return { ok: true, value: { hidden: body.hidden } };
+}

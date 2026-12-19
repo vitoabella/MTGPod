@@ -1,12 +1,16 @@
 import { Hono } from "hono";
 
 import type {
+  AdminPod,
+  AdminPodResponse,
+  AdminPodsResponse,
   AdminResponse,
   Administrator,
   AdministratorResponse,
 } from "../../shared/api";
 import { LIMITS, RECENT_DAYS, isoDateDaysBefore } from "../../shared/api";
-import { validateAddAdministratorInput } from "../validation";
+import type { StoredPod } from "../store";
+import { validateAddAdministratorInput, validateSetPodHiddenInput } from "../validation";
 import { healthFacts } from "./health";
 import {
   conflict,
@@ -15,6 +19,7 @@ import {
   localToday,
   notAllowed,
   notFound,
+  podForSlug,
   readJson,
   siteAdminFor,
   type RouteDeps,
@@ -121,6 +126,70 @@ export function createAdminRoutes(deps: RouteDeps) {
     if (!removed) return notFound(c);
 
     return c.body(null, 204);
+  });
+
+  return app;
+}
+
+/**
+ * The pods of the whole site for the administrator: finding any pod by its
+ * name or its address, and hiding one from the Pods board. Hiding is the only
+ * power the administrator has over a pod: its games and its settings stay
+ * with its owners, and a private pod stays private.
+ */
+export function createAdminPodRoutes(deps: RouteDeps) {
+  const app = new Hono();
+
+  /** A pod as the list shows it: what it is, and how much it holds. */
+  async function podView(pod: StoredPod): Promise<AdminPod> {
+    const [roster, games, awards] = await Promise.all([
+      deps.store.listPlayers(pod.id),
+      deps.store.listGames(pod.id),
+      deps.store.listAwards(pod.id),
+    ]);
+    return {
+      slug: pod.slug,
+      name: pod.name,
+      tagline: pod.tagline,
+      isPrivate: pod.isPrivate,
+      hidden: pod.hiddenFromLeaderboard,
+      players: roster.length,
+      games: games.length,
+      trophies: awards.length,
+      createdAt: pod.createdAt.toISOString(),
+      lastPlayedOn: games.reduce((newest, game) => (game.playedOn > newest ? game.playedOn : newest), "") || null,
+    };
+  }
+
+  app.get("/admin/pods", async (c) => {
+    const admin = await siteAdminFor(c, deps);
+    if ("denied" in admin) return admin.denied;
+
+    const query = (c.req.query("q") ?? "").trim();
+    if (query.length > LIMITS.podName) {
+      return invalid(c, { q: `Use at most ${LIMITS.podName} characters.` });
+    }
+    // With no text, the newest pods stand in the list.
+    const pods = query ? await deps.store.searchPods(query) : (await deps.store.listPods()).slice(0, 50);
+    const body: AdminPodsResponse = { pods: await Promise.all(pods.map(podView)) };
+    return c.json(body);
+  });
+
+  app.patch("/admin/pods/:slug", async (c) => {
+    const admin = await siteAdminFor(c, deps);
+    if ("denied" in admin) return admin.denied;
+
+    const draft = validateSetPodHiddenInput(await readJson(c));
+    if (!draft.ok) return invalid(c, draft.fields);
+
+    const pod = await podForSlug(deps.store, c.req.param("slug"));
+    if (!pod) return notFound(c);
+
+    const changed = await deps.store.setPodHidden(pod.id, draft.value.hidden);
+    if (!changed) return notFound(c);
+
+    const body: AdminPodResponse = { pod: await podView(changed) };
+    return c.json(body);
   });
 
   return app;

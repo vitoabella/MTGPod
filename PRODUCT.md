@@ -57,7 +57,7 @@ Not decided. No mechanism or claim has been chosen that sets MTGPod apart from o
 - Every player's name on a pod's page stands beside a portrait of their character. A name nobody has claimed shows a dark silhouette with a question mark. In Most paired the two players' characters stand side by side in the pod's own scene, and in the trophy room each character stands at the end of their shelf.
 - All pixel art is drawn from one palette of 64 colors and is shown at one pixel size (2 CSS px), or a whole multiple of it for the banner and the pod's own trophies. Nothing pixel art is scaled by a fraction, so no picture has uneven pixels.
 - Several pods use the same app, and each pod keeps its own games.
-- The site has administrators: the accounts on the app's own list of administrators. The first is appointed from the command line, because nobody is on the site yet to appoint them, and the others on the Admin page. Only an administrator may open that page, where they keep what the whole site shares and no one pod owns.
+- The site has administrators: the accounts on the app's own list of administrators. The first is appointed from the command line, because nobody is on the site yet to appoint them, and the others on the Admin page. Only an administrator may open that page, where they keep what the whole site shares and no one pod owns. An administrator may hide a pod from the Pods board; its own page, its games and its trophies stay as they are, and the pod's owners are told why it is not on the board.
 
 ## Capabilities and Constraints
 

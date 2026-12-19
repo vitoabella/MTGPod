@@ -262,6 +262,7 @@ const fullAccess = (overrides: Partial<AccessResponse> = {}): AccessResponse => 
   role: null,
   user: null,
   playerId: null,
+  hiddenFromBoard: false,
   ...overrides,
 });
 
