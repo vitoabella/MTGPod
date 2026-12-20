@@ -14,9 +14,8 @@ import {
 import type { PodMembership, PodRole, PodSummary } from "@shared/api";
 
 /** A pod on the account's list: only the parts the corner reads are filled in. */
-function membership(slug: string, name: string, role: PodRole | null): PodMembership {
+function membership(name: string, role: PodRole | null): PodMembership {
   const pod: PodSummary = {
-    slug,
     name,
     tagline: null,
     isPrivate: false,
@@ -24,13 +23,14 @@ function membership(slug: string, name: string, role: PodRole | null): PodMember
     skin: { accent: "gold", pattern: "grid" },
     banner: { scene: "void" },
     timeZone: "UTC",
+    deletion: null,
   };
   return { pod, role, player: null, players: [], record: null, hiddenFromBoard: false };
 }
 
 describe("the bar's pod control", () => {
   it("offers My Pods, at the profile's pods section, once the account has a pod", () => {
-    expect(podBarAction([membership("a-pod", "A Pod", "owner")])).toEqual({
+    expect(podBarAction([membership("A_Pod#Pod", "owner")])).toEqual({
       kind: "pods",
       label: "My Pods",
       to: PROFILE_PODS_PATH,
@@ -51,22 +51,19 @@ describe("the bar's pod control", () => {
 
 describe("the My Pods dropdown", () => {
   it("lists the account's pods in the order the API gives them, each linking to its page", () => {
-    const entries = podMenuEntries([
-      membership("new-pod", "New Pod", "owner"),
-      membership("old-pod", "Old Pod", null),
-    ]);
+    const entries = podMenuEntries([membership("New_Pod#Pod", "owner"), membership("Old_Pod#Pod", null)]);
 
-    expect(entries.map((entry) => entry.name)).toEqual(["New Pod", "Old Pod"]);
-    expect(entries[0]?.to).toBe("/p/new-pod");
-    expect(entries[1]?.to).toBe("/p/old-pod");
+    expect(entries.map((entry) => entry.name)).toEqual(["New_Pod#Pod", "Old_Pod#Pod"]);
+    expect(entries[0]?.to).toBe("/New_Pod%23Pod");
+    expect(entries[1]?.to).toBe("/Old_Pod%23Pod");
   });
 
   it("says the role quietly where the list knows one, and nothing where it has none", () => {
     const entries = podMenuEntries([
-      membership("a", "A", "owner"),
-      membership("b", "B", "recorder"),
-      membership("c", "C", "member"),
-      membership("d", "D", null),
+      membership("A#Pod", "owner"),
+      membership("B#Pod", "recorder"),
+      membership("C#Pod", "member"),
+      membership("D#Pod", null),
     ]);
 
     expect(entries.map((entry) => entry.role)).toEqual(["Owner", "Recorder", "Member", null]);

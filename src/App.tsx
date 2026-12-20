@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, type ReactNode } from "react";
-import { BrowserRouter, Route, Routes, useLocation, useNavigate } from "react-router";
+import { BrowserRouter, Route, Routes, useLocation, useNavigate, useParams } from "react-router";
 
 import { adoptClaimTokenFromLocation } from "@/lib/claim-token";
 import { RequireSiteAdmin } from "@/components/admin-gate";
@@ -7,6 +7,7 @@ import { RequireIdentity } from "@/components/identity-gate";
 import { AccountSettingsPage } from "@/pages/account-settings-page";
 import { AdminPage } from "@/pages/admin-page";
 import { ClaimPage } from "@/pages/claim-page";
+import { ComingSoonPage } from "@/pages/coming-soon";
 import { CreatePodPage } from "@/pages/create-pod";
 import { DemoPage } from "@/pages/demo-page";
 import { DemoPlayerPage } from "@/pages/demo-player-page";
@@ -25,6 +26,9 @@ import { PublicProfilePage } from "@/pages/public-profile-page";
 import { SignInPage } from "@/pages/sign-in";
 import { SignUpPage } from "@/pages/sign-up";
 import { WelcomePage } from "@/pages/welcome";
+import { podNameForStorage, podNameProblem } from "@shared/pod-name";
+import { podPath } from "@/lib/pod-view";
+import { MINI_GAMES_PATH, REPORT_SUGGEST_PATH } from "@/lib/site-nav";
 
 /**
  * The three galleries are developer tools: every trophy and its award, every
@@ -76,6 +80,33 @@ function ClaimLinkAdoption() {
   return null;
 }
 
+/**
+ * A pod's page, opened at `/<pod name>`. The first segment of the address
+ * must be a pod's name; another address, or a malformed one, is not a pod
+ * page, so the visitor gets the site's own "nothing lives here" screen
+ * instead of a pod page that could never load. A name typed with spaces is
+ * sent on, once, to the address where the pod lives, with its underscores.
+ */
+function PodRoute({ children }: { children: ReactNode }) {
+  const params = useParams<{ podName: string }>();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const typed = params.podName ?? "";
+  const kept = podNameForStorage(typed);
+  const valid = kept !== null && podNameProblem(kept) === undefined;
+
+  useEffect(() => {
+    if (!valid || kept === null || kept === typed) return;
+    const rest = location.pathname.split("/").slice(2).join("/").replace(/\/$/, "");
+    navigate(`${podPath(kept)}${rest ? `/${rest}` : ""}${location.search}${location.hash}`, { replace: true });
+  }, [valid, kept, typed, location.pathname, location.search, location.hash, navigate]);
+
+  if (!valid) return <NotFoundPage />;
+  // While the address is being corrected, nothing of the pod is drawn under the wrong name.
+  if (kept !== typed) return null;
+  return children;
+}
+
 function App() {
   return (
     <BrowserRouter>
@@ -85,6 +116,9 @@ function App() {
         <Route path="/" element={<HomePage />} />
         <Route path="/create" element={<CreatePodPage />} />
         <Route path="/leaderboard" element={<LeaderboardPage />} />
+        {/* Two screens the top bar names for an account before they are built. Each says what will stand there, and that it is not open yet. */}
+        <Route path={MINI_GAMES_PATH} element={<ComingSoonPage />} />
+        <Route path={REPORT_SUGGEST_PATH} element={<ComingSoonPage />} />
         <Route path="/signin" element={<SignInPage />} />
         <Route path="/signup" element={<SignUpPage />} />
         <Route path="/welcome" element={<WelcomePage />} />
@@ -109,18 +143,21 @@ function App() {
         />
         {/* The site's administration. The API decides who is an administrator, and the page shows nothing to anyone else. */}
         <Route path="/admin" element={<AdminPage />} />
-        <Route path="/p/:slug/settings" element={<PodSettingsPage />} />
-        <Route path="/p/:slug/stats" element={<PodStatsPage />} />
+        {/* A pod lives at its name: /<pod name>, with the # of the name written as %23 in the address. */}
+        <Route path="/:podName/settings" element={<PodRoute><PodSettingsPage /></PodRoute>} />
+        <Route path="/:podName/stats" element={<PodRoute><PodStatsPage /></PodRoute>} />
         <Route
-          path="/p/:slug/players/:playerId/claim"
+          path="/:podName/players/:playerId/claim"
           element={
-            <RequireIdentity>
-              <ClaimPage />
-            </RequireIdentity>
+            <PodRoute>
+              <RequireIdentity>
+                <ClaimPage />
+              </RequireIdentity>
+            </PodRoute>
           }
         />
-        <Route path="/p/:slug/players/:playerId" element={<PlayerPage />} />
-        <Route path="/p/:slug" element={<PodPage />} />
+        <Route path="/:podName/players/:playerId" element={<PodRoute><PlayerPage /></PodRoute>} />
+        <Route path="/:podName" element={<PodRoute><PodPage /></PodRoute>} />
         <Route path="/demo" element={<DemoPage />} />
         <Route path="/demo/stats" element={<DemoStatsPage />} />
         <Route path="/demo/u/:displayName/:hashtag" element={<DemoProfilePage />} />

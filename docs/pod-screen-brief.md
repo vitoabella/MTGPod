@@ -231,7 +231,7 @@ look different from the rest of the page.
 
 ## 8. The statistics page
 
-A separate page, `/p/:slug/stats`, for the detailed tables. The demo has its
+A separate page, `/<pod name>/stats`, for the detailed tables. The demo has its
 own at `/demo/stats`.
 
 - Each season: games, game nights, different winners, average turn and average
@@ -260,7 +260,7 @@ The web app and the API share `shared/`, so that changes first.
   numbers only. It names no date of play, so a private pod gives away nothing
   its standings do not already give.
 - **The API:**
-  - `GET /api/pods/:slug/overview`, public, like the statistics.
+  - `GET /api/pods/:name/overview`, public, like the statistics.
   - One grouped count for how many pods hold each trophy. The data store
     interface grows one method for it, in both the real and the in-memory
     store.

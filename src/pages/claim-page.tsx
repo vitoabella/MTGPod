@@ -5,6 +5,7 @@ import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { ErrorPanel, LoadingPanel, MissingScreen } from "@/components/status-panels";
 import { Button } from "@/components/ui/button";
 import { api, isApiRequestError, messageForError } from "@/lib/api";
+import { refreshAccountSummary } from "@/lib/account-summary";
 import { authHref } from "@/lib/auth-validation";
 import { useSession } from "@/lib/auth-client";
 import {
@@ -27,19 +28,19 @@ const FIELD_ERROR = "border-2 border-destructive px-2 py-1.5 text-[15px] leading
 const PANEL = "border-2 border-foreground p-5";
 
 /** The stored token, or the fragment when storage refused it and it is still in the address. */
-function tokenForThisPage(slug: string, playerId: string): string | null {
-  const stored = readClaimTokenForPage(slug, playerId);
+function tokenForThisPage(podName: string, playerId: string): string | null {
+  const stored = readClaimTokenForPage(podName, playerId);
   if (stored) return stored;
   return typeof window === "undefined" ? null : readClaimToken(window.location.hash);
 }
 
 export function ClaimPage() {
-  const params = useParams<{ slug: string; playerId: string }>();
-  const slug = params.slug ?? "";
+  const params = useParams<{ podName: string; playerId: string }>();
+  const podName = params.podName ?? "";
   const playerId = params.playerId ?? "";
   const { data: session, isPending: sessionPending } = useSession();
 
-  const [token, setToken] = useState<string | null>(() => tokenForThisPage(slug, playerId));
+  const [token, setToken] = useState<string | null>(() => tokenForThisPage(podName, playerId));
   const [status, setStatus] = useState<ClaimStatus>(token ? "loading" : "noToken");
   const [pageError, setPageError] = useState("");
   const [claimInfo, setClaimInfo] = useState<ClaimStatusResponse | null>(null);
@@ -55,13 +56,13 @@ export function ClaimPage() {
   useEffect(() => {
     function adopt() {
       adoptClaimTokenFromLocation();
-      setToken(tokenForThisPage(slug, playerId));
+      setToken(tokenForThisPage(podName, playerId));
       setClaimError(null);
     }
     adopt();
     window.addEventListener("hashchange", adopt);
     return () => window.removeEventListener("hashchange", adopt);
-  }, [slug, playerId]);
+  }, [podName, playerId]);
 
   useEffect(() => {
     if (!token) {
@@ -74,24 +75,24 @@ export function ClaimPage() {
 
     (async () => {
       try {
-        const response = await api.getClaimStatus(slug, playerId, token, controller.signal);
+        const response = await api.getClaimStatus(podName, playerId, token, controller.signal);
         if (controller.signal.aborted) return;
         setClaimInfo(response);
         setPlayerName(response.player.name);
         setStatus("ready");
         // A link that has been used is spent; do not keep it in the tab.
-        if (response.claimed) forgetClaimToken(slug, playerId);
+        if (response.claimed) forgetClaimToken(podName, playerId);
       } catch (error) {
         if (controller.signal.aborted) return;
         if (isApiRequestError(error) && (error.code === "invalid_claim_link" || error.code === "not_found")) {
-          forgetClaimToken(slug, playerId);
+          forgetClaimToken(podName, playerId);
           setStatus("invalid");
           return;
         }
         if (isApiRequestError(error) && error.code === "sign_in_required") {
           // The status may be owner-only; the public player page still names the roster entry.
           try {
-            const stats = await api.getPlayerStats(slug, playerId, controller.signal);
+            const stats = await api.getPlayerStats(podName, playerId, controller.signal);
             if (controller.signal.aborted) return;
             setPlayerName(stats.stats.player.name);
             setStatus("ready");
@@ -108,19 +109,21 @@ export function ClaimPage() {
     })();
 
     return () => controller.abort();
-  }, [token, slug, playerId, reload]);
+  }, [token, podName, playerId, reload]);
 
   async function claimName() {
     if (!token || claiming) return;
     setClaiming(true);
     setClaimError(null);
     try {
-      await api.claimPlayer(slug, playerId, token);
-      forgetClaimToken(slug, playerId);
+      await api.claimPlayer(podName, playerId, token);
+      forgetClaimToken(podName, playerId);
+      // The top bar's list of the account's pods is read again, as the account now has a name in this pod.
+      void refreshAccountSummary();
       setClaimedNow(true);
     } catch (error) {
       if (isApiRequestError(error) && (error.code === "invalid_claim_link" || error.code === "not_found")) {
-        forgetClaimToken(slug, playerId);
+        forgetClaimToken(podName, playerId);
         setStatus("invalid");
         return;
       }
@@ -135,7 +138,7 @@ export function ClaimPage() {
 
   const backToPod = (
     <Button variant="pixel-outline" size="lg" className="h-11 px-3 md:h-10" asChild>
-      <Link to={podPath(slug)}>Back to pod</Link>
+      <Link to={podPath(podName)}>Back to pod</Link>
     </Button>
   );
 
@@ -152,10 +155,10 @@ export function ClaimPage() {
             </p>
             <div className="mt-4 flex flex-wrap gap-3">
               <Button variant="pixel" size="lg" className="h-11 px-4 md:h-10" asChild>
-                <Link to={playerPagePath(slug, playerId)}>Open the player page</Link>
+                <Link to={playerPagePath(podName, playerId)}>Open the player page</Link>
               </Button>
               <Button variant="pixel-outline" size="lg" className="h-11 px-4 md:h-10" asChild>
-                <Link to={podPath(slug)}>Back to the pod</Link>
+                <Link to={podPath(podName)}>Back to the pod</Link>
               </Button>
             </div>
           </div>
@@ -175,7 +178,7 @@ export function ClaimPage() {
           given, exactly as it arrived.
         </p>
         <p>
-          <Link to={playerPagePath(slug, playerId)} className="underline underline-offset-4 hover:text-foreground">
+          <Link to={playerPagePath(podName, playerId)} className="underline underline-offset-4 hover:text-foreground">
             Open the player page
           </Link>{" "}
           to see this name on the roster.
@@ -208,7 +211,7 @@ export function ClaimPage() {
   const claimedBySomeoneElse = Boolean(claimInfo?.claimed) && !claimedByYou;
   const displayName = playerName ?? claimInfo?.player.name ?? "this name";
   // A claimed name leads to its account's public profile; an unclaimed one to the pod's page.
-  const claimHref = publicProfilePathForPlayer(claimInfo?.player) ?? playerPagePath(slug, playerId);
+  const claimHref = publicProfilePathForPlayer(claimInfo?.player) ?? playerPagePath(podName, playerId);
 
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground">
@@ -274,10 +277,10 @@ export function ClaimPage() {
               </p>
               <div className="flex flex-wrap gap-3">
                 <Button variant="pixel" size="lg" className="h-11 px-4 md:h-10" asChild>
-                  <Link to={authHref("signin", claimPagePath(slug, playerId))}>Sign in</Link>
+                  <Link to={authHref("signin", claimPagePath(podName, playerId))}>Sign in</Link>
                 </Button>
                 <Button variant="pixel-outline" size="lg" className="h-11 px-4 md:h-10" asChild>
-                  <Link to={authHref("signup", claimPagePath(slug, playerId))}>Create an account</Link>
+                  <Link to={authHref("signup", claimPagePath(podName, playerId))}>Create an account</Link>
                 </Button>
               </div>
             </div>

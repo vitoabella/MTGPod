@@ -13,8 +13,10 @@ import {
   computeWinRuns,
   recordOf,
   topPartners,
+  trophiesEarnedIn,
   wilsonScore,
 } from "./stats";
+import { seasonById } from "./season";
 
 const card = (id: string, name: string): CommanderCard => ({
   id,
@@ -34,10 +36,10 @@ const KRENKO = card("krenko", "Krenko, Mob Boss");
 const ATRAXA = card("atraxa", "Atraxa, Praetors' Voice");
 const EDGAR = card("edgar", "Edgar Markov");
 
-const alex: PlayerSummary = { id: "alex", name: "Alex", commander: EDGAR, claimed: false, tagline: null, accent: null, card: null, progress: null };
-const sam: PlayerSummary = { id: "sam", name: "Sam", commander: KRENKO, claimed: true, tagline: null, accent: null, card: null, progress: null };
-const priya: PlayerSummary = { id: "priya", name: "Priya", commander: ATRAXA, claimed: false, tagline: null, accent: null, card: null, progress: null };
-const maya: PlayerSummary = { id: "maya", name: "Maya", commander: null, claimed: false, tagline: null, accent: null, card: null, progress: null };
+const alex: PlayerSummary = { id: "alex", name: "Alex", commander: EDGAR, decks: [], claimed: false, tagline: null, accent: null, card: null, progress: null };
+const sam: PlayerSummary = { id: "sam", name: "Sam", commander: KRENKO, decks: [], claimed: true, tagline: null, accent: null, card: null, progress: null };
+const priya: PlayerSummary = { id: "priya", name: "Priya", commander: ATRAXA, decks: [], claimed: false, tagline: null, accent: null, card: null, progress: null };
+const maya: PlayerSummary = { id: "maya", name: "Maya", commander: null, decks: [], claimed: false, tagline: null, accent: null, card: null, progress: null };
 const players = [alex, sam, priya, maya];
 
 function game(
@@ -593,6 +595,42 @@ describe("computePodOverview", () => {
     expect(computePodOverview({ players, games: [], trophies }).rarestTrophies).toMatchObject([
       { trophyId: "rule-0" },
     ]);
+  });
+});
+
+describe("trophiesEarnedIn", () => {
+  const trophies = {
+    awards: [
+      award("rule-0", 0, 100),
+      { ...award("first-win", 0, 100), owner: "player" as const, playerId: "sam", earnedAt: "2026-06-15T00:00:00.000Z" },
+      { ...award("saga", 0, 200), earnedAt: "2026-05-01T00:00:00.000Z" },
+      { ...award("grinder", 0, 300), earnedAt: "2026-09-01T00:00:00.000Z" },
+    ],
+    points: { pod: 700, players: { sam: 100 } },
+    rarity: { rankedPods: 14, podsByTrophy: { "rule-0": 14 } },
+  };
+
+  it("keeps the trophies first earned inside the season, with the points they count for now", () => {
+    const season = seasonById("2026-05");
+
+    expect(trophiesEarnedIn(trophies, season)).toEqual({
+      // The season opens on 1 May and closes before 1 September at midnight GMT+00.
+      awards: [trophies.awards[1], trophies.awards[2]],
+      points: { pod: 300, players: { sam: 100 } },
+      rarity: trophies.rarity,
+    });
+  });
+
+  it("leaves a season without a trophy empty, and never touches the whole history's figures", () => {
+    const empty = trophiesEarnedIn(trophies, seasonById("2026-01"));
+
+    expect(empty).toEqual({
+      awards: [],
+      points: { pod: 0, players: {} },
+      rarity: trophies.rarity,
+    });
+    expect(trophies.points.pod).toBe(700);
+    expect(trophies.awards).toHaveLength(4);
   });
 });
 

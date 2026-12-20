@@ -4,13 +4,16 @@ import type { CommanderCard, PlayerCard, TrophyRarity } from "../shared/api";
 import { DEFAULT_POD_TIME_ZONE } from "../shared/time-zone";
 import { BUILT_TROPHIES } from "../shared/trophies";
 import {
+  DeckConflictError,
   PlayerNameConflictError,
+  PodNameConflictError,
   type AwardInput,
   type GameInput,
   type Store,
   type StoredAccountCard,
   type StoredAccountSettings,
   type StoredAward,
+  type StoredDeck,
   type StoredGame,
   type StoredMember,
   type StoredPlayer,
@@ -39,6 +42,7 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
   const awardRows = new Map<string, StoredAward>();
   const accountCardRows = new Map<string, StoredAccountCard>();
   const accountSettingRows = new Map<string, StoredAccountSettings>();
+  const deckRows = new Map<string, StoredDeck>();
 
   const memberKey = (podId: string, userId: string) => `${podId}:${userId}`;
   const awardKey = (podId: string, trophyId: string, ownerKey: string) =>
@@ -62,14 +66,16 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
     );
 
   return {
-    async slugTaken(slug) {
-      return [...podRows.values()].some((pod) => pod.slug === slug);
+    async podNameTaken(name) {
+      return [...podRows.values()].some((pod) => pod.name.toLowerCase() === name.toLowerCase());
     },
 
     async createPod(input) {
+      if ([...podRows.values()].some((pod) => pod.name.toLowerCase() === input.name.toLowerCase())) {
+        throw new PodNameConflictError();
+      }
       const pod: StoredPod = {
         id: randomUUID(),
-        slug: input.slug,
         name: input.name,
         tagline: input.tagline,
         isPrivate: input.isPrivate,
@@ -78,13 +84,17 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
         bannerScene: "void",
         timeZone: DEFAULT_POD_TIME_ZONE,
         ownerKeyHash: input.ownerKeyHash,
+        inviteKeyHash: input.inviteKeyHash ?? null,
         hiddenFromLeaderboard: false,
+        deletionRequestedAt: null,
+        deletionRequestedByUserId: null,
+        deletionRequestedByName: null,
         trophiesStartedAt: null,
         createdAt: stamp(),
       };
       podRows.set(pod.id, pod);
 
-      const roster = input.players.map((player) => {
+      const roster = input.players.map((player, index) => {
         const row: StoredPlayer = {
           id: randomUUID(),
           podId: pod.id,
@@ -94,6 +104,7 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
           commanderCardId: player.commanderCardId,
           accountId: null,
           claimedAt: null,
+          isCreator: input.claimedPlayerIndex === index,
           points: 0,
           claimTokenHash: null,
           claimTokenCreatedAt: null,
@@ -106,8 +117,16 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
       return { pod, players: roster };
     },
 
-    async findPodBySlug(slug) {
-      return [...podRows.values()].find((pod) => pod.slug === slug) ?? null;
+    async setInviteKeyHash(podId, inviteKeyHash) {
+      const pod = podRows.get(podId);
+      if (!pod) return null;
+      pod.inviteKeyHash = inviteKeyHash;
+      return pod;
+    },
+
+    async findPodByName(name) {
+      const wanted = name.toLowerCase();
+      return [...podRows.values()].find((pod) => pod.name.toLowerCase() === wanted) ?? null;
     },
 
     async findPodsByIds(ids) {
@@ -124,7 +143,7 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
     async searchPods(query) {
       const wanted = query.trim().toLowerCase();
       return [...podRows.values()]
-        .filter((pod) => pod.name.toLowerCase().includes(wanted) || pod.slug.toLowerCase().includes(wanted))
+        .filter((pod) => pod.name.toLowerCase().includes(wanted))
         .sort((first, second) => second.createdAt.getTime() - first.createdAt.getTime())
         .slice(0, 50);
     },
@@ -136,10 +155,26 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
       return pod;
     },
 
+    async setPodDeletion(podId, deletion) {
+      const pod = podRows.get(podId);
+      if (!pod) return null;
+      pod.deletionRequestedAt = deletion === null ? null : deletion.requestedAt;
+      pod.deletionRequestedByUserId = deletion === null ? null : deletion.byUserId;
+      pod.deletionRequestedByName = deletion === null ? null : deletion.byName;
+      return pod;
+    },
+
     async updatePod(podId, input) {
       const pod = podRows.get(podId);
       if (!pod) return null;
-      if (input.name !== undefined) pod.name = input.name;
+      if (input.name !== undefined) {
+        const wanted = input.name.toLowerCase();
+        // Another pod may already hold the new name, ignoring case.
+        if ([...podRows.values()].some((other) => other.id !== podId && other.name.toLowerCase() === wanted)) {
+          throw new PodNameConflictError();
+        }
+        pod.name = input.name;
+      }
       if (input.tagline !== undefined) pod.tagline = input.tagline;
       if (input.isPrivate !== undefined) pod.isPrivate = input.isPrivate;
       if (input.accent !== undefined) pod.accent = input.accent;
@@ -246,6 +281,7 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
         commanderCardId: input.commanderCardId,
         accountId: null,
         claimedAt: null,
+        isCreator: false,
         points: 0,
         claimTokenHash: null,
         claimTokenCreatedAt: null,
@@ -278,6 +314,61 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
       const player = playerRows.get(playerId);
       if (!player || player.podId !== podId) return false;
       playerRows.delete(playerId);
+      // The database removes a name's decks with the name itself.
+      for (const deck of deckRows.values()) if (deck.playerId === playerId) deckRows.delete(deck.id);
+      return true;
+    },
+
+    async listPlayerDecks(podId) {
+      const roster = new Set(playersOf(podId).map((player) => player.id));
+      return [...deckRows.values()]
+        .filter((deck) => roster.has(deck.playerId))
+        .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id));
+    },
+
+    async addPlayerDeck(input) {
+      // The database's rule: one deck per commander and nickname, where two nameless decks count as the same.
+      const clash = [...deckRows.values()].some(
+        (deck) =>
+          deck.playerId === input.playerId &&
+          deck.commanderCardId === input.commanderCardId &&
+          (deck.nickname ?? "") === (input.nickname ?? ""),
+      );
+      if (clash) throw new DeckConflictError();
+      const deck: StoredDeck = {
+        id: randomUUID(),
+        playerId: input.playerId,
+        commanderCardId: input.commanderCardId,
+        nickname: input.nickname,
+        createdAt: stamp(),
+        updatedAt: stamp(),
+      };
+      deckRows.set(deck.id, deck);
+      return deck;
+    },
+
+    async renamePlayerDeck(podId, deckId, nickname, updatedAt) {
+      const deck = deckRows.get(deckId);
+      const player = deck ? playerRows.get(deck.playerId) : null;
+      if (!deck || !player || player.podId !== podId) return null;
+      const clash = [...deckRows.values()].some(
+        (other) =>
+          other.id !== deckId &&
+          other.playerId === deck.playerId &&
+          other.commanderCardId === deck.commanderCardId &&
+          (other.nickname ?? "") === (nickname ?? ""),
+      );
+      if (clash) throw new DeckConflictError();
+      deck.nickname = nickname;
+      deck.updatedAt = updatedAt;
+      return deck;
+    },
+
+    async deletePlayerDeck(podId, deckId) {
+      const deck = deckRows.get(deckId);
+      const player = deck ? playerRows.get(deck.playerId) : null;
+      if (!deck || !player || player.podId !== podId) return false;
+      deckRows.delete(deckId);
       return true;
     },
 
@@ -358,11 +449,14 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
       player.claimedAt = claimedAt;
       player.claimTokenHash = null;
       player.claimTokenCreatedAt = null;
-      if (!memberRows.has(memberKey(podId, accountId))) {
+      // Claiming a name also joins the pod, without changing an existing role. The creator's own name is the exception: whoever claims it made the pod, so they are an owner, whatever role they held.
+      const existing = memberRows.get(memberKey(podId, accountId));
+      if (existing && player.isCreator) existing.role = "owner";
+      if (!existing) {
         memberRows.set(memberKey(podId, accountId), {
           podId,
           userId: accountId,
-          role: "member",
+          role: player.isCreator ? "owner" : "member",
           createdAt: stamp(),
         });
       }

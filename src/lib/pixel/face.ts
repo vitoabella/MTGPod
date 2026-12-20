@@ -27,10 +27,11 @@ export function playerParts(player: Pick<PlayerSummary, "card">): AvatarParts | 
   return card ? { body: card.body, hair: card.hair, skin: card.skin } : null;
 }
 
-/** What names a player's picture in a cache: the parts and the accent, or the blank slate in an accent. */
-export function playerPictureKey(player: Pick<PlayerSummary, "card">, accent: PodAccent): string {
+/** What names a player's picture in a cache: the parts and the accent, or the blank slate in an accent; and whether a crown is worn. */
+export function playerPictureKey(player: Pick<PlayerSummary, "card">, accent: PodAccent, crowned = false): string {
   const card = player.card;
-  return card ? `${card.body}:${card.hair}:${card.skin}:${accent}` : `blank:${accent}`;
+  const base = card ? `${card.body}:${card.hair}:${card.skin}:${accent}` : `blank:${accent}`;
+  return crowned ? `${base}:crowned` : base;
 }
 
 /** The question mark of the blank slate, as the cells it fills: [column, row], counted in its own box. */
@@ -74,8 +75,46 @@ export function playerFigureRows(player: Pick<PlayerSummary, "card">, accent: Po
   return parts ? avatarColors(parts, accent) : blankFigureRows(accent);
 }
 
-/** A player's portrait: their character from the shoulders up, or the blank slate. */
-export function playerPortraitRows(player: Pick<PlayerSummary, "card">, accent: PodAccent): ColorRows {
+/**
+ * The crown a winner wears, as four rows of marks laid over the top of a
+ * portrait, where the hair begins: three points of gold `a` two cells tall, a
+ * band set with two lit jewels `w`, and a dark step `d` along its lower edge.
+ */
+const CROWN_ROWS: readonly string[] = [
+  "...aa..aa..aa...",
+  "...aa..aa..aa...",
+  "...aawwaawwaa...",
+  "...dddddddddd...",
+];
+
+const CROWN_INKS: Readonly<Record<string, string>> = {
+  a: PALETTE.gold,
+  w: PALETTE.glow,
+  d: PALETTE.goldDark,
+};
+
+/** A portrait with the crown laid over its top rows. The cells under the crown are replaced, as a hat replaces the hair it sits on. */
+function withCrown(rows: ColorRows): ColorRows {
+  return rows.map((row, y) => {
+    const crown = CROWN_ROWS[y];
+    if (!crown) return row;
+    return row.map((color, x) => {
+      const mark = crown[x];
+      return mark === "." ? color : (CROWN_INKS[mark] ?? color);
+    });
+  });
+}
+
+/**
+ * A player's portrait: their character from the shoulders up, or the blank
+ * slate. With `crowned`, the winner's crown sits on their head.
+ */
+export function playerPortraitRows(
+  player: Pick<PlayerSummary, "card">,
+  accent: PodAccent,
+  options: { crowned?: boolean } = {},
+): ColorRows {
   const parts = playerParts(player);
-  return parts ? avatarPortraitColors(parts, accent) : blankPortraitRows(accent);
+  const rows = parts ? avatarPortraitColors(parts, accent) : blankPortraitRows(accent);
+  return options.crowned ? withCrown(rows) : rows;
 }

@@ -86,10 +86,17 @@ export function TrophyCase({ trophies, players, playerHref, onReplay, podAccent 
             <span className={cn("font-display text-4xl leading-none", ACCENT_TEXT)}>
               {formatTrophyPoints(trophies.points.pod)}
             </span>
-            <span className="text-[13px] uppercase tracking-[0.08em] text-ink-soft">pod points</span>
-            <Hint label="How the pod's points are counted">
-              The pod&rsquo;s points come from its own trophies and from the trophies its players earned in this pod.
-              A player&rsquo;s trophies from their other pods never count here.
+            <Hint
+              label="How the pod's points are counted"
+              content={
+                <>
+                  The pod&rsquo;s points come from its own trophies and from the trophies its players earned in this
+                  pod. A player&rsquo;s trophies from their other pods never count here.
+                </>
+              }
+              className="text-[13px] uppercase tracking-[0.08em] text-ink-soft hover:text-foreground"
+            >
+              pod points
             </Hint>
           </span>
         </div>

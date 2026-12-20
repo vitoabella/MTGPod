@@ -2,7 +2,7 @@ import { Hono } from "hono";
 
 import type { LeaderboardResponse } from "../../shared/api";
 import { computeLeaderboard } from "../trophies";
-import { invalid, type RouteDeps } from "./support";
+import { invalid, seasonFromQuery, type RouteDeps } from "./support";
 
 export function createLeaderboardRoutes(deps: RouteDeps) {
   const app = new Hono();
@@ -14,7 +14,16 @@ export function createLeaderboardRoutes(deps: RouteDeps) {
       return invalid(c, { scope: 'Use "all" or "season".' });
     }
 
-    const body: LeaderboardResponse = await computeLeaderboard(store, raw, now());
+    // A seasonal board may be asked for a season other than the one running now.
+    let seasonId: string | null = null;
+    const rawSeason = c.req.query("season");
+    if (rawSeason !== undefined && rawSeason !== "") {
+      const season = seasonFromQuery(rawSeason, now());
+      if (!season.ok) return invalid(c, season.fields);
+      seasonId = season.season.id;
+    }
+
+    const body: LeaderboardResponse = await computeLeaderboard(store, raw, now(), seasonId);
     return c.json(body);
   });
 

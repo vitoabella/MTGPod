@@ -25,8 +25,8 @@ type PixelSelectProps = {
 const FIELD =
   "flex min-h-11 w-full items-center justify-between gap-2 border-2 border-border bg-background px-2 text-left text-base text-foreground hover:border-foreground focus-visible:border-foreground md:min-h-10";
 
-/** A small stepped caret, drawn in whole pixels. */
-function Caret({ open }: { open: boolean }) {
+/** A small stepped caret, drawn in whole pixels. It turns over when the list it opens stands open. */
+export function PixelCaret({ open }: { open: boolean }) {
   return (
     <span aria-hidden="true" className={cn("flex shrink-0 flex-col items-center gap-[2px]", open && "rotate-180")}>
       <span className="h-[2px] w-[10px] bg-current" />
@@ -213,7 +213,7 @@ export function PixelSelect({
         <span id={`${id}-value`} className="min-w-0 truncate">
           {selected?.label ?? ""}
         </span>
-        <Caret open={open} />
+        <PixelCaret open={open} />
       </button>
 
       {open ? (

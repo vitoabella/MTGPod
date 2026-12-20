@@ -19,18 +19,18 @@ import {
   yourRankedPod,
 } from "./leaderboard-view";
 
-function entry(slug: string, points: number, rank: number): LeaderboardEntry {
+function entry(name: string, points: number, rank: number): LeaderboardEntry {
   return {
     rank,
     pod: {
-      slug,
-      name: slug.replace(/^./, (letter) => letter.toUpperCase()),
+      name,
       tagline: null,
       isPrivate: false,
       seasonIds: [],
       skin: { accent: "gold", pattern: "grid" },
       banner: { scene: "void" },
       timeZone: "UTC",
+      deletion: null,
     },
     points,
     games: 12,
@@ -52,8 +52,8 @@ const BOARD: LeaderboardEntry[] = [
 ];
 
 describe("the board of pods' wording", () => {
-  it("is called Pods, so the word leaderboard stays with a pod's own standings", () => {
-    expect(PODS_BOARD_NAME).toBe("Pods");
+  it("is called The Best Pods, so the word leaderboard stays with a pod's own standings", () => {
+    expect(PODS_BOARD_NAME).toBe("The Best Pods");
   });
 
   it("names the scope with the season when the API sent one", () => {
@@ -96,7 +96,7 @@ describe("the board cut into tiers", () => {
       "LGS Night",
       "Kitchen Table",
     ]);
-    expect(groups.map((group) => group.entries.map((pod) => pod.pod.slug))).toEqual([
+    expect(groups.map((group) => group.entries.map((pod) => pod.pod.name))).toEqual([
       ["hall"],
       ["fast"],
       ["club"],
@@ -115,7 +115,7 @@ describe("the board cut into tiers", () => {
       [4, 1],
       [1, 1],
     ]);
-    expect(podsInTier(BOARD, 5).map((pod) => pod.pod.slug)).toEqual(["value", "town", "deck"]);
+    expect(podsInTier(BOARD, 5).map((pod) => pod.pod.name)).toEqual(["value", "town", "deck"]);
     expect(podsInTier(BOARD, 2)).toEqual([]);
   });
 
@@ -131,27 +131,27 @@ describe("the board cut into tiers", () => {
   });
 
   it("finds the account's own pod by the order My profile lists its pods", () => {
-    expect(yourRankedPod(BOARD, ["mine", "deck", "lgs"])?.pod.slug).toBe("deck");
-    expect(yourRankedPod(BOARD, ["lgs", "deck"])?.pod.slug).toBe("lgs");
+    expect(yourRankedPod(BOARD, ["mine", "deck", "lgs"])?.pod.name).toBe("deck");
+    expect(yourRankedPod(BOARD, ["lgs", "deck"])?.pod.name).toBe("lgs");
     expect(yourRankedPod(BOARD, ["mine"])).toBeNull();
     expect(yourRankedPod(BOARD, [])).toBeNull();
   });
 
   it("sets a pod the administrator hid apart from the pods that are not on the board yet", () => {
     const memberships = [
-      { pod: { slug: "mine", name: "Mine" }, hiddenFromBoard: false },
-      { pod: { slug: "hidden", name: "Hidden Pod" }, hiddenFromBoard: true },
-      { pod: { slug: "young", name: "Young Pod" }, hiddenFromBoard: false },
+      { pod: { name: "mine" }, hiddenFromBoard: false },
+      { pod: { name: "hidden" }, hiddenFromBoard: true },
+      { pod: { name: "young" }, hiddenFromBoard: false },
     ];
 
     expect(podsOffTheBoard(memberships, new Set(["mine"]))).toEqual({
-      hidden: ["Hidden Pod"],
-      notYet: ["Young Pod"],
+      hidden: ["hidden"],
+      notYet: ["young"],
     });
     // A pod is named only when it is off the board; which group is decided by the hidden mark.
     expect(podsOffTheBoard(memberships, new Set(["hidden"]))).toEqual({
       hidden: [],
-      notYet: ["Mine", "Young Pod"],
+      notYet: ["mine", "young"],
     });
     expect(podsOffTheBoard(memberships, new Set(["mine", "hidden", "young"]))).toEqual({ hidden: [], notYet: [] });
     expect(podsOffTheBoard([], new Set())).toEqual({ hidden: [], notYet: [] });

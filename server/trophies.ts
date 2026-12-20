@@ -11,7 +11,7 @@ import type {
   TrophyState,
 } from "../shared/api";
 import { LIMITS } from "../shared/api";
-import { currentSeason, seasonEndsAt, seasonStartsAt } from "../shared/season";
+import { currentSeason, seasonById, seasonEndsAt, seasonStartsAt } from "../shared/season";
 import { BUILT_TROPHIES, trophyById } from "../shared/trophies";
 import {
   gameThatCompletedTier,
@@ -399,13 +399,18 @@ export async function gameAwardsFor(
   return byGame;
 }
 
-/** The public leaderboard: pods with at least five games, ranked by points. */
+/**
+ * The public leaderboard: pods with at least five games, ranked by points.
+ * A seasonal board counts the trophies earned in the season it is given, or
+ * in the one running now; an all-time board counts every trophy.
+ */
 export async function computeLeaderboard(
   store: Store,
   scope: "all" | "season",
   now: Date,
+  seasonId?: string | null,
 ): Promise<LeaderboardResponse> {
-  const season = currentSeason(now);
+  const season = scope === "season" && seasonId ? seasonById(seasonId) : currentSeason(now);
   // The season's bounds on the GMT+00 calendar, the same clock the countdown keeps.
   const seasonStart = seasonStartsAt(season);
   const seasonEnd = seasonEndsAt(season);

@@ -2,14 +2,14 @@
 version: 1
 slug: "src-components-section-pill-tsx"
 primary_target: "src/components/section-pill.tsx"
-related_targets: ["src/lib/section-pill.ts","src/pages/pod-page.tsx","src/pages/demo-page.tsx","src/pages/player-page.tsx","src/pages/demo-player-page.tsx","src/pages/pod-settings.tsx"]
+related_targets: ["src/lib/section-pill.ts","src/pages/pod-page.tsx","src/pages/demo-page.tsx","src/pages/player-page.tsx","src/pages/demo-player-page.tsx"]
 ---
 
 # MTGPod · the section outline
 
 ## Scope
 
-A small floating outline of a long page's sections, hung at the top right of the window: one square marker per section, in the order the sections stand, with the section on screen filled in the pod's accent and the rest outlined. It stands 16px below the top bar's lower edge and 20px from the right edge, and keeps that line at every scroll position. It hangs on the pod page and the demo pod (the pod record, the leaderboard, the game history and the trophy room), a player's page and the demo player page (seasons, most shared table, commanders and the trophy case), and pod settings (pod details, the look, players, claimed names, keep this pod safe, members, the owner link and this browser — the last two only while this browser holds the key).
+A small floating outline of a long page's sections, hung at the top right of the window: one square marker per section, in the order the sections stand, with the section on screen filled in the pod's accent and the rest outlined. It stands 16px below the top bar's lower edge and 20px from the right edge, and keeps that line at every scroll position. It hangs on the pod page and the demo pod (the pod record, the leaderboard, the game history and the trophy room) and a player's page and the demo player page (seasons, most shared table, commanders and the trophy case). Pod settings no longer carries it: since 20 December 2026 its sections are a sidebar that shows one section at a time.
 
 ## Mode
 
@@ -46,7 +46,7 @@ The High-Score Cabinet: the cabinet's own edge, a strip of printed cells in plac
 ## Open decisions
 
 - The outline is a column of markers at the right edge rather than a labelled tab; the section's name lives on the card, as it does on every other quiet control here.
-- On phones and narrow laptops it takes a lane of its own rather than sitting on the page's content, because the brief asks that it cover nothing pressable. At 1240px and up (960/840 on the narrower player and settings pages) the window's margin is enough and the lane closes.
+- On phones and narrow laptops it takes a lane of its own rather than sitting on the page's content, because the brief asks that it cover nothing pressable. At 1240px and up (960 on the narrower player pages) the window's margin is enough and the lane closes.
 - The owner asked for the outline at the top right rather than the bottom right. It hangs from the top bar's lower edge instead of the window's own top edge, because the bar is not fixed and an outline pinned to the corner would sit on the bar's account corner at the top of the page; hanging it from the bar moves nothing while the page scrolls. On a pod's cover, which runs the full width of the frame and so is not in the lane, the outline waits for the cover to pass rather than standing on the roster.
 
 ## Direction contract

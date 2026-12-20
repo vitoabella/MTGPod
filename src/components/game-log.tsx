@@ -10,7 +10,6 @@ import { PixelTooltip } from "@/components/pixel-tooltip";
 import { PlayerName, usePodAccent } from "@/components/player-preview";
 import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
-import { bracketLabel } from "@/lib/brackets";
 import { gameAwardBadges, gameAwardsMoreLabel } from "@/lib/game-award-badges";
 import {
   HISTORY_PAGE_SIZE,
@@ -21,6 +20,7 @@ import {
   usesMonthHeadings,
 } from "@/lib/game-history-view";
 import { BADGE_SIZE } from "@/lib/pixel/scale";
+import { bracketPositionName } from "@/lib/brackets";
 import { formatGameDate, oneSidednessLabel } from "@/lib/pod-view";
 import { resolveAccent } from "@/lib/pod-skin";
 import {
@@ -31,6 +31,7 @@ import {
   type GameAwardPlay,
 } from "@/lib/trophy-view";
 import { cn } from "@/lib/utils";
+import { formatBracket } from "@shared/bracket";
 import type { GameAward, GameRecord, PlayerSummary } from "@shared/api";
 import type { GameSort } from "@shared/game-history";
 
@@ -74,6 +75,8 @@ type GameLogProps = {
 const SMALL_ACTION =
   "min-h-10 border-2 border-border px-2 text-[13px] font-bold uppercase tracking-[0.06em] text-ink-soft hover:border-foreground hover:text-foreground";
 
+const FIGURE_LABEL = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft";
+
 /** The arrow that opens a game: a stepped pixel chevron, pointing down when the row is open. */
 function RowCaret({ open }: { open: boolean }) {
   return (
@@ -88,15 +91,10 @@ function RowCaret({ open }: { open: boolean }) {
   );
 }
 
-function gameCountGamesLabel(count: number): string {
-  return `${count} ${count === 1 ? "game" : "games"}`;
-}
-
 /**
- * The players other than the winner as their portraits, in the game's own
- * order and standing shoulder to shoulder in their own column. The winner's
- * portrait has its own column and a gold ring; this line names the rest for a
- * screen reader.
+ * The players other than the winner as their portraits, standing shoulder to
+ * shoulder in their own column, each later one leaning over the one before it
+ * with no frame of its own. This line names the rest for a screen reader.
  */
 function OtherFaces({ game, players }: { game: GameRecord; players: readonly PlayerSummary[] }) {
   const podAccent = usePodAccent();
@@ -108,14 +106,9 @@ function OtherFaces({ game, players }: { game: GameRecord; players: readonly Pla
   if (others.length === 0) return null;
   return (
     <span className="flex min-w-0 items-center">
-      <span className="flex items-center -space-x-4 md:-space-x-3">
+      <span className="flex items-center -space-x-3">
         {others.map((player) => (
-          <span
-            key={player.id}
-            className="inline-flex overflow-hidden outline-2 outline-(--pixel-ink)"
-          >
-            <PlayerFace player={player} accent={resolveAccent(player.accent, podAccent)} />
-          </span>
+          <PlayerFace key={player.id} player={player} accent={resolveAccent(player.accent, podAccent)} />
         ))}
       </span>
       <span className="sr-only">Also at the table: {others.map((player) => player.name).join(", ")}.</span>
@@ -157,6 +150,99 @@ function MoreAwardsCard({ awards }: { awards: readonly GameAward[] }) {
   );
 }
 
+/** The ring that marks a player who had a Sol Ring on the first turn. Its card says so for anyone who does not know the mark. */
+function SolRingMark({ name }: { name: string | null }) {
+  return (
+    <PixelTooltip label="Turn 1 Sol Ring" content={`${name ?? "This player"} had a Sol Ring on the first turn.`}>
+      <button
+        type="button"
+        aria-label="Turn 1 Sol Ring"
+        className="relative inline-flex before:absolute before:-inset-2.5 hover:outline hover:outline-2 hover:outline-offset-2 hover:outline-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+      >
+        <Glyph name="turn-1-sol-ring" />
+      </button>
+    </PixelTooltip>
+  );
+}
+
+/** A row of whole cells filled from the left, with one cell outlined where a figure sits between two of them. */
+function Meter({ filled, of, outlined }: { filled: number; of: number; outlined?: number | null }) {
+  return (
+    <span aria-hidden="true" className="inline-flex items-end gap-1">
+      {Array.from({ length: of }, (_, index) => {
+        const cell = index + 1;
+        return (
+          <span
+            key={cell}
+            className={cn(
+              "size-4 md:size-5",
+              cell <= filled ? "bg-gold" : "bg-cell",
+              outlined === cell && "outline-2 outline-offset-2 outline-gold",
+            )}
+          />
+        );
+      })}
+    </span>
+  );
+}
+
+/** One readout of the game's score card: a label with its glyph, and the figure under it. */
+function Figure({ glyph, label, children }: { glyph?: string; label: string; children: React.ReactNode }) {
+  return (
+    <div className="bg-background px-3 py-2.5">
+      <p className={cn(FIGURE_LABEL, "flex min-h-6 items-center gap-2")}>
+        {glyph ? <Glyph name={glyph} /> : null}
+        {label}
+      </p>
+      <div className="mt-1.5">{children}</div>
+    </div>
+  );
+}
+
+/**
+ * The game's score card, beside the table: how it was won, how one-sided it
+ * was and the bracket it was played at, each as a figure on the cabinet's
+ * cells. A figure the recorder left out says so rather than showing nothing.
+ */
+function GameScoreCard({ game }: { game: GameRecord }) {
+  const score = game.oneSidedness;
+  const bracket = game.bracket;
+  const whole = bracket !== null && Number.isInteger(bracket);
+
+  return (
+    <div
+      aria-label="How the game went"
+      className="grid divide-y-2 divide-border border-2 border-border bg-border md:grid-rows-3"
+    >
+      <Figure glyph="saga" label="How it was won">
+        <p className={cn("break-words", !game.howWon && "text-ink-faint")}>{game.howWon ?? "Not recorded"}</p>
+      </Figure>
+
+      <Figure label="One-sidedness">
+        <div className="flex items-end justify-between gap-3">
+          <span className="font-display text-4xl leading-none md:text-5xl">{score ?? "—"}</span>
+          <Meter filled={score ?? 0} of={5} />
+        </div>
+        <p className={cn("mt-1.5", !score && "text-ink-faint")}>{oneSidednessLabel(score) ?? "Not recorded"}</p>
+      </Figure>
+
+      <Figure glyph="bracket" label="Bracket">
+        <div className="flex items-end justify-between gap-3">
+          <span className="font-display text-4xl leading-none md:text-5xl">
+            {bracket === null ? "—" : formatBracket(bracket)}
+          </span>
+          {bracket !== null ? (
+            <Meter filled={whole ? bracket : Math.floor(bracket)} of={5} outlined={whole ? null : Math.ceil(bracket)} />
+          ) : null}
+        </div>
+        <p className={cn("mt-1.5", bracket === null && "text-ink-faint")}>
+          {bracket === null ? "Not recorded" : bracketPositionName(bracket)}
+        </p>
+      </Figure>
+    </div>
+  );
+}
+
 export function GameLog({
   games,
   players,
@@ -186,7 +272,6 @@ export function GameLog({
   onExport,
 }: GameLogProps) {
   const [openIds, setOpenIds] = useState<ReadonlySet<string>>(() => new Set());
-  const [allOpen, setAllOpen] = useState(false);
   const [shown, setShown] = useState(HISTORY_PAGE_SIZE);
   // The winner's portrait wears the player's accent, or the pod's when they chose none.
   const podAccent = usePodAccent();
@@ -218,16 +303,7 @@ export function GameLog({
     [sort, visible],
   );
 
-  function isOpen(gameId: string): boolean {
-    return allOpen || openIds.has(gameId);
-  }
-
   function toggle(gameId: string) {
-    if (allOpen) {
-      setAllOpen(false);
-      setOpenIds(new Set(visible.filter((game) => game.id !== gameId).map((game) => game.id)));
-      return;
-    }
     setOpenIds((current) => {
       const next = new Set(current);
       if (next.has(gameId)) next.delete(gameId);
@@ -236,29 +312,16 @@ export function GameLog({
     });
   }
 
-  function expandAll() {
-    setAllOpen(true);
-    setOpenIds(new Set());
-  }
-
-  function collapseAll() {
-    setAllOpen(false);
-    setOpenIds(new Set());
-  }
-
   function renderGame(game: GameRecord) {
     const winnerCommander = game.table.find((seat) => seat.playerId === game.winnerId)?.commander ?? null;
     const badges = gameAwardBadges(game.awards);
     const unseen = unseenGameIds.has(game.id);
-    const open = isOpen(game.id);
+    const open = openIds.has(game.id);
     const detailId = `game-detail-${game.id}`;
     const dateText = formatGameDate(game.playedOn);
     const winnerPlayer = players.find((player) => player.id === game.winnerId) ?? null;
     const winnerName = winnerPlayer?.name ?? "an unknown player";
     const turnText = game.turnCount === null ? "Turn not recorded" : `Turn ${game.turnCount}`;
-    const solRingPlayerNames = game.table
-      .filter((seat) => seat.turnOneSolRing)
-      .map((seat) => players.find((player) => player.id === seat.playerId)?.name ?? "an unknown player");
 
     return (
       <li
@@ -416,73 +479,64 @@ export function GameLog({
 
             {open ? (
               <div id={detailId} className="mt-2 space-y-2 border-t-2 border-border pt-2 text-[15px] leading-snug">
-                <ul aria-label="Everyone at the table" className="space-y-1">
-                  {game.table.map((seat) => {
-                    const player = players.find((candidate) => candidate.id === seat.playerId);
-                    return (
-                      <li key={seat.playerId} className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        {player ? (
-                          <PlayerName playerId={player.id} className="font-bold uppercase tracking-wide" />
-                        ) : (
-                          <span className="font-bold uppercase tracking-wide">Unknown player</span>
-                        )}
-                        {seat.playerId === game.winnerId ? (
-                          <span className="border border-ink-soft/70 px-1.5 py-0.5 text-[13px] uppercase tracking-[0.06em] text-ink-soft">
-                            Won
+                {/* The table and the story of the game stand at the left; its figures, as a score card, at the right. */}
+                <div className="grid gap-x-8 gap-y-3 md:grid-cols-[minmax(0,1fr)_15rem]">
+                  <div className="min-w-0 space-y-2">
+                    <ul aria-label="Everyone at the table" className="space-y-1">
+                      {game.table.map((seat) => {
+                        const player = players.find((candidate) => candidate.id === seat.playerId);
+                        const won = seat.playerId === game.winnerId;
+                        return (
+                          <li key={seat.playerId} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            {player ? (
+                              <PlayerName
+                                playerId={player.id}
+                                crowned={won}
+                                className={cn("font-bold uppercase tracking-wide", won && "text-gold")}
+                              />
+                            ) : (
+                              <span className={cn("font-bold uppercase tracking-wide", won && "text-gold")}>
+                                Unknown player
+                              </span>
+                            )}
+                            <CommanderLabel
+                              card={seat.commander}
+                              size={24}
+                              showPips
+                              emptyLabel="No commander recorded"
+                              className="min-w-0"
+                              nameClassName="text-[15px] text-ink-soft"
+                            />
+                            {seat.turnOneSolRing ? <SolRingMark name={player?.name ?? null} /> : null}
+                          </li>
+                        );
+                      })}
+                    </ul>
+
+                    {game.flavor.length > 0 ? (
+                      <p className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-ink-faint">Old tags: </span>
+                        {game.flavor.map((tag) => (
+                          <span
+                            key={tag}
+                            className="border border-ink-soft/70 px-1.5 py-0.5 text-[13px] uppercase tracking-[0.06em] text-ink-soft"
+                          >
+                            {tag}
                           </span>
-                        ) : null}
-                        <CommanderLabel
-                          card={seat.commander}
-                          size={24}
-                          showPips
-                          emptyLabel="No commander recorded"
-                          className="min-w-0"
-                          nameClassName="text-[15px] text-ink-soft"
-                        />
-                      </li>
-                    );
-                  })}
-                </ul>
-
-                {solRingPlayerNames.length > 0 ? (
-                  <p className="text-ink-soft">
-                    <span className="text-ink-faint">Turn 1 Sol Ring: </span>
-                    {solRingPlayerNames.join(", ")}
-                  </p>
-                ) : null}
-
-                {game.flavor.length > 0 ? (
-                  <p className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-ink-faint">Old tags: </span>
-                    {game.flavor.map((tag) => (
-                      <span
-                        key={tag}
-                        className="border border-ink-soft/70 px-1.5 py-0.5 text-[13px] uppercase tracking-[0.06em] text-ink-soft"
-                      >
-                        {tag}
-                      </span>
-                    ))}
-                  </p>
-                ) : null}
-
-                {game.howWon || oneSidednessLabel(game.oneSidedness) ? (
-                  <p className="text-ink-soft">
-                    <span className="text-ink-faint">How it was won: </span>
-                    {game.howWon ?? "Not recorded"}
-                    {oneSidednessLabel(game.oneSidedness) ? (
-                      <span className="text-ink-faint"> · {oneSidednessLabel(game.oneSidedness)}</span>
+                        ))}
+                      </p>
                     ) : null}
-                  </p>
-                ) : null}
 
-                <p className="text-ink-soft">{bracketLabel(game.bracket)}</p>
+                    {game.notes ? (
+                      <p className="break-words text-ink-faint">
+                        <span className="text-ink-soft">Notes: </span>
+                        {game.notes}
+                      </p>
+                    ) : null}
+                  </div>
 
-                {game.notes ? (
-                  <p className="break-words text-ink-faint">
-                    <span className="text-ink-soft">Notes: </span>
-                    {game.notes}
-                  </p>
-                ) : null}
+                  <GameScoreCard game={game} />
+                </div>
 
                 {game.awards.length > 0 ? (
                   <div>
@@ -543,6 +597,18 @@ export function GameLog({
         actions={
           canViewGames ? (
             <>
+              {/* The status overlays the rule's end rather than taking room, so a list being read again moves neither the page nor its actions. */}
+              <span role="status" className="relative hidden w-0 sm:block">
+                <span
+                  className={cn(
+                    "absolute right-0 top-1/2 flex -translate-y-1/2 items-center gap-1.5 whitespace-nowrap bg-(--pod-accent) pl-2 text-[13px] text-(--pod-accent-ink)",
+                    historyStatus !== "loading" && "hidden",
+                  )}
+                >
+                  <span aria-hidden="true" className="inline-block size-2 bg-current motion-safe:animate-blink" />
+                  Reading the games…
+                </span>
+              </span>
               {unseenGameIds.size > 0 ? (
                 <Button variant="pixel-outline" size="sm" className="min-h-11 px-2 text-[13px] md:min-h-9" onClick={onMarkAllSeen}>
                   Mark all seen
@@ -566,16 +632,6 @@ export function GameLog({
       >
         Game history
       </SectionHeading>
-
-      <p role="status" className="mt-1.5 min-h-5 text-[15px] text-ink-soft">
-        {canViewGames && historyStatus === "ready" ? `${gameCountGamesLabel(games.length)} · ${seasonLabel}` : null}
-        {canViewGames && historyStatus === "loading" ? (
-          <>
-            <span aria-hidden="true" className="mr-1.5 inline-block size-2 bg-amber motion-safe:animate-blink" />
-            Reading the games…
-          </>
-        ) : null}
-      </p>
 
       {exportNotice ? (
         <p role="status" className="mt-1 text-[13px] text-ink-faint">
@@ -655,23 +711,6 @@ export function GameLog({
         </EmptyPanel>
       ) : (
         <>
-          <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={expandAll}
-              className="text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft underline underline-offset-4 hover:text-foreground"
-            >
-              Expand all
-            </button>
-            <button
-              type="button"
-              onClick={collapseAll}
-              className="text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft underline underline-offset-4 hover:text-foreground"
-            >
-              Collapse all
-            </button>
-          </div>
-
           {monthGroups ? (
             monthGroups.map((group) => (
               <section key={group.key} aria-label={group.label} className="mt-3">

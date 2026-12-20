@@ -32,6 +32,7 @@ export const DEV_PLAYER: PlayerSummary = {
   id: "dev-test-pilot",
   name: "Test Pilot",
   commander: null,
+ decks: [],
   claimed: false,
   tagline: null,
   accent: null,

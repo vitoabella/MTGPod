@@ -1,10 +1,12 @@
 /**
- * The create flow's last step is the only place the owner link exists. If a
- * browser still finds a way out (Back, a typed address, a refresh that gets
- * past the warning), the response is kept in this tab's sessionStorage so the
- * link is shown again when the create page comes back.
+ * The create flow's last step shows a pod's two links. Both keys are kept by
+ * the browser as soon as the pod is made, so nothing is lost by leaving; but
+ * the response is also kept in this tab's sessionStorage, so that a visitor
+ * who refreshes or wanders off before opening the pod finds the links again
+ * when the create page comes back.
  */
 import type { CreatePodResponse, PodSummary } from "@shared/api";
+import { isPodName } from "@shared/pod-name";
 
 import type { StorageLike } from "@/lib/owner-key";
 
@@ -27,9 +29,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function isPodSummary(value: unknown): value is PodSummary {
   if (!isRecord(value)) return false;
   return (
-    typeof value.slug === "string" &&
-    value.slug.length > 0 &&
-    typeof value.name === "string" &&
+    // A pod is named by a name that follows the rules; a draft from before names
+    // were addresses is not one this app can open.
+    isPodName(value.name) &&
     (value.tagline === null || typeof value.tagline === "string") &&
     typeof value.isPrivate === "boolean" &&
     Array.isArray(value.seasonIds) &&
@@ -42,7 +44,10 @@ function isCreatePodResponse(value: unknown): value is CreatePodResponse {
     isRecord(value) &&
     isPodSummary(value.pod) &&
     typeof value.ownerToken === "string" &&
-    value.ownerToken.length > 0
+    value.ownerToken.length > 0 &&
+    // A draft from before invite links existed cannot show the link the last step is for.
+    typeof value.inviteToken === "string" &&
+    value.inviteToken.length > 0
   );
 }
 
@@ -99,22 +104,4 @@ export function clearCreateDraft(storage: StorageLike | null = browserSessionSto
   } catch {
     // The tab's storage refused the change; the draft may return on the next visit.
   }
-}
-
-export type StepThreeGuard = {
-  /** Keep the visitor on step 3 and trap the Back button while the link is unsaved. */
-  keepOnStep: boolean;
-  /** Warn before a refresh or a closed tab. */
-  warnOnUnload: boolean;
-  /** "Go to my pod" is allowed only after the link is confirmed saved. */
-  canGoToPod: boolean;
-};
-
-export function stepThreeGuard(created: boolean, savedLink: boolean, creating: boolean): StepThreeGuard {
-  const unsaved = created && !savedLink;
-  return {
-    keepOnStep: unsaved,
-    warnOnUnload: unsaved || creating,
-    canGoToPod: created && savedLink,
-  };
 }

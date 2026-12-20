@@ -7,6 +7,7 @@ import {
   longestRunText,
   mostWinsLine,
   ordinal,
+  percentileFromTop,
   podPlaceCell,
   rarityText,
   topWinRateText,
@@ -18,6 +19,7 @@ const SAM: PlayerSummary = {
   id: "sam",
   name: "Sam",
   commander: null,
+ decks: [],
   claimed: false,
   tagline: null,
   accent: null,
@@ -29,6 +31,7 @@ const ALEX: PlayerSummary = {
   id: "alex",
   name: "Alex",
   commander: null,
+ decks: [],
   claimed: false,
   tagline: null,
   accent: null,
@@ -74,7 +77,7 @@ describe("a new pod's record", () => {
     expect(formatAverageBracket(overview.averageBracket)).toBeNull();
     expect(averageBracketLine(overview.bracketGames)).toBe("Not recorded yet");
     expect(firstSeasonLine(overview.firstSeason)).toBeNull();
-    expect(podPlaceCell(null, overview.games)).toEqual({ value: "—", line: "Needs 5 games to rank" });
+    expect(podPlaceCell(null)).toEqual({ percent: null, line: "Needs 5 games to rank" });
     expect(topWinRateText(null, overview.topWinRate)).toBe("Needs 10 games");
     expect(longestRunText(null, overview.longestRun)).toBe("Needs 3 wins in a row");
     expect(rarityText(0, 0)).toBeNull();
@@ -105,7 +108,7 @@ describe("a pod with few games", () => {
     expect(topWinRateText("Sam", overview.topWinRate)).toBe("Needs 10 games");
     expect(overview.longestRun).toBeNull();
     expect(longestRunText("Sam", overview.longestRun)).toBe("Needs 3 wins in a row");
-    expect(podPlaceCell(null, overview.games)).toEqual({ value: "—", line: "Needs 5 games to rank" });
+    expect(podPlaceCell(null)).toEqual({ percent: null, line: "Needs 5 games to rank" });
   });
 });
 
@@ -118,8 +121,9 @@ describe("a pod with enough games", () => {
   it("prints the win rate, the run and the place among pods", () => {
     expect(topWinRateText("Sam", overview.topWinRate)).toBe("Sam · 100%");
     expect(longestRunText("Sam", overview.longestRun)).toBe("Sam · 10");
-    expect(podPlaceCell({ rank: 2, pods: 14 }, overview.games)).toEqual({ value: "2nd", line: "Of 14 pods" });
-    expect(podPlaceCell({ rank: 11, pods: 14 }, 10)).toEqual({ value: "11th", line: "Of 14 pods" });
+    expect(podPlaceCell({ rank: 2, pods: 14 })).toEqual({ percent: 15, line: "2nd of 14 pods" });
+    expect(podPlaceCell({ rank: 11, pods: 14 })).toEqual({ percent: 79, line: "11th of 14 pods" });
+    expect(podPlaceCell({ rank: 3, pods: 20 })).toEqual({ percent: 15, line: "3rd of 20 pods" });
   });
 
   it("names the first season", () => {
@@ -150,5 +154,12 @@ describe("bracket names and rarity words", () => {
     expect(ordinal(11)).toBe("11th");
     expect(ordinal(12)).toBe("12th");
     expect(ordinal(21)).toBe("21st");
+  });
+
+  it("turns a place into a percentile from the top, rounded up and never zero", () => {
+    expect(percentileFromTop(1, 14)).toBe(8);
+    expect(percentileFromTop(14, 14)).toBe(100);
+    expect(percentileFromTop(1, 500)).toBe(1);
+    expect(percentileFromTop(1, 0)).toBe(100);
   });
 });

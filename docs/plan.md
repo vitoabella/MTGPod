@@ -134,7 +134,7 @@ and to use.
 - **The pod record:** a band at the top of the page with numbers from every
   season: games played, trophies, the average bracket, seasons, the most wins
   and the pod's place on the leaderboard, worked out by `computePodOverview` in
-  `shared/stats.ts` and served by `GET /api/pods/:slug/overview`.
+  `shared/stats.ts` and served by `GET /api/pods/:name/overview`.
 - **Fun statistics:** who won the most and what share of all wins that is, the
   best win rate, the longest run of wins and the rarest trophy, worked out
   over every season.
@@ -166,15 +166,19 @@ and to use.
   countdown is left out.
 - **Most paired:** the pair's games together out of the games of the period,
   such as 13/22, so the figure follows the season on show or All time.
-- **A statistics page:** `/p/:slug/stats` (and `/demo/stats`) holds the detailed
+- **A statistics page:** `/<pod name>/stats` (and `/demo/stats`) holds the detailed
   tables: each season, every commander, head to head for any two chosen players, "Played most
   with", how long games run, the brackets, the flavor tags, runs of wins, the
   busiest nights, measured by the turns played at all of their tables, and the favorite weekday.
 
 The owner's decisions on the brief's open questions:
 
-- The bracket is recorded for each game, optional, from 1.0 to 5.0 in tenths,
-  and a new game starts at the bracket used in the last game that has one.
+- The bracket is recorded for each game, from 1.0 to 5.0 in tenths, as the
+  one-sidedness score is; both are asked of every game, and a new game starts
+  at the bracket used in the last game that has one.
+- Each roster name may keep decks (a commander and an optional nickname, so
+  two builds of one commander can be told apart); recording a game picks from
+  the player's decks, and searches Scryfall when the player has none.
 - The Season menu has an All time choice for the standings and the two figures
   beside them.
 - The detailed statistics have their own page, as above.
@@ -223,9 +227,10 @@ My profile is the only profile page, and every pod has one banner.
   one row per pod with that pod's banner, the
   account's place in the pod and the name it claimed there; and the account's
   record over every pod together and in each pod.
-- **Lines and accents:** the line and accent of a claimed name are changed
-  from that pod's row on My profile. The player page is read-only for
-  everyone.
+- **Lines and accents:** the line and accent of a claimed name were changed
+  from that pod's row on My profile. At the owner's request the Edit name
+  form was taken off that page on 20 December 2026, so a claimed name keeps
+  the line and accent it has. The player page is read-only for everyone.
 - **Removed:** the showcase commanders, the per-player banner settings and
   the commander sprite generator.
 
@@ -458,6 +463,93 @@ Still left for the owner to decide, or as a later project:
 - Switching animations on or off.
 - Keeping the record of requests and errors in the database.
 - A chosen set symbol for each account, in place of the rolled one.
+
+## The invite link and claims from the leaderboard
+
+Status: built on 20 December 2026. The owner's decisions of that day are
+recorded here, and they replace what `docs/plan.md` says above about the
+create flow's link step and what `PRODUCT.md` said about the owner link
+being the pod's only link.
+
+- **Two keys, one pod.** A pod made from now on has two links. The owner
+  link is the creator's own and works as before: whoever holds it owns the
+  pod. The invite link is the one link the creator sends to the people they
+  play with: whoever opens it can record games, add players and claim a
+  roster name with an account, and nothing more. It never changes the pod's
+  settings, its members or its invite link, and it never attaches an owner.
+  The API tells the two keys apart by their hashes (`invite_key_hash` on the
+  `pods` table), and both travel in the same header.
+- **The create flow.** The pod's name is asked for in two boxes on one line,
+  the pod's name and a short pod ID with a `#` between them, with the
+  placeholders True Magic International and TMI. The tagline's placeholder
+  is "We're actually low bracket three". No commander is chosen while the
+  pod is made; the usual commander is set later in the pod's settings. Each
+  roster name has Claim and Remove: Claim marks the name as the creator's
+  own and then reads Me, and one name at most may be theirs (a partial
+  unique index on the `players` table keeps it to one). The last step shows
+  the invite link alone, to copy and send on; the confirmation checkbox, the
+  warning paragraphs and the Back trap are gone, because both keys are kept
+  by the browser as soon as the pod is made and the invite link can be
+  copied again from the pod's settings. The rule sentences and the address
+  that used to stand under the name field are gone from the page: a rule is
+  named only when it is broken, a name that is free prints a Free tag, and
+  the `#` between the boxes opens the address the two halves make.
+- **Claiming from the leaderboard.** Whoever opens the invite link sees the
+  pod's page with a Claim button beside each roster name that is still open.
+  The creator's own name carries a Creator tag instead and is offered only
+  to the creator. Pressing Claim without an account leads to Create an
+  account and comes straight back to the claim being made; with an account
+  the name is linked at once and carries a You tag for its account. A personal
+  link remains in the pod's settings as the other way to claim a name: its
+  Invite button makes the link and copies it at once, and the link works once
+  and for five minutes. Linking a name by an account's ID is not offered.
+- **Pods made before this change** have no invite link: their owner link is
+  still their only link. Their owner can make an invite link from the
+  pod's settings, which also replaces a lost one and stops the old link at
+  once.
+
+## Deleting a pod, and the smaller changes of 20 December 2026
+
+Status: built on 20 December 2026.
+
+- **Delete pod:** a section of the pod settings under Access, open to an
+  owner only. Delete this pod asks for confirmation, and then archives the
+  pod and marks it pending deletion.
+- **Pending deletion:** the pod stays open to everyone who could open it. A
+  notice on its page and on its settings says which owner asked and on what
+  day, and when the pod will be deleted. Nothing in the pod can be changed:
+  games cannot be recorded, names cannot be claimed and no setting can be
+  saved. Any owner can cancel, from the notice on the pod's page or from the
+  Delete pod section, and the pod is then as it was.
+- **Deleted after 60 days:** the day is worked out from the moment the owner
+  asked, each time the pod is read, so no job has to run for it. From that
+  moment the pod's page and its settings say that it was deleted, its two
+  keys stop working and nobody owns it. Nothing is removed: its games, its
+  trophies and its figures stay on the server and on The Best Pods.
+- **Personal links** work once and for five minutes. Invite, beside a name
+  nobody has claimed, makes the link and copies it in one press. Linking a
+  name by an account's ID is not offered.
+- **My pods** on My profile no longer explains each role under a pod, and
+  its Edit name action is gone. The top bar's list of the account's pods is
+  asked for again after a pod is made or a name is claimed.
+- **The character editor** explains its parts no longer in lines under them,
+  and its status line speaks only while the card is being saved or has
+  unsaved changes.
+- **The player card** explains its level and its stats: hovering, focusing
+  or tapping the mana cost or the two numbers at the corner opens a card
+  that says what they mean.
+- **The creator is an owner:** whoever claims the name marked as the pod
+  creator's own is joined to the pod as an owner, where before they were
+  joined as a member. A migration gives that role to every creator who had
+  already claimed their name.
+- **The pod page:** a pencil key at the cover's top right corner changes the
+  scene, where a Change scene button stood under the cover. The pod's keys
+  (Pod settings, Invite link, Add player) stand in the bar after the season
+  switch, and the box that said "You own this pod." is gone, as is the word
+  Season beside the switch.
+- **The pod name field** keeps a space as it is typed, so a name of several
+  words can be typed word by word; each space is still kept as an
+  underscore.
 
 ## Later
 

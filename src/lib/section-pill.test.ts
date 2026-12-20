@@ -5,7 +5,6 @@ import {
   OUTLINE_LANE,
   PLAYER_PAGE_SECTIONS,
   POD_PAGE_SECTIONS,
-  POD_SETTINGS_SECTIONS,
   SECTION_LINE,
   SECTION_OFFSET,
   outlineClears,
@@ -132,18 +131,5 @@ describe("the sections each page lists", () => {
 
   it("names the player page's sections as their headings do", () => {
     check(PLAYER_PAGE_SECTIONS, ["Seasons", "Most shared table", "Commanders", "Trophy case"]);
-  });
-
-  it("names the settings sections as their headings do", () => {
-    check(POD_SETTINGS_SECTIONS, [
-      "Pod details",
-      "The look",
-      "Players",
-      "Claimed names",
-      "Keep this pod safe",
-      "Members",
-      "Owner link",
-      "This browser",
-    ]);
   });
 });

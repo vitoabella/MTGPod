@@ -6,7 +6,6 @@ import {
   defaultSeasonId,
   gameCountLabel,
   isAllTime,
-  nextSeason,
   seasonByIdOrNull,
   seasonCountdown,
   seasonIdForDate,
@@ -26,12 +25,12 @@ describe("seasonOptions", () => {
     expect(options[0]?.season?.endsOn).toBe("2026-12-31");
   });
 
-  it("adds All time as the last choice when asked, and never as a season", () => {
+  it("pins All time at the top when asked, and never lists it as a season", () => {
     const options = seasonOptions(["2026-09", ALL_SEASONS, "2026-05"], { allTime: true });
     expect(options.map((option) => [option.id, option.label, option.season])).toEqual([
+      ["all", "All time", null],
       ["2026-09", "Sep–Dec 2026", SEASON],
       ["2026-05", "May–Aug 2026", expect.anything()],
-      ["all", "All time", null],
     ]);
     expect(seasonOptions(["2026-09", ALL_SEASONS]).map((option) => option.id)).toEqual(["2026-09"]);
     expect(isAllTime("all")).toBe(true);
@@ -109,21 +108,14 @@ describe("countdown text", () => {
     expect(countdownText(countdown, { seconds: false })).toBe("01d 21h 56m");
   });
 
-  it("says the season is over once it ends", () => {
-    expect(countdownText({ ...countdown, ended: true })).toBe("Season over");
+  it("says the season has ended once it ends", () => {
+    expect(countdownText({ ...countdown, ended: true })).toBe("Season ended");
   });
 
   it("makes three segments without seconds and four with them", () => {
     expect(countdownSegments(countdown, { seconds: false })).toHaveLength(3);
     expect(countdownSegments(countdown)).toHaveLength(4);
     expect(countdownSegments(countdown)[3]).toEqual({ value: "04", unit: "sec" });
-  });
-});
-
-describe("nextSeason", () => {
-  it("rolls into the calendar's next season", () => {
-    expect(nextSeason(SEASON)).toMatchObject({ id: "2027-01", label: "Jan–Apr 2027" });
-    expect(nextSeason(seasonForDate("2026-05-02"))).toMatchObject({ id: "2026-09", label: "Sep–Dec 2026" });
   });
 });
 

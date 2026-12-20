@@ -65,7 +65,7 @@ export function PublicProfileView({
           ) : (
             <ul aria-label="Pods this account has a name in" className="mt-4 border-t-2 border-foreground">
               {pods.map((entry) => (
-                <AccountPodRow key={entry.pod.slug} entry={entry} animate={animate} />
+                <AccountPodRow key={entry.pod.name} entry={entry} animate={animate} />
               ))}
             </ul>
           )}

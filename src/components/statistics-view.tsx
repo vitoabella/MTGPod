@@ -425,20 +425,20 @@ export function PodStatisticsView({ statistics, players, playerHref, podAccent }
       {nights ? (
         <div className="grid gap-x-8 gap-y-10 md:grid-cols-2">
           <section aria-labelledby="stats-nights" className="min-w-0">
-            <SectionHeading
-              id="stats-nights"
-              actions={
-                <Hint
-                  label="How a night's figure is worked out"
-                  // On a phone the hint sits at the window's edge, so its card opens leftwards.
-                  cardClassName="max-md:left-auto max-md:right-0"
-                >
-                  A night is measured by the turns played at all of its tables added together: a game&rsquo;s turns
-                  times the players at its table. A game with no recorded turn counts as none.
-                </Hint>
-              }
-            >
-              Busiest nights
+            <SectionHeading id="stats-nights">
+              <Hint
+                label="How a night's figure is worked out"
+                // On a phone the hint sits at the window's edge, so its card opens leftwards.
+                cardClassName="max-md:left-auto max-md:right-0"
+                content={
+                  <>
+                    A night is measured by the turns played at all of its tables added together: a game&rsquo;s turns
+                    times the players at its table. A game with no recorded turn counts as none.
+                  </>
+                }
+              >
+                Busiest nights
+              </Hint>
             </SectionHeading>
             {nights.busiest.length === 0 ? (
               <p className="mt-3 text-[15px] text-ink-soft">No games recorded yet.</p>

@@ -10,8 +10,9 @@ import {
   historySeasonId,
   type HistoryChoices,
 } from "@/lib/game-history-view";
+import { ONE_SIDEDNESS_LABELS } from "@/lib/pod-view";
 import { cn } from "@/lib/utils";
-import { ALL_SEASONS, LIMITS, type PlayerSummary } from "@shared/api";
+import { ALL_SEASONS, LIMITS, type CommanderCard, type PlayerSummary } from "@shared/api";
 
 const LABEL = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft";
 const FIELD =
@@ -19,9 +20,16 @@ const FIELD =
 
 /** The choices the Filters panel holds, and so the number beside its button. */
 export function activeFilterCount(choices: HistoryChoices): number {
-  return [choices.playerId !== null, choices.minTurn !== null, choices.maxTurn !== null].filter(
-    Boolean,
-  ).length;
+  return [
+    choices.playerId !== null,
+    choices.winnerId !== null,
+    choices.winnerCommanderId !== null,
+    choices.commanderId !== null,
+    choices.minTurn !== null,
+    choices.maxTurn !== null,
+    choices.minOneSidedness !== null,
+    choices.maxOneSidedness !== null,
+  ].filter(Boolean).length;
 }
 
 /** One step of a turn box: empty stays empty on minus, and plus starts at the floor. */
@@ -97,6 +105,12 @@ function TurnField({
   );
 }
 
+/** The one-sidedness scale as choices: "3 · Clear win", after "Any". */
+const ONE_SIDEDNESS_OPTIONS: PixelSelectOption[] = [
+  { value: "", label: "Any" },
+  ...Object.entries(ONE_SIDEDNESS_LABELS).map(([value, label]) => ({ value, label: `${value} · ${label}` })),
+];
+
 /** The address value of the history's season picker: the page's season is the empty choice. */
 function seasonPickerValue(choices: HistoryChoices, pageSeasonId: string): string {
   const shown = historySeasonId(choices, pageSeasonId);
@@ -113,6 +127,8 @@ type GameHistoryControlsProps = {
   /** The season the rest of the page shows, which the history follows until another is picked. */
   pageSeasonId: string;
   players: readonly PlayerSummary[];
+  /** Every commander the pod's games have used, for the two commander filters. */
+  commanders: readonly CommanderCard[];
 };
 
 /**
@@ -126,6 +142,7 @@ export function GameHistoryControls({
   seasons,
   pageSeasonId,
   players,
+  commanders,
 }: GameHistoryControlsProps) {
   const filterCount = activeFilterCount(choices);
   const [panelOpen, setPanelOpen] = useState(filterCount > 0);
@@ -165,6 +182,11 @@ export function GameHistoryControls({
     { value: "all", label: EVERY_SEASON_LABEL },
   ];
   const seasonIds = seasons.map((season) => season.value);
+
+  const commanderOptions: PixelSelectOption[] = [
+    { value: "", label: "Any commander" },
+    ...commanders.map((card) => ({ value: card.id, label: card.name })),
+  ];
 
   return (
     <div className="mt-4">
@@ -221,30 +243,73 @@ export function GameHistoryControls({
 
       {panelOpen ? (
         <div id="history-filters" className="mt-2 border-2 border-border bg-background p-3 md:p-4">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <PixelSelect
+              id="history-winner"
+              label="Winner"
+              value={choices.winnerId ?? ""}
+              onChange={(value) => onChange({ winnerId: value || null })}
+              options={[
+                { value: "", label: "Any winner" },
+                ...players.map((player) => ({ value: player.id, label: player.name })),
+              ]}
+            />
+
             <PixelSelect
               id="history-player"
               label="Player"
               value={choices.playerId ?? ""}
               onChange={(value) => onChange({ playerId: value || null })}
               options={[
-                { value: "", label: "Every player" },
+                { value: "", label: "Any player" },
                 ...players.map((player) => ({ value: player.id, label: player.name })),
               ]}
             />
 
             <TurnField
               id="history-min-turn"
-              label="Least turns"
+              label="Min turns"
               value={choices.minTurn}
               onChange={(value) => onChange({ minTurn: value })}
             />
 
             <TurnField
               id="history-max-turn"
-              label="Most turns"
+              label="Max turns"
               value={choices.maxTurn}
               onChange={(value) => onChange({ maxTurn: value })}
+            />
+
+            <PixelSelect
+              id="history-winner-commander"
+              label="Winning commander"
+              value={choices.winnerCommanderId ?? ""}
+              onChange={(value) => onChange({ winnerCommanderId: value || null })}
+              options={commanderOptions}
+            />
+
+            <PixelSelect
+              id="history-commander"
+              label="Commander"
+              value={choices.commanderId ?? ""}
+              onChange={(value) => onChange({ commanderId: value || null })}
+              options={commanderOptions}
+            />
+
+            <PixelSelect
+              id="history-min-one-sidedness"
+              label="One-sidedness from"
+              value={choices.minOneSidedness === null ? "" : String(choices.minOneSidedness)}
+              onChange={(value) => onChange({ minOneSidedness: value ? Number(value) : null })}
+              options={ONE_SIDEDNESS_OPTIONS}
+            />
+
+            <PixelSelect
+              id="history-max-one-sidedness"
+              label="One-sidedness to"
+              value={choices.maxOneSidedness === null ? "" : String(choices.maxOneSidedness)}
+              onChange={(value) => onChange({ maxOneSidedness: value ? Number(value) : null })}
+              options={ONE_SIDEDNESS_OPTIONS}
             />
           </div>
 

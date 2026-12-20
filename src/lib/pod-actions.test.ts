@@ -48,9 +48,7 @@ describe("the invite link's wording", () => {
     expect(INVITE_LINK_COPIED_CARD).toBe("Copied");
   });
 
-  it("keeps the password warning beside the copy", () => {
-    expect(INVITE_LINK_COPIED_NOTICE).toBe(
-      "Link copied. It works like a password: keep it to yourself.",
-    );
+  it("says where the copied link goes, now that it is sent to the pod", () => {
+    expect(INVITE_LINK_COPIED_NOTICE).toBe("Link copied. Send it to the people you play with.");
   });
 });

@@ -20,6 +20,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
@@ -36,6 +37,7 @@ import type {
   StatsVisibility,
 } from "../shared/api";
 import { LIMITS } from "../shared/api";
+import { POD_DISPLAY_NAME_MAX, POD_HASHTAG_MAX } from "../shared/pod-name";
 import type { SiteSwitches } from "../shared/site";
 import { PICTURE_ICON_SLOTS, PICTURE_MAX_BYTES, PICTURE_MAX_SIDE } from "../shared/site";
 
@@ -50,42 +52,92 @@ const fileBytes = customType<{ data: Uint8Array; driverData: Buffer }>({
   fromDriver: (value) => new Uint8Array(value),
 });
 
-export const pods = pgTable("pods", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  slug: text("slug").notNull().unique(),
-  name: text("name").notNull(),
-  tagline: text("tagline"),
-  isPrivate: boolean("is_private").notNull().default(false),
-  /** The pod page's accent, one of POD_ACCENTS. */
-  accent: text("accent").$type<PodAccent>().notNull().default("gold"),
-  /** The pod page's background, one of POD_PATTERNS. */
-  pattern: text("pattern").$type<PodPattern>().notNull().default("grid"),
-  /** The scene the pod's banner is set in, one of BANNER_SCENES. Blind Eternities until a member picks another. */
-  bannerScene: text("banner_scene").$type<BannerScene>().notNull().default("void"),
-  /**
-   * The pod's locality: the IANA time zone its trophies are read on when they
-   * depend on the time of day, such as "Europe/Amsterdam". The API checks
-   * that it is a name the runtime lists (shared/time-zone.ts); GMT+00, as
-   * "UTC", until the owner picks another. Seasons never read it, as they turn
-   * over at midnight GMT+00 for every pod.
-   */
-  timeZone: text("time_zone").notNull().default("UTC"),
-  /** SHA-256 hex of the owner key. The key itself is never stored. */
-  ownerKeyHash: text("owner_key_hash").notNull(),
-  /**
-   * Set by the site's administrator: the pod is left out of the Pods board
-   * and out of how many pods hold each trophy. Its own page, its games and
-   * its trophies are untouched, and it returns when the mark is cleared.
-   */
-  hiddenFromLeaderboard: boolean("hidden_from_leaderboard").notNull().default(false),
-  /** When trophies first began counting for this pod. Null until they are worked out. */
-  trophiesStartedAt: timestamp("trophies_started_at", { withTimezone: true }),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-}, (table) => [
-  check(
-    "pods_accent_valid",
-    sql`${table.accent} in ('gold', 'white', 'blue', 'black', 'red', 'green')`,
-  ),
+/**
+ * A pod's name as the table accepts it: the display half, a `#` and the
+ * hashtag half, each of letters, digits, hyphens or underscores. The two
+ * lengths are those of shared/pod-name.ts, written into the rule itself: a
+ * rule is part of the table, not a value sent to it.
+ */
+const POD_NAME_PATTERN = sql.raw(
+  `'^[A-Za-z0-9_-]{1,${POD_DISPLAY_NAME_MAX}}#[A-Za-z0-9_-]{1,${POD_HASHTAG_MAX}}$'`,
+);
+
+export const pods = pgTable(
+  "pods",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /**
+     * The pod's name, `DisplayName#HashtagName` such as `Vitos_Pod#Best`, in
+     * the casing its owner typed. It is also the pod's address. A name is
+     * unique over the site ignoring case, so two pods can never share one,
+     * even when two creations arrive together (shared/pod-name.ts).
+     */
+    name: text("name").notNull(),
+    tagline: text("tagline"),
+    isPrivate: boolean("is_private").notNull().default(false),
+    /** The pod page's accent, one of POD_ACCENTS. */
+    accent: text("accent").$type<PodAccent>().notNull().default("gold"),
+    /** The pod page's background, one of POD_PATTERNS. */
+    pattern: text("pattern").$type<PodPattern>().notNull().default("grid"),
+    /** The scene the pod's banner is set in, one of BANNER_SCENES. Blind Eternities until a member picks another. */
+    bannerScene: text("banner_scene").$type<BannerScene>().notNull().default("void"),
+    /**
+     * The pod's locality: the IANA time zone its trophies are read on when they
+     * depend on the time of day, such as "Europe/Amsterdam". The API checks
+     * that it is a name the runtime lists (shared/time-zone.ts); GMT+00, as
+     * "UTC", until the owner picks another. Seasons never read it, as they turn
+     * over at midnight GMT+00 for every pod.
+     */
+    timeZone: text("time_zone").notNull().default("UTC"),
+    /** SHA-256 hex of the owner key. The key itself is never stored. */
+    ownerKeyHash: text("owner_key_hash").notNull(),
+    /**
+     * SHA-256 hex of the invite link's key, or null for a pod made before
+     * invite links existed. The key lets its holder record games and claim a
+     * name; it never owns the pod. Like the owner key, the key itself is never
+     * stored.
+     */
+    inviteKeyHash: text("invite_key_hash"),
+    /**
+     * Set by the site's administrator: the pod is left out of the Pods board
+     * and out of how many pods hold each trophy. Its own page, its games and
+     * its trophies are untouched, and it returns when the mark is cleared.
+     */
+    hiddenFromLeaderboard: boolean("hidden_from_leaderboard").notNull().default(false),
+    /**
+     * When an owner asked to delete the pod, or null while none has. From then
+     * the pod is archived, and it is deleted POD_DELETION_DAYS days later
+     * unless an owner cancels (shared/pod-deletion.ts). The day is worked out
+     * from this moment each time the pod is read, so no stored mark has to be
+     * set when it passes. Nothing is removed when the pod is deleted: its
+     * games, its trophies and its figures stay.
+     */
+    deletionRequestedAt: timestamp("deletion_requested_at", { withTimezone: true }),
+    /**
+     * The account that asked to delete the pod, when it was signed in as an
+     * owner of the pod, or null for an owner who holds only the owner link.
+     */
+    deletionRequestedByUserId: text("deletion_requested_by_user_id"),
+    /**
+     * How the owner who asked was named at the time: an account's ID, or its
+     * display name while it had not chosen one. Null for an owner who holds
+     * only the owner link. It is kept as it was written, so the pod's page can
+     * say who asked without looking the account up.
+     */
+    deletionRequestedByName: text("deletion_requested_by_name"),
+    /** When trophies first began counting for this pod. Null until they are worked out. */
+    trophiesStartedAt: timestamp("trophies_started_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    // A pod's name is its address, so two pods can never share one, even when
+    // two creations or renames arrive together or differ only by case.
+    uniqueIndex("pods_name_unique").on(sql`lower(${table.name})`),
+    check("pods_name_valid", sql`${table.name} ~ ${POD_NAME_PATTERN}`),
+    check(
+      "pods_accent_valid",
+      sql`${table.accent} in ('gold', 'white', 'blue', 'black', 'red', 'green')`,
+    ),
   check(
     "pods_pattern_valid",
     sql`${table.pattern} in ('grid', 'scanlines', 'stars', 'plain')`,
@@ -120,6 +172,12 @@ export const players = pgTable(
     accountId: text("account_id"),
     claimedAt: timestamp("claimed_at", { withTimezone: true }),
     /**
+     * True for the one roster name the pod's creator claimed as their own
+     * when the pod was made. It reserves the name without an account; a
+     * partial unique index below keeps it to one name in a pod.
+     */
+    isCreator: boolean("is_creator").notNull().default(false),
+    /**
      * The points this name counts for now, kept up to date when the pod's
      * trophies are worked out: a step counts while the pod's games still
      * support it. An account's experience is the sum of these figures over the
@@ -134,6 +192,8 @@ export const players = pgTable(
   (table) => [
     // A player's name is unique within a pod, ignoring case.
     uniqueIndex("players_pod_name_unique").on(table.podId, sql`lower(${table.name})`),
+    // A pod has one creator, so at most one of its names may carry the creator's mark.
+    uniqueIndex("players_one_creator").on(table.podId).where(sql`${table.isCreator}`),
     index("players_account_id_idx").on(table.accountId),
     check(
       "players_tagline_length",
@@ -359,6 +419,42 @@ export const gamePlayers = pgTable(
   (table) => [
     primaryKey({ columns: [table.gameId, table.playerId], name: "game_players_pkey" }),
     index("game_players_player_id_idx").on(table.playerId),
+  ],
+);
+
+/**
+ * A deck a roster name keeps: the commander it is built around and the
+ * nickname its player gave it, such as "Roku goad". The decks are offered
+ * when a game is recorded, so a player who owns two builds of one commander
+ * can pick between them. A game keeps only the commander it played with.
+ */
+export const playerDecks = pgTable(
+  "player_decks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    playerId: uuid("player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    /** The commander the deck is built around, as a Scryfall card id. */
+    commanderCardId: text("commander_card_id").notNull(),
+    /** The player's own name for the deck, or null when they gave it none. */
+    nickname: text("nickname"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("player_decks_player_id_idx").on(table.playerId),
+    // One name may hold two builds of a commander, but not two decks with the
+    // same commander and the same nickname. Nulls count as equal here, so two
+    // nameless decks of one commander are refused as well.
+    unique("player_decks_commander_nickname_unique")
+      .on(table.playerId, table.commanderCardId, table.nickname)
+      .nullsNotDistinct(),
+    // LIMITS.deckNickname, written into the rule itself: a rule is part of the table.
+    check(
+      "player_decks_nickname_length",
+      sql`${table.nickname} is null or char_length(${table.nickname}) between 1 and ${sql.raw(String(LIMITS.deckNickname))}`,
+    ),
   ],
 );
 

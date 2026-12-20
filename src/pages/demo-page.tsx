@@ -8,11 +8,11 @@ import { GameHistoryControls } from "@/components/game-history-controls";
 import { GameLog } from "@/components/game-log";
 import { PixelTooltip } from "@/components/pixel-tooltip";
 import { PlayerPreviewProvider } from "@/components/player-preview";
+import { PodBar } from "@/components/pod-bar";
 import { PodBanner } from "@/components/pod-banner";
-import { PodRecord } from "@/components/pod-record";
+import { PodRecord, type PodRecordPeriod } from "@/components/pod-record";
 import { PodTrophyBadges } from "@/components/pod-trophy-badges";
 import { MostPaired, TopCommanders } from "@/components/pod-stats";
-import { SeasonBar } from "@/components/season-bar";
 import { SeasonCountdown } from "@/components/season-countdown";
 import { SectionHeading } from "@/components/section-heading";
 import { SectionPill } from "@/components/section-pill";
@@ -20,7 +20,15 @@ import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { Standings } from "@/components/standings";
 import { TrophyCase } from "@/components/trophy-case";
 import { Button } from "@/components/ui/button";
-import { DEMO_GAMES, DEMO_LEADERBOARD_PLACE, DEMO_PLAYERS, DEMO_POD, DEMO_TROPHY_DATA, DEMO_UNSEEN_GAME_ID } from "@/lib/demo";
+import {
+  DEMO_GAMES,
+  DEMO_LEADERBOARD_PLACE,
+  DEMO_PLAYERS,
+  DEMO_POD,
+  DEMO_SEASON_PLACES,
+  DEMO_TROPHY_DATA,
+  DEMO_UNSEEN_GAME_ID,
+} from "@/lib/demo";
 import { demoPlayerHref as demoPlayerHrefIn } from "@/lib/player-links";
 import {
   DEFAULT_HISTORY_CHOICES,
@@ -35,7 +43,7 @@ import {
   writeSeasonParam,
   type HistoryChoices,
 } from "@/lib/game-history-view";
-import { isAllTime, seasonByIdOrNull, seasonIdForDate, seasonOptions } from "@/lib/season-view";
+import { isAllTime, seasonByIdOrNull, seasonIdForDate, seasonNumber, seasonOptions } from "@/lib/season-view";
 import { podSkinOf, podSkinStyle } from "@/lib/pod-skin";
 import { podBannerFigures } from "@/lib/pod-banner-view";
 import { sortGamesNewestFirst } from "@/lib/pod-view";
@@ -45,7 +53,7 @@ import { POD_PAGE_SECTIONS } from "@/lib/section-pill";
 import { gameAwardEvent, replayAward } from "@/lib/trophy-view";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { useReducedMotion } from "@/lib/use-reduced-motion";
-import type { TrophyAwardEvent } from "@shared/api";
+import type { CommanderCard, TrophyAwardEvent } from "@shared/api";
 import { filterGames, sortGames } from "@shared/game-history";
 import {
   computeCommanderLeaders,
@@ -53,9 +61,10 @@ import {
   computePlayerOverview,
   computePodOverview,
   computeStandings,
+  rarestPodTrophies,
+  trophiesEarnedIn,
 } from "@shared/stats";
 
-const NAV_LINK = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft hover:text-foreground";
 const DEMO_SKIN = podSkinOf(DEMO_POD);
 
 export function DemoPage() {
@@ -66,7 +75,7 @@ export function DemoPage() {
   const reducedMotion = useReducedMotion();
   const figures = useMemo(() => podBannerFigures(DEMO_PLAYERS, DEMO_SKIN), []);
 
-  useDocumentTitle("Thursday Night Pod · demo · MTGPod");
+  useDocumentTitle(`${DEMO_POD.name} · demo · MTGPod`);
 
   const demoPlayerHref = (playerId: string) => demoPlayerHrefIn(DEMO_PLAYERS, playerId);
   const availableSeasonIds = useMemo(() => {
@@ -103,15 +112,32 @@ export function DemoPage() {
   const standings = useMemo(() => computeStandings(DEMO_PLAYERS, seasonGames), [seasonGames]);
   const commanders = useMemo(() => computeCommanderLeaders(seasonGames), [seasonGames]);
   const pairs = useMemo(() => computePairTally(DEMO_PLAYERS, seasonGames), [seasonGames]);
+  // The record covers the season on show, counting the trophies first earned in it, or every season together.
   const overview = useMemo(
     () =>
       computePodOverview({
         players: DEMO_PLAYERS,
-        games: DEMO_GAMES,
-        trophies: DEMO_TROPHY_DATA.response,
+        games: seasonGames,
+        trophies:
+          allTime || !season ? DEMO_TROPHY_DATA.response : trophiesEarnedIn(DEMO_TROPHY_DATA.response, season),
       }),
-    [],
+    [seasonGames, allTime, season],
   );
+  const place = allTime || !season ? DEMO_LEADERBOARD_PLACE : (DEMO_SEASON_PLACES[season.id] ?? null);
+  const recordPeriod: PodRecordPeriod =
+    season && !allTime
+      ? { kind: "season", label: season.label, number: seasonNumber(DEMO_POD.seasonIds, season.id) }
+      : { kind: "all" };
+  // Every commander the demo's games have used, as the API lists them for a real pod.
+  const historyCommanders = useMemo(() => {
+    const cards = new Map<string, CommanderCard>();
+    for (const game of DEMO_GAMES) {
+      for (const seat of game.table) {
+        if (seat.commander && !cards.has(seat.commander.id)) cards.set(seat.commander.id, seat.commander);
+      }
+    }
+    return [...cards.values()].sort((first, second) => first.name.localeCompare(second.name));
+  }, []);
 
   const unseenPlayerIds = useMemo(() => {
     const winners = seasonGames.filter((game) => unseenGameIds.has(game.id)).map((game) => game.winnerId);
@@ -176,31 +202,10 @@ export function DemoPage() {
     );
   }
 
-  function openNextSeason(id: string) {
-    setExtraSeasonId(id);
-    selectSeason(id);
-  }
-
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground" style={podSkinStyle(DEMO_SKIN)}>
       <SiteHeader
         account={false}
-        nav={
-          <>
-            <a href="#standings" className={NAV_LINK}>
-              {STANDINGS_NAME}
-            </a>
-            <a href="#games" className={NAV_LINK}>
-              Games
-            </a>
-            <a href="#stats" className={NAV_LINK}>
-              Stats
-            </a>
-            <a href="#trophies" className={NAV_LINK}>
-              Trophies
-            </a>
-          </>
-        }
         action={
           <Button variant="pixel" size="lg" className="h-11 px-4 md:h-10" asChild>
             <Link to="/create">Create a pod</Link>
@@ -224,19 +229,27 @@ export function DemoPage() {
 
       <div className="mx-auto w-full max-w-6xl pl-4 pr-13 md:pl-6 md:pr-13 min-[1240px]:pr-6">
         <Breadcrumbs items={[{ label: "Home", to: "/" }, { label: "Demo pod" }]} className="pt-2" />
+      </div>
 
-        <div className="mt-3 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+      <PodBar
+        name={DEMO_POD.name}
+        trophies={
+          <PodTrophyBadges
+            rarestTrophies={rarestPodTrophies(DEMO_TROPHY_DATA.response.awards, DEMO_TROPHY_DATA.response.rarity)}
+            awards={DEMO_TROPHY_DATA.response.awards}
+            rarity={DEMO_TROPHY_DATA.response.rarity}
+            onReplay={(state) => setAwardsToPlay([replayAward(state, String(Date.now()))])}
+          />
+        }
+        seasonId={seasonId}
+        options={switcherOptions.map((option) => ({ value: option.id, label: option.label }))}
+        onChange={selectSeason}
+      />
+
+      <div className="mx-auto w-full max-w-6xl pl-4 pr-13 md:pl-6 md:pr-13 min-[1240px]:pr-6">
+        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 pt-1">
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <h1 className="font-display text-4xl leading-none break-words md:text-5xl">{DEMO_POD.name}</h1>
-              <PodTrophyBadges
-                rarestTrophies={overview.rarestTrophies}
-                awards={DEMO_TROPHY_DATA.response.awards}
-                rarity={DEMO_TROPHY_DATA.response.rarity}
-                onReplay={(state) => setAwardsToPlay([replayAward(state, String(Date.now()))])}
-              />
-            </div>
-            <p className="mt-1.5 text-[15px] text-ink-soft">{DEMO_POD.tagline}</p>
+            <p className="text-[15px] text-ink-soft">{DEMO_POD.tagline}</p>
             <p className="mt-2 flex items-center gap-2 text-[13px] uppercase tracking-[0.08em] text-ink-faint">
               <PixelTooltip label="What the demo pod is" content="Sample data. Nothing here is saved.">
                 <button
@@ -251,17 +264,10 @@ export function DemoPage() {
 
           {/* The clock keeps its room on All time too, so choosing it does not move the band. */}
           <div className="flex min-h-[4.5rem] w-full items-start sm:w-auto">
-            {season ? <SeasonCountdown season={season} onOpenNextSeason={openNextSeason} /> : null}
+            {season ? <SeasonCountdown season={season} /> : null}
           </div>
         </div>
       </div>
-
-      <SeasonBar
-        seasonId={seasonId}
-        options={switcherOptions.map((option) => ({ value: option.id, label: option.label }))}
-        onChange={selectSeason}
-        gameCount={seasonGames.length}
-      />
 
       <main
         id="content"
@@ -280,8 +286,9 @@ export function DemoPage() {
               overview={overview}
               players={DEMO_PLAYERS}
               podAccent={DEMO_SKIN.accent}
-              place={DEMO_LEADERBOARD_PLACE}
+              place={place}
               placeStatus="ready"
+              period={recordPeriod}
               statsHref="/demo/stats"
             />
           </Board>
@@ -346,6 +353,7 @@ export function DemoPage() {
                   seasons={historySeasonOptions}
                   pageSeasonId={seasonId}
                   players={DEMO_PLAYERS}
+                  commanders={historyCommanders}
                 />
               }
               sort={historyChoices.sort}

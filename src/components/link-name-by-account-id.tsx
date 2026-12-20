@@ -19,7 +19,7 @@ const FIELD_ERROR = "border-2 border-destructive px-2 py-1.5 text-[13px] leading
 const LABEL = "mb-1 block text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft";
 
 type LinkNameByAccountIdProps = {
-  slug: string;
+  podName: string;
   /** The roster name to claim. The row is only shown while nobody has claimed it. */
   player: PlayerSummary;
   ownerKey: string | null;
@@ -27,7 +27,7 @@ type LinkNameByAccountIdProps = {
   onLinked: (player: PlayerSummary) => void;
 };
 
-export function LinkNameByAccountId({ slug, player, ownerKey, onLinked }: LinkNameByAccountIdProps) {
+export function LinkNameByAccountId({ podName, player, ownerKey, onLinked }: LinkNameByAccountIdProps) {
   const [accountId, setAccountId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -47,7 +47,7 @@ export function LinkNameByAccountId({ slug, player, ownerKey, onLinked }: LinkNa
     setBusy(true);
     try {
       const response = await api.linkPlayerByAccountId(
-        slug,
+        podName,
         player.id,
         accountIdForStorage(accountId) ?? accountId.trim(),
         ownerKey,

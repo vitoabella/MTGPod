@@ -32,6 +32,7 @@ function player(overrides: Partial<PlayerSummary> = {}): PlayerSummary {
     id: "p1",
     name: "Vito",
     commander: null,
+ decks: [],
     claimed: true,
     tagline: null,
     accent: null,

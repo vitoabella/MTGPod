@@ -13,7 +13,6 @@ import { PlayerCard, cardScaleFor } from "@/components/player-card";
 import { Button } from "@/components/ui/button";
 import { api, isApiRequestError, messageForError } from "@/lib/api";
 import { useElementWidth } from "@/lib/pixel/use-element-width";
-import { levelFor } from "@shared/level";
 import { playSaveChime, playTap } from "@/lib/sound";
 import { useSite } from "@/lib/site";
 import { characterOf, randomCharacter, sameCard } from "@/lib/player-card-parts";
@@ -26,7 +25,6 @@ import type {
   PodAccent,
   SessionUser,
 } from "@shared/api";
-import { DEFAULT_PLAYER_CARD } from "@shared/api";
 import {
   accountIdFor,
   displayNameProblem,
@@ -169,15 +167,8 @@ export function PlayerCardEditor({
     accountId: accountIdFor(displayName, hashtagForStorage(hashtag)),
   };
   const view = profilePlayerCard(profile, draft, accent, draftIdentity);
-  const level = levelFor(profile.experience);
-  const statusLine =
-    status === "saving"
-      ? "Saving…"
-      : changed
-        ? "Unsaved changes."
-        : !sameCard(saved, DEFAULT_PLAYER_CARD)
-          ? "Everything here is saved."
-          : "This is the default card. Change any part, then save it.";
+  // The line under the form speaks only while something is happening or still has to be saved.
+  const statusLine = status === "saving" ? "Saving…" : changed ? "Unsaved changes." : null;
 
   return (
     <div className="mt-4 grid gap-6 md:grid-cols-[20.5rem_minmax(0,1fr)] lg:gap-10">
@@ -209,6 +200,7 @@ export function PlayerCardEditor({
               hashtag={hashtag}
               displayNameError={nameError || undefined}
               hashtagError={hashtagError || undefined}
+              titlePreview={false}
               onDisplayNameChange={(value) => {
                 setDisplayName(value);
                 setNameError("");
@@ -226,7 +218,7 @@ export function PlayerCardEditor({
             <h3 id="card-character-heading" className="font-display text-2xl leading-none md:text-3xl">
               Character
             </h3>
-            <CardPart label="Body" note="The build your character stands on.">
+            <CardPart label="Body">
               <BodyPicker character={characterOf(draft)} accent={accent} onChange={(body) => patch({ body })} />
             </CardPart>
             <CardPart label="Hair">
@@ -237,21 +229,18 @@ export function PlayerCardEditor({
             </CardPart>
           </section>
 
-          <CardPart label="Art" note="The place your character stands in on the card.">
+          <CardPart label="Art">
             <ArtPicker art={draft.art} onChange={(art) => patch({ art })} />
           </CardPart>
 
-          <CardPart
-            label="Mana colors"
-            note={`Your level is the generic mana, so the card costs ${level} plus the colors you choose. Pick none for a colorless card.`}
-          >
+          <CardPart label="Mana colors">
             <ColorPicker
               colors={draft.colors}
               onChange={(update) => patchWith((current) => ({ colors: update(current.colors) }))}
             />
           </CardPart>
 
-          <CardPart label="Flavor text" note="One line for the text box, in your own words.">
+          <CardPart label="Flavor text">
             <FlavorField
               id={flavorId}
               value={draft.flavor ?? ""}
@@ -267,9 +256,11 @@ export function PlayerCardEditor({
           </p>
         ) : null}
 
-        <p role="status" className="mt-6 border-t-2 border-border pt-4 text-[13px] text-ink-faint">
-          {statusLine}
-        </p>
+        {statusLine ? (
+          <p role="status" className="mt-6 border-t-2 border-border pt-4 text-[13px] text-ink-faint">
+            {statusLine}
+          </p>
+        ) : null}
         <div className="mt-3 flex flex-wrap items-center justify-end gap-3">
           <Button
             type="button"

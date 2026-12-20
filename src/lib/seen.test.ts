@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { firstVisitBaseline, isGameUnseen, readSeenThrough, seenThroughMoment, writeSeenThrough } from "./seen";
+import { firstVisitBaseline, isGameUnseen, moveSeenThrough, readSeenThrough, seenThroughMoment, writeSeenThrough } from "./seen";
 import type { StorageLike } from "./owner-key";
 import type { GameRecord } from "@shared/api";
 
@@ -96,5 +96,23 @@ describe("stored seen marks", () => {
 
   it("reads null without storage", () => {
     expect(readSeenThrough("pod", null)).toBeNull();
+  });
+
+  it("keeps one mark for a pod whatever casing its address was opened in", () => {
+    const storage = memoryStorage();
+    writeSeenThrough("Thursday_Night#Pod", new Date("2026-12-16T12:00:00.000Z"), storage);
+    expect(readSeenThrough("thursday_night#pod", storage)).toBe("2026-12-16T12:00:00.000Z");
+  });
+
+  it("carries the mark to a pod's new name, and leaves a pod without one alone", () => {
+    const storage = memoryStorage();
+    writeSeenThrough("Old_Pod#Name", new Date("2026-12-16T12:00:00.000Z"), storage);
+
+    moveSeenThrough("Old_Pod#Name", "New_Pod#Name", storage);
+    expect(readSeenThrough("New_Pod#Name", storage)).toBe("2026-12-16T12:00:00.000Z");
+    expect(readSeenThrough("Old_Pod#Name", storage)).toBeNull();
+
+    moveSeenThrough("Quiet_Pod#Name", "Loud_Pod#Name", storage);
+    expect(readSeenThrough("Loud_Pod#Name", storage)).toBeNull();
   });
 });

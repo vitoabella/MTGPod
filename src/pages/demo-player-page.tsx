@@ -19,10 +19,7 @@ import { useDocumentTitle } from "@/lib/use-document-title";
 import { useReducedMotion } from "@/lib/use-reduced-motion";
 import type { TrophyAwardEvent } from "@shared/api";
 import { computePlayerOverview } from "@shared/stats";
-import { STANDINGS_NAME } from "@/lib/standings-view";
 import { PLAYER_PAGE_SECTIONS } from "@/lib/section-pill";
-
-const NAV_LINK = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft hover:text-foreground";
 
 export function DemoPlayerPage() {
   const params = useParams<{ playerId: string }>();
@@ -69,19 +66,6 @@ export function DemoPlayerPage() {
     >
       <SiteHeader
         account={false}
-        nav={
-          <>
-            <Link to="/demo#standings" className={NAV_LINK}>
-              {STANDINGS_NAME}
-            </Link>
-            <Link to="/demo#games" className={NAV_LINK}>
-              Games
-            </Link>
-            <Link to="/demo#trophies" className={NAV_LINK}>
-              Trophies
-            </Link>
-          </>
-        }
         action={
           <Button variant="pixel-outline" size="lg" className="h-11 px-3 md:h-10" asChild>
             <Link to="/demo">Open the demo pod</Link>

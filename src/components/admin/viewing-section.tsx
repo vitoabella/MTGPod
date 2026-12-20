@@ -28,7 +28,7 @@ const GALLERIES = [
   },
   {
     to: "/dev/board",
-    title: `The ${PODS_BOARD_NAME} board`,
+    title: `${PODS_BOARD_NAME} board`,
     text: "The tiered board drawn with sample pods, playing the board's three climbs: a rise, a promotion, and a pod's first arrival on the board.",
     action: "Play the climbs",
   },

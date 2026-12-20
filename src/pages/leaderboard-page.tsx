@@ -62,9 +62,9 @@ export function LeaderboardPage() {
 
   // The climb is handed over in the location's state and read once, on arrival.
   const [climb, setClimb] = useState<BoardMovement | null>(() => readBoardMovement(location.state));
-  const [mark] = useState<{ slug: string; text: string } | null>(() => {
+  const [mark] = useState<{ name: string; text: string } | null>(() => {
     const handed = readBoardMovement(location.state);
-    return handed ? { slug: handed.slug, text: movementMarkText(handed) } : null;
+    return handed ? { name: handed.name, text: movementMarkText(handed) } : null;
   });
 
   const [scope, setScope] = useState<LeaderboardScope>(() => climb?.scope ?? "all");
@@ -99,7 +99,7 @@ export function LeaderboardPage() {
 
     (async () => {
       try {
-        const result = await api.getLeaderboard(scope, controller.signal);
+        const result = await api.getLeaderboard(scope, null, controller.signal);
         if (controller.signal.aborted) return;
         setResponse(result);
         setStatus("ready");
@@ -139,12 +139,12 @@ export function LeaderboardPage() {
   const seasonText = leaderboardScopeLabel(scope, response?.seasonId ?? null, site.seasons);
   const pods = useMemo(() => response?.pods ?? [], [response]);
 
-  const yourSlugs = useMemo(() => (me?.pods ?? []).map((membership) => membership.pod.slug), [me]);
-  const yourSlugSet = useMemo(() => new Set(yourSlugs), [yourSlugs]);
-  const yourEntry = useMemo(() => yourRankedPod(pods, yourSlugs), [pods, yourSlugs]);
+  const yourNames = useMemo(() => (me?.pods ?? []).map((membership) => membership.pod.name), [me]);
+  const yourNameSet = useMemo(() => new Set(yourNames), [yourNames]);
+  const yourEntry = useMemo(() => yourRankedPod(pods, yourNames), [pods, yourNames]);
   const yourTier = yourEntry ? podTierFor(yourEntry.points).tier : null;
   const offTheBoard = useMemo(
-    () => podsOffTheBoard(me?.pods ?? [], new Set(pods.map((entry) => entry.pod.slug))),
+    () => podsOffTheBoard(me?.pods ?? [], new Set(pods.map((entry) => entry.pod.name))),
     [me, pods],
   );
 
@@ -168,11 +168,11 @@ export function LeaderboardPage() {
   const loading = status === "loading" || waitingForPod;
 
   const handleClimbDone = useCallback(() => {
-    const slug = climb?.slug;
+    const podName = climb?.name;
     setClimb(null);
-    if (!slug) return;
+    if (!podName) return;
     window.requestAnimationFrame(() => {
-      const links = Array.from(document.querySelectorAll<HTMLElement>(`[data-pod-link="${CSS.escape(slug)}"]`));
+      const links = Array.from(document.querySelectorAll<HTMLElement>(`[data-pod-link="${CSS.escape(podName)}"]`));
       const link = links.find((element) => element.getClientRects().length > 0) ?? links[0];
       link?.scrollIntoView({ block: "center", behavior: reduced ? "auto" : "smooth" });
       link?.focus({ preventScroll: true });
@@ -235,10 +235,9 @@ export function LeaderboardPage() {
         {pods.length > 0 ? (
           <div className="mt-6">
             <p className={LABEL}>
-              <span className="inline-flex items-center gap-1.5">
+              <Hint label="How the tiers work" content={TIER_HINT} className="hover:text-foreground">
                 Tier
-                <Hint label="How the tiers work">{TIER_HINT}</Hint>
-              </span>
+              </Hint>
             </p>
             <TierRail
               counts={counts}
@@ -286,7 +285,7 @@ export function LeaderboardPage() {
             board={pods}
             tier={activeTierInfo}
             caption={boardCaption(seasonText, activeTierInfo)}
-            yourSlugs={yourSlugSet}
+            yourNames={yourNameSet}
             mark={mark}
           />
         )}

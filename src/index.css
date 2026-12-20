@@ -168,9 +168,9 @@
 
   html {
     color-scheme: dark;
-    /* A page with a held season bar keeps its headings below it when an anchor
+    /* A page with a held pod bar keeps its headings below it when an anchor
        scrolls to them. The bar sets the height for as long as it is on the page. */
-    scroll-padding-top: var(--season-bar-height, 0px);
+    scroll-padding-top: var(--pod-bar-height, 0px);
   }
 
   body {
@@ -472,11 +472,9 @@
     margin: 0 -12px 0 8px;
   }
 
-  /* The stats hang from the text box's lower corner, over the frame, as a card's power and toughness do. */
+  /* The stats hang from the text box's lower corner, over the frame, as a card's power and toughness do. The anchor is the wrapper that also opens their explanation; the box itself is its target. */
   .player-card__stats {
-    position: absolute;
-    right: 0;
-    bottom: -14px;
+    display: block;
     padding: 2px 8px;
     border: 2px solid var(--pixel-ink);
     background-color: var(--frame);

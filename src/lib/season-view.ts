@@ -20,9 +20,10 @@ const pad = (value: number, length = 2) => String(value).padStart(length, "0");
 export const ALL_TIME_LABEL = "All time";
 
 /**
- * The switcher's options, newest first, labelled with the season's dates, and
- * with its number first when the administrator gave it one. With `allTime`, a
- * last choice named "All time" stands for every season together.
+ * The switcher's options: All time first when it is offered, then the pod's
+ * seasons newest first, labelled with the season's dates, and with its number
+ * first when the administrator gave it one. With `allTime`, a choice named
+ * "All time" stands for every season together, pinned at the top of the list.
  */
 export function seasonOptions(
   ids: readonly string[],
@@ -30,13 +31,13 @@ export function seasonOptions(
 ): SeasonOption[] {
   const seen = new Set<string>();
   const list: SeasonOption[] = [];
+  if (options.allTime) list.push({ id: ALL_SEASONS, season: null, label: ALL_TIME_LABEL });
   for (const id of ids) {
     if (seen.has(id) || id === ALL_SEASONS) continue;
     seen.add(id);
     const season = seasonByIdOrNull(id);
     if (season) list.push({ id: season.id, season, label: seasonTitle(season, options.seasons ?? []) });
   }
-  if (options.allTime) list.push({ id: ALL_SEASONS, season: null, label: ALL_TIME_LABEL });
   return list;
 }
 
@@ -91,11 +92,6 @@ export function defaultSeasonId(ids: readonly string[], now: Date = new Date()):
   return current;
 }
 
-/** The season that follows one, such as the one after it ends. */
-export function nextSeason(season: Season): Season {
-  return currentSeason(seasonEndsAt(season));
-}
-
 export type Countdown = {
   ended: boolean;
   /** Whole days, hours, minutes and seconds left. All zero once ended. */
@@ -128,7 +124,7 @@ export function seasonCountdown(season: Season, now: Date = new Date()): Countdo
  */
 export function countdownText(countdown: Countdown, options: { seconds?: boolean } = {}): string {
   const showSeconds = options.seconds ?? true;
-  if (countdown.ended) return "Season over";
+  if (countdown.ended) return "Season ended";
   const head = `${pad(countdown.days)}d ${pad(countdown.hours)}h ${pad(countdown.minutes)}m`;
   return showSeconds ? `${head} ${pad(countdown.seconds)}s` : head;
 }

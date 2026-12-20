@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import type { LeaderboardEntry } from "@shared/api";
 import { podTierByNumber, podTierLabel, podTierProgress } from "@shared/pod-tier";
 
-import { placeInTier } from "@/lib/leaderboard-view";
+import { placeInTier, PODS_BOARD_NAME } from "@/lib/leaderboard-view";
 import { ordinal } from "@/lib/pod-record-view";
 import { podPath } from "@/lib/pod-view";
 
@@ -44,7 +44,7 @@ export function YourPodStrip({ entry, board, hiddenNames, unrankedNames }: YourP
         </h2>
         {hiddenNames.length > 0 ? (
           <p className="mt-2 text-[15px] leading-relaxed text-ink-soft">
-            {namesAndVerb(hiddenNames)} hidden from the Pods board by the site&rsquo;s administrator.
+            {namesAndVerb(hiddenNames)} hidden from {PODS_BOARD_NAME} by the site&rsquo;s administrator.
           </p>
         ) : null}
         {unrankedNames.length > 0 ? (
@@ -58,7 +58,7 @@ export function YourPodStrip({ entry, board, hiddenNames, unrankedNames }: YourP
   }
 
   const progress = podTierProgress(entry.points);
-  const inTier = placeInTier(board, entry.pod.slug);
+  const inTier = placeInTier(board, entry.pod.name);
 
   return (
     <section aria-labelledby="your-pod-heading" className="mt-6 border-2 border-foreground p-4">
@@ -69,7 +69,7 @@ export function YourPodStrip({ entry, board, hiddenNames, unrankedNames }: YourP
           </h2>
           <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-2">
             <Link
-              to={podPath(entry.pod.slug)}
+              to={podPath(entry.pod.name)}
               className="break-words font-display text-3xl leading-none hover:underline hover:underline-offset-4 md:text-4xl"
             >
               {entry.pod.name}
@@ -93,7 +93,7 @@ export function YourPodStrip({ entry, board, hiddenNames, unrankedNames }: YourP
           </div>
         </div>
         <Button variant="pixel-outline" size="lg" className="h-11 px-4 md:h-10" asChild>
-          <Link to={podPath(entry.pod.slug)}>Open pod</Link>
+          <Link to={podPath(entry.pod.name)}>Open pod</Link>
         </Button>
       </div>
     </section>

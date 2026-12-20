@@ -67,7 +67,7 @@ export function podBarAction(pods: readonly PodMembership[] | null): PodBarActio
 
 /** One pod in the My Pods dropdown. */
 export type PodMenuEntry = {
-  slug: string;
+  podName: string;
   name: string;
   to: string;
   /** The account's role there, in words, or null when it only claimed a name in the pod. */
@@ -77,9 +77,9 @@ export type PodMenuEntry = {
 /** The pods the account joined, in the API's order (newest first), each with its role when it has one. */
 export function podMenuEntries(pods: readonly PodMembership[]): PodMenuEntry[] {
   return pods.map(({ pod, role }) => ({
-    slug: pod.slug,
+    podName: pod.name,
     name: pod.name,
-    to: podPath(pod.slug),
+    to: podPath(pod.name),
     role: role ? roleLabel(role) : null,
   }));
 }

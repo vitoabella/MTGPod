@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, ilike, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, ilike, inArray, isNull, lt, lte, ne, sql } from "drizzle-orm";
 
 import type {
   AccountSettings,
@@ -17,6 +17,7 @@ import type {
 } from "../shared/api";
 import { BUILT_TROPHIES, type TrophyOwner } from "../shared/trophies";
 import { DEFAULT_ACCOUNT_SETTINGS } from "../shared/api";
+import { normalizePodName } from "../shared/pod-name";
 import type { Database } from "./db";
 import {
   accountCards,
@@ -24,6 +25,7 @@ import {
   commanders,
   gamePlayers,
   games,
+  playerDecks,
   players,
   podMembers,
   pods,
@@ -36,7 +38,7 @@ import {
 
 export type StoredPod = {
   id: string;
-  slug: string;
+  /** The pod's name, `DisplayName#HashtagName`, in the casing its owner typed. It is also the pod's address. */
   name: string;
   tagline: string | null;
   isPrivate: boolean;
@@ -47,8 +49,20 @@ export type StoredPod = {
   /** The pod's locality: an IANA time zone name, or "UTC" (GMT+00) until the owner picks another. */
   timeZone: string;
   ownerKeyHash: string;
+  /** SHA-256 hex of the invite link's key, or null for a pod made before invite links existed. */
+  inviteKeyHash: string | null;
   /** True while the site's administrator keeps the pod off the Pods board. */
   hiddenFromLeaderboard: boolean;
+  /**
+   * When an owner asked to delete the pod, or null while none has. From then
+   * the pod is archived, and it is deleted POD_DELETION_DAYS days later unless
+   * an owner cancels (shared/pod-deletion.ts).
+   */
+  deletionRequestedAt: Date | null;
+  /** The account that asked to delete the pod, or null for an owner who holds only the owner link. */
+  deletionRequestedByUserId: string | null;
+  /** How the owner who asked was named at the time: an account's ID or display name, or null for the owner link. */
+  deletionRequestedByName: string | null;
   /** Null until trophies have been worked out for this pod. */
   trophiesStartedAt: Date | null;
   createdAt: Date;
@@ -94,6 +108,8 @@ export type StoredPlayer = {
   /** The account that claimed this roster name, if any. */
   accountId: string | null;
   claimedAt: Date | null;
+  /** True for the one roster name the pod's creator claimed as their own when the pod was made. */
+  isCreator: boolean;
   /**
    * The points this name counts for now. Kept up to date when the pod's
    * trophies are worked out, so an account's experience is one grouped sum.
@@ -147,6 +163,23 @@ export type StoredSeat = {
   position: number;
 };
 
+export type StoredDeck = {
+  id: string;
+  playerId: string;
+  /** The commander the deck is built around, as a Scryfall card id. */
+  commanderCardId: string;
+  /** The player's own name for the deck, or null when they gave it none. */
+  nickname: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+export type DeckInput = {
+  playerId: string;
+  commanderCardId: string;
+  nickname: string | null;
+};
+
 export type StoredGame = {
   id: string;
   podId: string;
@@ -187,11 +220,19 @@ export class PlayerNameConflictError extends Error {
   }
 }
 
-/** Another pod already uses this slug. */
-export class SlugConflictError extends Error {
+/** Another pod already uses this name, ignoring case. */
+export class PodNameConflictError extends Error {
   constructor() {
-    super("That pod address is already taken.");
-    this.name = "SlugConflictError";
+    super("That pod name is already taken.");
+    this.name = "PodNameConflictError";
+  }
+}
+
+/** A roster name already keeps a deck with this commander and nickname. */
+export class DeckConflictError extends Error {
+  constructor() {
+    super("This player already has a deck with that commander and nickname.");
+    this.name = "DeckConflictError";
   }
 }
 
@@ -200,23 +241,43 @@ export class SlugConflictError extends Error {
  * this file; tests use the in-memory one in store-memory.ts.
  */
 export interface Store {
-  slugTaken(slug: string): Promise<boolean>;
+  /** True when a pod already holds this name, ignoring case. */
+  podNameTaken(name: string): Promise<boolean>;
   createPod(input: {
-    slug: string;
     name: string;
     tagline: string | null;
     isPrivate: boolean;
     ownerKeyHash: string;
+    /** The hash of the invite link's key. Left out by a caller that makes a pod without one. */
+    inviteKeyHash?: string | null;
     players: { name: string; commanderCardId: string | null }[];
+    /** The place in `players` of the name the creator claims as their own, or null for none. */
+    claimedPlayerIndex?: number | null;
   }): Promise<{ pod: StoredPod; players: StoredPlayer[] }>;
 
-  findPodBySlug(slug: string): Promise<StoredPod | null>;
+  /** The pod with this name, ignoring case, or null. */
+  findPodByName(name: string): Promise<StoredPod | null>;
   findPodsByIds(ids: string[]): Promise<StoredPod[]>;
   listPods(): Promise<StoredPod[]>;
-  /** The pods whose name or address contains the text, ignoring case, newest first. */
+  /** The pods whose name contains the text, ignoring case, newest first. */
   searchPods(query: string): Promise<StoredPod[]>;
   /** Hides a pod from the Pods board, or lets it back. Null when there is no such pod. */
   setPodHidden(podId: string, hidden: boolean): Promise<StoredPod | null>;
+  /** Gives the pod a new invite link's key hash, which stops the earlier link. Null when there is no such pod. */
+  setInviteKeyHash(podId: string, inviteKeyHash: string): Promise<StoredPod | null>;
+  /**
+   * Marks the pod as one an owner asked to delete, which archives it, or clears
+   * the mark when an owner cancels. `byUserId` and `byName` are both null for an
+   * owner who holds only the owner link. Null when there is no such pod.
+   */
+  setPodDeletion(
+    podId: string,
+    deletion: { requestedAt: Date; byUserId: string | null; byName: string | null } | null,
+  ): Promise<StoredPod | null>;
+  /**
+   * Changes a pod. A new name must be free: `PodNameConflictError` is thrown
+   * when another pod already holds it, ignoring case.
+   */
   updatePod(
     podId: string,
     changes: {
@@ -313,6 +374,18 @@ export interface Store {
   /** True when the player is seated in at least one game of this pod. */
   playerHasGames(podId: string, playerId: string): Promise<boolean>;
   deletePlayer(podId: string, playerId: string): Promise<boolean>;
+
+  /** Every deck kept by the names of this pod's roster, oldest first. */
+  listPlayerDecks(podId: string): Promise<StoredDeck[]>;
+  /**
+   * Adds a deck to a roster name. `DeckConflictError` is thrown when the name
+   * already keeps a deck with this commander and nickname.
+   */
+  addPlayerDeck(input: DeckInput): Promise<StoredDeck>;
+  /** Changes a deck's nickname; null leaves it nameless. Null when the pod has no such deck. */
+  renamePlayerDeck(podId: string, deckId: string, nickname: string | null, updatedAt: Date): Promise<StoredDeck | null>;
+  /** Removes a deck. False when the pod has no such deck. */
+  deletePlayerDeck(podId: string, deckId: string): Promise<boolean>;
   createClaimLink(
     podId: string,
     playerId: string,
@@ -521,8 +594,12 @@ export function createStore(db: Database): Store {
   };
 
   return {
-    async slugTaken(slug) {
-      const rows = await db.select({ id: pods.id }).from(pods).where(eq(pods.slug, slug)).limit(1);
+    async podNameTaken(name) {
+      const rows = await db
+        .select({ id: pods.id })
+        .from(pods)
+        .where(sql`lower(${pods.name}) = ${normalizePodName(name)}`)
+        .limit(1);
       return rows.length > 0;
     },
 
@@ -532,11 +609,11 @@ export function createStore(db: Database): Store {
           const [pod] = await tx
             .insert(pods)
             .values({
-              slug: input.slug,
               name: input.name,
               tagline: input.tagline,
               isPrivate: input.isPrivate,
               ownerKeyHash: input.ownerKeyHash,
+              inviteKeyHash: input.inviteKeyHash ?? null,
             })
             .returning();
           if (!pod) throw new Error("The pod was not saved.");
@@ -547,10 +624,11 @@ export function createStore(db: Database): Store {
               : await tx
                   .insert(players)
                   .values(
-                    input.players.map((player) => ({
+                    input.players.map((player, index) => ({
                       podId: pod.id,
                       name: player.name,
                       commanderCardId: player.commanderCardId,
+                      isCreator: input.claimedPlayerIndex === index,
                     })),
                   )
                   .returning();
@@ -560,16 +638,23 @@ export function createStore(db: Database): Store {
       } catch (error) {
         const constraint = uniqueViolationConstraint(error);
         if (constraint !== null) {
-          // New pods only have two unique values: the slug and the roster names.
+          // New pods only have two unique values: the pod's name and the roster names.
           if (constraint.includes("players")) throw new PlayerNameConflictError();
-          throw new SlugConflictError();
+          throw new PodNameConflictError();
         }
         throw error;
       }
     },
 
-    async findPodBySlug(slug) {
-      const [pod] = await db.select().from(pods).where(eq(pods.slug, slug)).limit(1);
+    async findPodByName(name) {
+      // The name is unique ignoring case, and so is the lookup: the address
+      // works in any casing. The lowercased name is a parameter, never part
+      // of the statement.
+      const [pod] = await db
+        .select()
+        .from(pods)
+        .where(sql`lower(${pods.name}) = ${normalizePodName(name)}`)
+        .limit(1);
       return pod ?? null;
     },
 
@@ -589,13 +674,39 @@ export function createStore(db: Database): Store {
       return db
         .select()
         .from(pods)
-        .where(or(ilike(pods.name, pattern), ilike(pods.slug, pattern)))
+        .where(ilike(pods.name, pattern))
         .orderBy(desc(pods.createdAt))
         .limit(50);
     },
 
     async setPodHidden(podId, hidden) {
       const [pod] = await db.update(pods).set({ hiddenFromLeaderboard: hidden }).where(eq(pods.id, podId)).returning();
+      return pod ?? null;
+    },
+
+    async setInviteKeyHash(podId, inviteKeyHash) {
+      const [pod] = await db.update(pods).set({ inviteKeyHash }).where(eq(pods.id, podId)).returning();
+      return pod ?? null;
+    },
+
+    async setPodDeletion(podId, deletion) {
+      const [pod] = await db
+        .update(pods)
+        .set(
+          deletion === null
+            ? {
+                deletionRequestedAt: null,
+                deletionRequestedByUserId: null,
+                deletionRequestedByName: null,
+              }
+            : {
+                deletionRequestedAt: deletion.requestedAt,
+                deletionRequestedByUserId: deletion.byUserId,
+                deletionRequestedByName: deletion.byName,
+              },
+        )
+        .where(eq(pods.id, podId))
+        .returning();
       return pod ?? null;
     },
 
@@ -621,8 +732,16 @@ export function createStore(db: Database): Store {
         return existing ?? null;
       }
 
-      const [pod] = await db.update(pods).set(changes).where(eq(pods.id, podId)).returning();
-      return pod ?? null;
+      try {
+        const [pod] = await db.update(pods).set(changes).where(eq(pods.id, podId)).returning();
+        return pod ?? null;
+      } catch (error) {
+        // A new name that another pod already holds, ignoring case: the
+        // unique index decides, so two renames racing for one name cannot both succeed.
+        const constraint = uniqueViolationConstraint(error);
+        if (constraint !== null && constraint.includes("pods_name")) throw new PodNameConflictError();
+        throw error;
+      }
     },
 
     async findAccountCard(userId) {
@@ -845,6 +964,69 @@ export function createStore(db: Database): Store {
       return removed.length > 0;
     },
 
+    async listPlayerDecks(podId) {
+      // The decks are read through the roster, so a deck only ever belongs to one pod's name.
+      const rows = await db
+        .select({ deck: playerDecks })
+        .from(playerDecks)
+        .innerJoin(players, eq(players.id, playerDecks.playerId))
+        .where(eq(players.podId, podId))
+        .orderBy(asc(playerDecks.createdAt), asc(playerDecks.id));
+      return rows.map((row) => row.deck);
+    },
+
+    async addPlayerDeck(input) {
+      try {
+        const [deck] = await db
+          .insert(playerDecks)
+          .values({ playerId: input.playerId, commanderCardId: input.commanderCardId, nickname: input.nickname })
+          .returning();
+        if (!deck) throw new Error("The deck was not saved.");
+        return deck;
+      } catch (error) {
+        if (isUniqueViolation(error)) throw new DeckConflictError();
+        throw error;
+      }
+    },
+
+    async renamePlayerDeck(podId, deckId, nickname, updatedAt) {
+      try {
+        const [deck] = await db
+          .update(playerDecks)
+          .set({ nickname, updatedAt })
+          .where(
+            and(
+              eq(playerDecks.id, deckId),
+              inArray(
+                playerDecks.playerId,
+                db.select({ id: players.id }).from(players).where(eq(players.podId, podId)),
+              ),
+            ),
+          )
+          .returning();
+        return deck ?? null;
+      } catch (error) {
+        if (isUniqueViolation(error)) throw new DeckConflictError();
+        throw error;
+      }
+    },
+
+    async deletePlayerDeck(podId, deckId) {
+      const removed = await db
+        .delete(playerDecks)
+        .where(
+          and(
+            eq(playerDecks.id, deckId),
+            inArray(
+              playerDecks.playerId,
+              db.select({ id: players.id }).from(players).where(eq(players.podId, podId)),
+            ),
+          ),
+        )
+        .returning({ id: playerDecks.id });
+      return removed.length > 0;
+    },
+
     async playerByAccount(podId, accountId) {
       const [row] = await db
         .select()
@@ -961,11 +1143,14 @@ export function createStore(db: Database): Store {
           .returning();
         if (!row) return null;
 
-        // Claiming a name also joins the pod, without changing an existing role.
+        // Claiming a name also joins the pod, without changing an existing role. The creator's own name is the exception: whoever claims it made the pod, so they are an owner, whatever role they held.
         await tx
           .insert(podMembers)
-          .values({ podId, userId: accountId, role: "member" })
-          .onConflictDoNothing({ target: [podMembers.podId, podMembers.userId] });
+          .values({ podId, userId: accountId, role: row.isCreator ? "owner" : "member" })
+          .onConflictDoUpdate({
+            target: [podMembers.podId, podMembers.userId],
+            set: row.isCreator ? { role: "owner" } : { role: sql.raw(`${podMembers.role.name}`) },
+          });
 
         return row;
       });

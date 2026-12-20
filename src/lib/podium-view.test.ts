@@ -26,6 +26,7 @@ function player(id: string, name: string): PlayerSummary {
     id,
     name,
     commander: null,
+ decks: [],
     claimed: false,
     tagline: null,
     accent: null,

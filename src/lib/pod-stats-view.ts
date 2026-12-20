@@ -25,7 +25,7 @@ export function pairFigure(gamesTogether: number, totalGames: number): PairFigur
   };
 }
 
-/** The line under Most paired when no two players have shared a table. */
+/** The line under Most games together when no two players have shared a table. */
 export function mostPairedEmpty(allTime: boolean): string {
   return allTime ? "No shared games yet." : "No shared games this season yet.";
 }

@@ -101,7 +101,7 @@ export function AccountPodRow({
   return (
     <li className="border-b-2 border-border py-4">
       <Link
-        to={podPath(pod.slug)}
+        to={podPath(pod.name)}
         aria-label={`Open ${pod.name}`}
         className="block focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2"
       >
@@ -118,7 +118,7 @@ export function AccountPodRow({
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <Link
-              to={podPath(pod.slug)}
+              to={podPath(pod.name)}
               className="text-base font-bold uppercase tracking-wide hover:underline hover:underline-offset-4"
             >
               {pod.name}

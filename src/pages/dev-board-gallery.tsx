@@ -12,6 +12,7 @@ import {
   boardCaption,
   leaderboardScopeLabel,
   podsInTier,
+  PODS_BOARD_NAME,
   tierCounts,
   yourRankedPod,
 } from "@/lib/leaderboard-view";
@@ -19,45 +20,44 @@ import { playTap } from "@/lib/sound";
 import { useDocumentTitle } from "@/lib/use-document-title";
 
 /** A made-up board of fourteen pods, spread over the ladder. */
-const SAMPLE_PODS: readonly [slug: string, name: string, tagline: string | null, isPrivate: boolean, players: number][] = [
-  ["the-99-club", "The 99 Club", "Three tables every Friday", false, 11],
-  ["blind-eternities", "Blind Eternities", null, true, 5],
-  ["thursday-night", "Thursday Night Pod", "Commander games, recorded by hand after play", false, 6],
-  ["pizza-priority", "Pizza & Priority", "Stack first, slices after", false, 4],
-  ["rule-zero", "The Rule Zero", null, false, 7],
-  ["budget-brews", "Budget Brews", "Every deck under fifty dollars", false, 5],
-  ["salt-mine", "Salt Mine", null, true, 4],
-  ["mana-dorks", "Mana Dorks", null, false, 3],
-  ["counterspell-cove", "Counterspell Cove", "Leave the mana open", false, 6],
-  ["the-stack", "The Stack", null, false, 4],
-  ["fresh-precons", "Fresh Precons", "Unsleeved and proud", false, 5],
+const SAMPLE_PODS: readonly [name: string, tagline: string | null, isPrivate: boolean, players: number][] = [
+  ["The_99_Club#Fridays", "Three tables every Friday", false, 11],
+  ["Blind_Eternities#Pod", null, true, 5],
+  ["Thursday_Night#Pod", "Commander games, recorded by hand after play", false, 6],
+  ["Pizza_Priority#Pod", "Stack first, slices after", false, 4],
+  ["Rule_Zero#Pod", null, false, 7],
+  ["Budget_Brews#Pod", "Every deck under fifty dollars", false, 5],
+  ["Salt_Mine#Pod", null, true, 4],
+  ["Mana_Dorks#Pod", null, false, 3],
+  ["Counterspell_Cove#Pod", "Leave the mana open", false, 6],
+  ["The_Stack#Pod", null, false, 4],
+  ["Fresh_Precons#Pod", "Unsleeved and proud", false, 5],
 ];
 
 /** Each sample pod's points all time, then this season. */
 const SAMPLE_POINTS: Record<string, [all: number, season: number]> = {
-  "the-99-club": [27500, 5200],
-  "blind-eternities": [14200, 2400],
-  "thursday-night": [9800, 1950],
-  "pizza-priority": [7100, 2100],
-  "rule-zero": [4300, 1800],
-  "budget-brews": [3400, 1650],
-  "salt-mine": [2100, 1200],
-  "mana-dorks": [1900, 900],
-  "counterspell-cove": [1650, 620],
-  "the-stack": [950, 310],
-  "fresh-precons": [500, 120],
+  "The_99_Club#Fridays": [27500, 5200],
+  "Blind_Eternities#Pod": [14200, 2400],
+  "Thursday_Night#Pod": [9800, 1950],
+  "Pizza_Priority#Pod": [7100, 2100],
+  "Rule_Zero#Pod": [4300, 1800],
+  "Budget_Brews#Pod": [3400, 1650],
+  "Salt_Mine#Pod": [2100, 1200],
+  "Mana_Dorks#Pod": [1900, 900],
+  "Counterspell_Cove#Pod": [1650, 620],
+  "The_Stack#Pod": [950, 310],
+  "Fresh_Precons#Pod": [500, 120],
 };
 
 function board(scope: "all" | "season", points: Record<string, number> = {}, omitted: readonly string[] = []): LeaderboardResponse {
-  const rows = SAMPLE_PODS.flatMap(([slug, name, tagline, isPrivate, players]): LeaderboardEntry[] => {
-    if (omitted.includes(slug)) return [];
-    const value = points[slug] ?? SAMPLE_POINTS[slug]?.[scope === "all" ? 0 : 1];
+  const rows = SAMPLE_PODS.flatMap(([name, tagline, isPrivate, players]): LeaderboardEntry[] => {
+    if (omitted.includes(name)) return [];
+    const value = points[name] ?? SAMPLE_POINTS[name]?.[scope === "all" ? 0 : 1];
     if (value === undefined) return [];
     return [
       {
         rank: 0,
         pod: {
-          slug,
           name,
           tagline,
           isPrivate,
@@ -65,6 +65,7 @@ function board(scope: "all" | "season", points: Record<string, number> = {}, omi
           skin: { accent: "gold", pattern: "grid" },
           banner: { scene: "void" },
           timeZone: "UTC",
+          deletion: null,
         },
         points: value,
         games: 40,
@@ -86,35 +87,35 @@ function board(scope: "all" | "season", points: Record<string, number> = {}, omi
   return { scope, seasonId: scope === "season" ? "2026-09" : null, pods: rows };
 }
 
-const SEASON_BEFORE = board("season", { "thursday-night": 1950 });
-const CLIMB_AFTER = board("season", { "thursday-night": 2450 });
-const PROMOTION_AFTER = board("season", { "thursday-night": 3300 });
-const DEBUT_BEFORE = board("season", { "thursday-night": 1950 }, ["mana-dorks"]);
-const DEBUT_AFTER = board("season", { "thursday-night": 2450, "mana-dorks": 2350 });
+const SEASON_BEFORE = board("season", { "Thursday_Night#Pod": 1950 });
+const CLIMB_AFTER = board("season", { "Thursday_Night#Pod": 2450 });
+const PROMOTION_AFTER = board("season", { "Thursday_Night#Pod": 3300 });
+const DEBUT_BEFORE = board("season", { "Thursday_Night#Pod": 1950 }, ["Mana_Dorks#Pod"]);
+const DEBUT_AFTER = board("season", { "Thursday_Night#Pod": 2450, "Mana_Dorks#Pod": 2350 });
 
 /** The three climbs the gallery can play, worked out from sample boards the way the pod page works one out. */
 const SCENES: { label: string; note: string; movement: BoardMovement; after: LeaderboardResponse }[] = [
   {
     label: "Climb",
     note: "Thursday Night Pod passes two pods inside its tier.",
-    movement: boardMovement(SEASON_BEFORE, CLIMB_AFTER, "thursday-night")!,
+    movement: boardMovement(SEASON_BEFORE, CLIMB_AFTER, "Thursday_Night#Pod")!,
     after: CLIMB_AFTER,
   },
   {
     label: "Promotion",
     note: "Thursday Night Pod rises from Deck Techs to cEDH Curious.",
-    movement: boardMovement(SEASON_BEFORE, PROMOTION_AFTER, "thursday-night")!,
+    movement: boardMovement(SEASON_BEFORE, PROMOTION_AFTER, "Thursday_Night#Pod")!,
     after: PROMOTION_AFTER,
   },
   {
     label: "Debut",
     note: "Mana Dorks was not on the board; it lands in fourth place.",
-    movement: boardMovement(DEBUT_BEFORE, DEBUT_AFTER, "mana-dorks")!,
+    movement: boardMovement(DEBUT_BEFORE, DEBUT_AFTER, "Mana_Dorks#Pod")!,
     after: DEBUT_AFTER,
   },
 ];
 
-const YOUR_SLUGS = ["thursday-night", "fresh-precons"];
+const YOUR_NAMES = ["Thursday_Night#Pod", "Fresh_Precons#Pod"];
 
 /**
  * The developer's board gallery, at `/dev/board`. Like the trophy gallery, it
@@ -134,7 +135,7 @@ export default function DevBoardGalleryPage() {
   const pods = useMemo(() => board(scope).pods, [scope]);
   const counts = useMemo(() => tierCounts(pods), [pods]);
   const present = useMemo(() => new Set(counts.map(({ tier }) => tier.tier)), [counts]);
-  const yourEntry = yourRankedPod(pods, YOUR_SLUGS);
+  const yourEntry = yourRankedPod(pods, YOUR_NAMES);
   const yourTier = yourEntry ? podTierFor(yourEntry.points).tier : null;
   const activeTier =
     choice === "all" ? null : choice === "mine" ? yourTier : present.has(choice) ? choice : yourTier;
@@ -157,7 +158,7 @@ export default function DevBoardGalleryPage() {
             to="/leaderboard"
             className="text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft underline underline-offset-4 hover:text-foreground"
           >
-            Back to the Pods board
+            Back to {PODS_BOARD_NAME}
           </Link>
         </header>
 
@@ -246,8 +247,8 @@ export default function DevBoardGalleryPage() {
           board={pods}
           tier={tier}
           caption={boardCaption(seasonText, tier)}
-          yourSlugs={new Set(YOUR_SLUGS)}
-          mark={{ slug: "thursday-night", text: "Up 2 places" }}
+          yourNames={new Set(YOUR_NAMES)}
+          mark={{ name: "Thursday_Night#Pod", text: "Up 2 places" }}
         />
 
         <p className="mt-10 border-t-2 border-border pt-3 text-[13px] text-ink-faint">

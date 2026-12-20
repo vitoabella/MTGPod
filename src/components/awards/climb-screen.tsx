@@ -76,7 +76,7 @@ export function ClimbScreen({
     [movement],
   );
   const seasonText = movement.seasonId ? seasonLabel(movement.seasonId) : "This season";
-  const passedSlugs = useMemo(() => new Set(movement.passed.map((pod) => pod.slug)), [movement]);
+  const passedNames = useMemo(() => new Set(movement.passed.map((pod) => pod.name)), [movement]);
 
   const started = board !== null;
   const [phase, setPhase] = useState<Phase>(() => (started && reduced ? "done" : "waiting"));
@@ -316,7 +316,7 @@ export function ClimbScreen({
                       }
                       const reached = step > 0 ? steps[step - 1] : null;
                       // A pod the mover passes shows its old rank until the mover has gone past it.
-                      const overtaken = passedSlugs.has(row.slug) && slot <= index;
+                      const overtaken = passedNames.has(row.name) && slot <= index;
                       return (
                         <div
                           key={row.key}

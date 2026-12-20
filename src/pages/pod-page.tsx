@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import { AddPlayerDialog } from "@/components/add-player-dialog";
 import { AwardScreen } from "@/components/awards/award-screen";
@@ -9,16 +9,16 @@ import { Breadcrumbs } from "@/components/breadcrumbs";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { GameHistoryControls } from "@/components/game-history-controls";
 import { GameLog } from "@/components/game-log";
-import { Hint } from "@/components/hint";
+import { Glyph } from "@/components/pixel-glyph";
 import { IconAction } from "@/components/icon-action";
 import { PixelTooltip } from "@/components/pixel-tooltip";
+import { PodBar } from "@/components/pod-bar";
 import { PodBanner } from "@/components/pod-banner";
-import { PodRecord } from "@/components/pod-record";
+import { PodRecord, type PodRecordPeriod } from "@/components/pod-record";
 import { PodTrophyBadges } from "@/components/pod-trophy-badges";
 import { PlayerPreviewProvider } from "@/components/player-preview";
 import { MostPaired, TopCommanders } from "@/components/pod-stats";
 import { RecordGameDialog } from "@/components/record-game-dialog";
-import { SeasonBar } from "@/components/season-bar";
 import { SeasonCountdown } from "@/components/season-countdown";
 import { SectionHeading } from "@/components/section-heading";
 import { SectionPill } from "@/components/section-pill";
@@ -28,7 +28,10 @@ import { TrophyCase } from "@/components/trophy-case";
 import { ErrorPanel, LoadingPanel, MissingScreen } from "@/components/status-panels";
 import { Button } from "@/components/ui/button";
 import { api, isApiRequestError, messageForError } from "@/lib/api";
+import { refreshAccountSummary } from "@/lib/account-summary";
 import { boardMovement, preferMovement, type BoardMovement } from "@/lib/board-movement";
+import { PODS_BOARD_NAME } from "@/lib/leaderboard-view";
+import { deletionDueSentence, deletionRequestSentence } from "@/lib/pod-deletion-view";
 import { playerHrefInPod } from "@/lib/player-links";
 import {
   DEFAULT_HISTORY_CHOICES,
@@ -43,7 +46,20 @@ import {
   writeSeasonParam,
   type HistoryChoices,
 } from "@/lib/game-history-view";
-import { adoptOwnerToken, forgetOwnerKey, ownerLink, readOwnerKey } from "@/lib/owner-key";
+import {
+  adoptInviteToken,
+  adoptOwnerToken,
+  forgetInviteKey,
+  forgetOwnerKey,
+  inviteLink,
+  readInviteKey,
+  readOwnerKey,
+  readPodKey,
+} from "@/lib/owner-key";
+import { clearPendingClaim, readPendingClaim, savePendingClaim } from "@/lib/pending-claim";
+import { authHref } from "@/lib/auth-validation";
+import { NameTag } from "@/components/name-tag";
+import { normalizePodName } from "@shared/pod-name";
 import { canSetPodBanner, podBannerFigures } from "@/lib/pod-banner-view";
 import {
   INVITE_LINK_COPIED_CARD,
@@ -59,6 +75,7 @@ import {
   isAllTime,
   seasonByIdOrNull,
   seasonIdForDate,
+  seasonNumber,
   seasonOptions,
 } from "@/lib/season-view";
 import {
@@ -78,8 +95,10 @@ import { useReducedMotion } from "@/lib/use-reduced-motion";
 import { formatGameDate, podPath } from "@/lib/pod-view";
 import type { GameSaveDraft } from "@/lib/idempotency";
 import { currentSeason } from "@shared/season";
+import { rarestPodTrophies } from "@shared/stats";
 import type {
   BannerScene,
+  CommanderCard,
   GameRecord,
   LeaderboardResponse,
   PlayerInput,
@@ -103,31 +122,38 @@ type PodData = {
 type LoadStatus = "loading" | "ready" | "notFound" | "error";
 type SeasonStatus = "idle" | "loading" | "ready" | "error";
 
-const NAV_LINK = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft hover:text-foreground";
-
-function adoptFragment(slug: string) {
+/**
+ * Keeps the key of whichever of the pod's links is in the address bar, the
+ * owner link's or the invite link's, and strips the fragment. Returns true
+ * when there was a key to take.
+ */
+function adoptFragment(podName: string) {
   if (typeof window === "undefined") return false;
-  return adoptOwnerToken({
-    slug,
+  const link = {
+    name: podName,
     hash: window.location.hash,
     pathname: window.location.pathname,
     search: window.location.search,
-  });
+  };
+  return adoptOwnerToken(link) || adoptInviteToken(link);
 }
 
 export function PodPage() {
-  const params = useParams<{ slug: string }>();
-  const slug = params.slug ?? "";
+  const params = useParams<{ podName: string }>();
+  const podName = params.podName ?? "";
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
 
-  const [ownerKey, setOwnerKey] = useState<string | null>(() => {
-    if (slug) adoptFragment(slug);
-    return slug ? readOwnerKey(slug) : null;
+  const [podKey, setPodKey] = useState<string | null>(() => {
+    if (podName) adoptFragment(podName);
+    return podName ? readPodKey(podName) : null;
   });
 
   const [podStatus, setPodStatus] = useState<LoadStatus>("loading");
   const [podData, setPodData] = useState<PodData | null>(null);
+  /** True while an owner's cancellation of the pod's deletion, from the notice on this page, is on its way. */
+  const [cancellingDeletion, setCancellingDeletion] = useState(false);
+  const [cancelDeletionError, setCancelDeletionError] = useState("");
   const [podError, setPodError] = useState("");
   const [podReload, setPodReload] = useState(0);
   const [extraSeasonId, setExtraSeasonId] = useState<string | null>(null);
@@ -136,6 +162,8 @@ export function PodPage() {
   const [seasonError, setSeasonError] = useState("");
   const [stats, setStats] = useState<StatsResponse | null>(null);
   const [games, setGames] = useState<GameRecord[]>([]);
+  /** Every commander the pod's games have used, for the history's commander filters. */
+  const [historyCommanders, setHistoryCommanders] = useState<CommanderCard[]>([]);
   const [historyStatus, setHistoryStatus] = useState<"loading" | "ready" | "error">("loading");
   const [historyError, setHistoryError] = useState("");
   const [seasonReload, setSeasonReload] = useState(0);
@@ -151,6 +179,11 @@ export function PodPage() {
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
+
+  /** The roster name whose claim is being saved, or null. */
+  const [claimingId, setClaimingId] = useState<string | null>(null);
+  const [claimNotice, setClaimNotice] = useState<string | null>(null);
+  const [claimError, setClaimError] = useState<string | null>(null);
 
   const [trophies, setTrophies] = useState<PodTrophiesResponse | null>(null);
   const [trophyStatus, setTrophyStatus] = useState<"loading" | "ready" | "error">("loading");
@@ -169,7 +202,7 @@ export function PodPage() {
   const [placeStatus, setPlaceStatus] = useState<"loading" | "ready" | "error">("loading");
   const [justSavedGameId, setJustSavedGameId] = useState<string | null>(null);
 
-  const [seenThrough, setSeenThrough] = useState<string | null>(() => (slug ? readSeenThrough(slug) : null));
+  const [seenThrough, setSeenThrough] = useState<string | null>(() => (podName ? readSeenThrough(podName) : null));
   const [seenInitialized, setSeenInitialized] = useState(false);
 
   const reducedMotion = useReducedMotion();
@@ -186,6 +219,8 @@ export function PodPage() {
   const requestedSeasonId = readSeasonParam(searchParams, availableSeasonIds);
   const seasonId = podData ? (requestedSeasonId ?? defaultSeasonId(podData.pod.seasonIds)) : null;
   const season = seasonId ? seasonByIdOrNull(seasonId) : null;
+  // The record and the two figures beside the standings cover one season, or every season for All time.
+  const allTime = isAllTime(seasonId);
   const historyChoices = useMemo(
     () => readHistoryChoices(searchParams, availableSeasonIds),
     [searchParams, availableSeasonIds],
@@ -234,14 +269,14 @@ export function PodPage() {
 
   const loadOverview = useCallback(
     (playerId: string): Promise<PlayerOverview> =>
-      api.getPlayerStats(slug, playerId).then((response) => response.stats),
-    [slug],
+      api.getPlayerStats(podName, playerId).then((response) => response.stats),
+    [podName],
   );
 
   // A different pod address in the same tab starts from that pod's own state.
   useEffect(() => {
-    setOwnerKey(slug ? readOwnerKey(slug) : null);
-    setSeenThrough(slug ? readSeenThrough(slug) : null);
+    setPodKey(podName ? readPodKey(podName) : null);
+    setSeenThrough(podName ? readSeenThrough(podName) : null);
     setSeenInitialized(false);
     setFlashPlayerId(null);
     setExtraSeasonId(null);
@@ -251,25 +286,25 @@ export function PodPage() {
     setStats(null);
     setGames([]);
     setHistoryStatus("loading");
-  }, [slug]);
+  }, [podName]);
 
   // An owner link pasted while the page is already open changes only the fragment,
   // so no reload happens. Adopt it from the hash as well as at boot.
   useEffect(() => {
-    if (!slug) return;
+    if (!podName) return;
     function adopt() {
-      if (!slug) return;
-      if (!adoptFragment(slug)) return;
-      setOwnerKey(readOwnerKey(slug));
+      if (!podName) return;
+      if (!adoptFragment(podName)) return;
+      setPodKey(readPodKey(podName));
       setPodReload((current) => current + 1);
     }
     adopt();
     window.addEventListener("hashchange", adopt);
     return () => window.removeEventListener("hashchange", adopt);
-  }, [slug]);
+  }, [podName]);
 
   useEffect(() => {
-    if (!slug) return;
+    if (!podName) return;
     const controller = new AbortController();
     setPodStatus("loading");
     setPodError("");
@@ -277,9 +312,9 @@ export function PodPage() {
     (async () => {
       try {
         const [podResponse, playersResponse, access] = await Promise.all([
-          api.getPod(slug, ownerKey, controller.signal),
-          api.getPlayers(slug, ownerKey, controller.signal),
-          api.getAccess(slug, ownerKey, controller.signal),
+          api.getPod(podName, podKey, controller.signal),
+          api.getPlayers(podName, podKey, controller.signal),
+          api.getAccess(podName, podKey, controller.signal),
         ]);
         if (controller.signal.aborted) return;
         setPodData({ pod: podResponse.pod, players: playersResponse.players, access });
@@ -291,13 +326,14 @@ export function PodPage() {
           return;
         }
         if (
-          ownerKey &&
+          podKey &&
           isApiRequestError(error) &&
           (error.code === "not_owner" || error.code === "owner_key_required")
         ) {
-          // A stale or foreign key: forget it and read the pod as a visitor.
-          forgetOwnerKey(slug);
-          setOwnerKey(null);
+          // A stale or foreign key: forget both of the pod's keys and read the pod as a visitor.
+          forgetOwnerKey(podName);
+          forgetInviteKey(podName);
+          setPodKey(null);
           return;
         }
         setPodError(messageForError(error));
@@ -306,17 +342,17 @@ export function PodPage() {
     })();
 
     return () => controller.abort();
-  }, [slug, ownerKey, podReload]);
+  }, [podName, podKey, podReload]);
 
   useEffect(() => {
-    if (!slug) return;
+    if (!podName) return;
     const controller = new AbortController();
     setTrophyStatus("loading");
     setTrophyError("");
 
     (async () => {
       try {
-        const response = await api.getTrophies(slug, null, controller.signal);
+        const response = await api.getTrophies(podName, null, controller.signal);
         if (controller.signal.aborted) return;
         setTrophies(response);
         setTrophyStatus("ready");
@@ -328,17 +364,18 @@ export function PodPage() {
     })();
 
     return () => controller.abort();
-  }, [slug, trophyReload]);
+  }, [podName, trophyReload]);
 
   useEffect(() => {
-    if (!slug) return;
+    if (!podName) return;
     const controller = new AbortController();
     setOverviewStatus("loading");
     setOverviewError("");
 
     (async () => {
       try {
-        const response = await api.getPodOverview(slug, controller.signal);
+        // The record follows the season on show; the last figures stand while the next ones are read.
+        const response = await api.getPodOverview(podName, seasonId, controller.signal);
         if (controller.signal.aborted) return;
         setOverview(response.overview);
         setOverviewStatus("ready");
@@ -350,18 +387,21 @@ export function PodPage() {
     })();
 
     return () => controller.abort();
-  }, [slug, overviewReload]);
+  }, [podName, seasonId, overviewReload]);
 
   useEffect(() => {
-    if (!slug) return;
+    if (!podName) return;
     const controller = new AbortController();
     setPlaceStatus("loading");
 
     (async () => {
       try {
-        const response: LeaderboardResponse = await api.getLeaderboard("all", controller.signal);
+        // The board the place comes from covers the same period as the record.
+        const response: LeaderboardResponse = await api.getLeaderboard(allTime ? "all" : "season", seasonId, controller.signal);
         if (controller.signal.aborted) return;
-        const entry = response.pods.find((candidate) => candidate.pod.slug === slug);
+        // The address may have been opened in any casing; the board keeps the name as its owner typed it.
+        const wanted = normalizePodName(podName);
+        const entry = response.pods.find((candidate) => normalizePodName(candidate.pod.name) === wanted);
         setPlace(entry ? { rank: entry.rank, pods: response.pods.length } : null);
         setPlaceStatus("ready");
       } catch {
@@ -373,10 +413,10 @@ export function PodPage() {
     })();
 
     return () => controller.abort();
-  }, [slug, overviewReload]);
+  }, [podName, seasonId, allTime, overviewReload]);
 
   useEffect(() => {
-    if (!slug || !seasonId) return;
+    if (!podName || !seasonId) return;
     const controller = new AbortController();
     setSeasonStatus("loading");
     setSeasonError("");
@@ -385,7 +425,7 @@ export function PodPage() {
 
     (async () => {
       try {
-        const statsResponse = await api.getStats(slug, seasonId, ownerKey, controller.signal);
+        const statsResponse = await api.getStats(podName, seasonId, podKey, controller.signal);
         if (controller.signal.aborted) return;
         setStats(statsResponse);
         setSeasonStatus("ready");
@@ -397,10 +437,10 @@ export function PodPage() {
     })();
 
     return () => controller.abort();
-  }, [slug, seasonId, ownerKey, seasonReload]);
+  }, [podName, seasonId, podKey, seasonReload]);
 
   useEffect(() => {
-    if (!slug || !historyQuery) return;
+    if (!podName || !historyQuery) return;
     if (!podData?.access.canViewGames) {
       setGames([]);
       setHistoryStatus("ready");
@@ -416,9 +456,10 @@ export function PodPage() {
 
     (async () => {
       try {
-        const gamesResponse = await api.getGames(slug, historyQuery, ownerKey, controller.signal);
+        const gamesResponse = await api.getGames(podName, historyQuery, podKey, controller.signal);
         if (controller.signal.aborted) return;
         setGames(gamesResponse.games);
+        setHistoryCommanders(gamesResponse.commanders);
         setHistoryStatus("ready");
       } catch (error) {
         if (controller.signal.aborted) return;
@@ -428,24 +469,24 @@ export function PodPage() {
     })();
 
     return () => controller.abort();
-  }, [slug, historyQueryKey, ownerKey, podData?.access.canViewGames, seasonReload]);
+  }, [podName, historyQueryKey, podKey, podData?.access.canViewGames, seasonReload]);
 
   // The first visit establishes what "seen" means; later games earn a NEW mark.
   useEffect(() => {
-    if (seenInitialized || historyStatus !== "ready" || !slug) return;
+    if (seenInitialized || historyStatus !== "ready" || !podName) return;
     if (!podData?.access.canViewGames) return;
     if (filteredHistory) {
       setSeenInitialized(true);
       return;
     }
-    const stored = readSeenThrough(slug);
+    const stored = readSeenThrough(podName);
     if (stored) {
       setSeenThrough(stored);
     } else {
-      setSeenThrough(writeSeenThrough(slug, firstVisitBaseline(games)));
+      setSeenThrough(writeSeenThrough(podName, firstVisitBaseline(games)));
     }
     setSeenInitialized(true);
-  }, [seenInitialized, historyStatus, podData?.access.canViewGames, slug, games, filteredHistory]);
+  }, [seenInitialized, historyStatus, podData?.access.canViewGames, podName, games, filteredHistory]);
 
   useEffect(() => {
     if (!flashPlayerId) return;
@@ -458,6 +499,22 @@ export function PodPage() {
     const timer = window.setTimeout(() => setCopyState("idle"), 2200);
     return () => window.clearTimeout(timer);
   }, [copyState]);
+
+  // A name chosen before the visitor had an account is claimed for them once
+  // they are back, signed in, with the key that lets them claim.
+  const signedInUserId = podData?.access.user?.id ?? null;
+  useEffect(() => {
+    if (!podName || !signedInUserId) return;
+    const pending = readPendingClaim(podName);
+    if (!pending) return;
+    clearPendingClaim(podName);
+    const access = podData?.access;
+    const player = podData?.players.find((entry) => entry.id === pending);
+    if (!access?.canClaim || access.playerId || !player || player.claimed) return;
+    void claimName(player);
+    // The note is read once per sign-in: the claim itself reports how it went.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [podName, signedInUserId]);
 
   useEffect(() => {
     if (!exportNotice) return;
@@ -485,8 +542,6 @@ export function PodPage() {
   const topPair = stats?.pairs[0] ?? null;
   // The three commanders with the most wins stand on the podium beside the standings.
   const topCommanders = stats?.commanders.slice(0, 3) ?? [];
-  // The standings and the two figures beside them cover one season, or every season for All time.
-  const allTime = isAllTime(seasonId);
 
   // The seasons the administrator numbered are named with their number in the switchers and the countdown.
   const { site } = useSite();
@@ -513,13 +568,29 @@ export function PodPage() {
     setPodReload((current) => current + 1);
   }
 
+  /** An owner cancels the pod's deletion from its notice, and the pod stops being archived at once. */
+  async function cancelDeletion() {
+    if (cancellingDeletion) return;
+    setCancellingDeletion(true);
+    setCancelDeletionError("");
+    try {
+      await api.cancelPodDeletion(podName, podKey);
+      // The pod, its roster and what this browser may do in it are read again, so the page is no longer archived.
+      retryPod();
+    } catch (error) {
+      setCancelDeletionError(messageForError(error));
+    } finally {
+      setCancellingDeletion(false);
+    }
+  }
+
   function retrySeason() {
     setSeasonReload((current) => current + 1);
   }
 
   function markAllSeen() {
-    if (!slug) return;
-    setSeenThrough(writeSeenThrough(slug, seenThroughMoment(games)));
+    if (!podName) return;
+    setSeenThrough(writeSeenThrough(podName, seenThroughMoment(games)));
   }
 
   /** A scene is saved as soon as a member picks it, and the banner follows at once. */
@@ -528,7 +599,7 @@ export function PodPage() {
     setSavingScene(true);
     setSceneError("");
     try {
-      const response = await api.updatePodBanner(slug, scene, ownerKey);
+      const response = await api.updatePodBanner(podName, scene, podKey);
       setPodData((current) => (current ? { ...current, pod: response.pod } : current));
       playTap();
     } catch (error) {
@@ -538,14 +609,88 @@ export function PodPage() {
     }
   }
 
-  async function copyOwnerLink() {
-    if (!ownerKey) return;
+  // The scenes open under the cover, which can be taller than the window: they are brought into view when they open.
+  useEffect(() => {
+    if (!scenePickerOpen) return;
+    document.getElementById("pod-banner-scenes")?.scrollIntoView({ block: "nearest", behavior: reducedMotion ? "auto" : "smooth" });
+  }, [scenePickerOpen, reducedMotion]);
+
+  /**
+   * The pod's invite link as this browser can rebuild it: from the key of the
+   * invite link it opened, or, for a pod made before invite links existed,
+   * from the owner key, which was that pod's only link.
+   */
+  function inviteLinkFor(): string | null {
+    const key = readInviteKey(podName) ?? readOwnerKey(podName);
+    return key ? inviteLink(podName, key) : null;
+  }
+
+  async function copyInviteLink() {
+    const href = inviteLinkFor();
+    if (!href) return;
     try {
-      await navigator.clipboard.writeText(ownerLink(slug, ownerKey));
+      await navigator.clipboard.writeText(href);
       setCopyState("copied");
       playTap();
     } catch {
       setCopyState("failed");
+    }
+  }
+
+  /** A name as the API answered it after a claim, in the roster, in the standings on show and in the visitor's own place in the pod. */
+  function showClaimedPlayer(player: PlayerSummary) {
+    setPodData((current) =>
+      current
+        ? {
+            ...current,
+            players: current.players.map((entry) => (entry.id === player.id ? player : entry)),
+            // The name is the visitor's own from now on; claiming also joined them to the pod as a member.
+            access: {
+              ...current.access,
+              playerId: player.id,
+              role: current.access.role ?? "member",
+              canViewGames: true,
+            },
+          }
+        : current,
+    );
+    setStats((current) =>
+      current
+        ? {
+            ...current,
+            standings: current.standings.map((row) => (row.player.id === player.id ? { ...row, player } : row)),
+          }
+        : current,
+    );
+  }
+
+  /**
+   * Claims an open roster name for the signed-in visitor, with the key this
+   * browser holds. A visitor without an account is sent to make one, and the
+   * name they chose is kept so the claim is made when they come back.
+   */
+  async function claimName(player: PlayerSummary) {
+    if (claimingId) return;
+    if (!podData?.access.user) {
+      savePendingClaim(podName, player.id);
+      navigate(authHref("signup", podPath(podName)));
+      return;
+    }
+
+    setClaimingId(player.id);
+    setClaimError(null);
+    setClaimNotice(null);
+    try {
+      const response = await api.claimPlayerWithKey(podName, player.id, podKey);
+      showClaimedPlayer(response.player);
+      setClaimNotice(`${player.name} is yours.`);
+      // The top bar's list of the account's pods is read again, as the account now has a name in this pod.
+      void refreshAccountSummary();
+      playTap();
+    } catch (error) {
+      setClaimError(messageForError(error));
+    } finally {
+      setClaimingId(null);
     }
   }
 
@@ -555,7 +700,7 @@ export function PodPage() {
     setExportError(null);
     setExportNotice(null);
     try {
-      const { blob, filename } = await api.exportGamesCsv(slug, ownerKey);
+      const { blob, filename } = await api.exportGamesCsv(podName, podKey);
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
@@ -588,8 +733,8 @@ export function PodPage() {
     setPendingClimb(null);
     const before = await readBoards();
     const response = editingGame
-      ? await api.updateGame(slug, editingGame.id, body, ownerKey)
-      : await api.saveGame(slug, body, ownerKey, { idempotencyKey: draft.idempotencyKey });
+      ? await api.updateGame(podName, editingGame.id, body, podKey)
+      : await api.saveGame(podName, body, podKey, { idempotencyKey: draft.idempotencyKey });
 
     setPodData((current) => (current ? { ...current, pod: response.pod } : current));
     const savedSeason = seasonIdForDate(response.game.playedOn);
@@ -607,9 +752,11 @@ export function PodPage() {
     // The board is read again while the awards play. If the pod's points grew and
     // its place rose, the last award hands over to the board's climb.
     pendingClimbRef.current = readBoards().then((after) => {
+      // The board prints the pod's name as it is kept, whatever casing the address was opened in.
+      const boardedName = podData?.pod.name ?? podName;
       const movement = preferMovement([
-        boardMovement(before.season, after.season, slug),
-        boardMovement(before.all, after.all, slug),
+        boardMovement(before.season, after.season, boardedName),
+        boardMovement(before.all, after.all, boardedName),
       ]);
       setPendingClimb(movement);
       return movement;
@@ -619,7 +766,7 @@ export function PodPage() {
   }
 
   async function handleAddPlayer(input: PlayerInput) {
-    const response = await api.addPlayer(slug, input, ownerKey);
+    const response = await api.addPlayer(podName, input, podKey);
     setPodData((current) =>
       current ? { ...current, players: [...current.players, response.player] } : current,
     );
@@ -633,7 +780,7 @@ export function PodPage() {
     setDeleting(true);
     setDeleteError(null);
     try {
-      await api.deleteGame(slug, deletingGame.id, ownerKey);
+      await api.deleteGame(podName, deletingGame.id, podKey);
       const remaining = games.filter((game) => game.id !== deletingGame.id);
       setGames(remaining);
       setDeletingGame(null);
@@ -672,7 +819,7 @@ export function PodPage() {
     return (
       <MissingScreen>
         <p>
-          Nothing lives at <span className="break-all text-foreground">{slug}</span>. Check the pod link you were given,
+          Nothing lives at <span className="break-all text-foreground">{podName}</span>. Check the pod link you were given,
           or start a pod of your own.
         </p>
       </MissingScreen>
@@ -701,39 +848,72 @@ export function PodPage() {
     );
   }
 
+  if (podData.pod.deletion?.deleted) {
+    const deletion = podData.pod.deletion;
+    return (
+      <div className="flex min-h-dvh flex-col bg-background text-foreground">
+        <SiteHeader />
+        <main id="content" className="mx-auto w-full max-w-3xl flex-1 px-4 py-8 md:px-6 md:py-12">
+          <h1 className="font-display text-4xl leading-none md:text-5xl">This pod has been deleted</h1>
+          <p role="status" className="mt-3 text-[15px] leading-relaxed text-ink-soft">
+            {deletionRequestSentence(deletion)} {deletionDueSentence(deletion)}
+          </p>
+          <p className="mt-2 text-[15px] leading-relaxed text-ink-soft">
+            Its games, its trophies and its figures stay on {PODS_BOARD_NAME}.
+          </p>
+          <Button variant="pixel" size="lg" className="mt-4 h-11 px-4 md:h-10" asChild>
+            <Link to="/leaderboard">See {PODS_BOARD_NAME}</Link>
+          </Button>
+        </main>
+      </div>
+    );
+  }
+
   const { pod, players, access } = podData;
   // The season the history reads may be another one than the standings show.
   const shownSeasonId = historySeasonId(historyChoices, seasonId ?? "");
   const hasGamesElsewhere = shownSeasonId !== null && pod.seasonIds.some((id) => id !== shownSeasonId);
-  const playerHref = (playerId: string) => playerHrefInPod(players, slug, playerId);
+  // The record covers the season on show, or every season together for All time.
+  const recordPeriod: PodRecordPeriod =
+    seasonId && !allTime && season
+      ? { kind: "season", label: season.label, number: seasonNumber(pod.seasonIds, season.id) }
+      : { kind: "all" };
+  const playerHref = (playerId: string) => playerHrefInPod(players, podName, playerId);
   const skin = podSkinOf(pod);
   const figures = podBannerFigures(players, skin);
-  const maySetBanner = canSetPodBanner(access);
+  const archived = Boolean(pod.deletion && !pod.deletion.deleted);
+  // The scene of an archived pod's banner cannot be changed, so the choice is not offered.
+  const maySetBanner = !archived && canSetPodBanner(access);
+  // Claiming a name is offered once the API says the visitor may, and until they have a name of their own.
+  const mayClaim = access.canClaim && access.playerId === null;
   const actions = podActionIds({
     isOwner: access.isOwner,
     canRecord: access.canRecord,
-    holdsOwnerKey: ownerKey !== null,
+    holdsOwnerKey: podKey !== null,
   });
+  // The pod's keys stand in the bar after the season switch, for whoever may record here.
+  const barActions = access.canRecord ? (
+    <>
+      {actions.includes("settings") ? (
+        <IconAction label="Pod settings" icon="pod-settings" to={`${podPath(podName)}/settings`} />
+      ) : null}
+      {actions.includes("invite-link") ? (
+        <IconAction
+          label={INVITE_LINK_LABEL}
+          card={copyState === "copied" ? INVITE_LINK_COPIED_CARD : undefined}
+          icon="invite-link"
+          onClick={() => void copyInviteLink()}
+        />
+      ) : null}
+      {actions.includes("add-player") ? (
+        <IconAction label="Add player" icon="add-player" onClick={() => setAddingPlayer(true)} />
+      ) : null}
+    </>
+  ) : null;
 
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground" style={podSkinStyle(skin)}>
       <SiteHeader
-        nav={
-          <>
-            <a href="#standings" className={NAV_LINK}>
-              {STANDINGS_NAME}
-            </a>
-            <a href="#games" className={NAV_LINK}>
-              Games
-            </a>
-            <a href="#stats" className={NAV_LINK}>
-              Stats
-            </a>
-            <a href="#trophies" className={NAV_LINK}>
-              Trophies
-            </a>
-          </>
-        }
         action={
           access.canRecord ? (
             <Button
@@ -751,10 +931,39 @@ export function PodPage() {
         }
       />
 
+      {pod.deletion && !pod.deletion.deleted ? (
+        <div role="status" className="border-b-2 border-amber bg-amber/10">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 md:px-6">
+            <p className="min-w-0 flex-1 text-[15px] leading-snug">
+              <span className="font-bold">This pod is pending deletion. </span>
+              <span className="text-ink-soft">
+                {deletionRequestSentence(pod.deletion)} {deletionDueSentence(pod.deletion)}
+              </span>
+            </p>
+            {access.isOwner ? (
+              <Button
+                variant="pixel-outline"
+                size="lg"
+                className="h-11 px-4 md:h-10"
+                onClick={() => void cancelDeletion()}
+                disabled={cancellingDeletion}
+              >
+                {cancellingDeletion ? "Cancelling…" : "Cancel deletion"}
+              </Button>
+            ) : null}
+          </div>
+          {cancelDeletionError ? (
+            <p role="alert" className="mx-auto max-w-6xl px-4 pb-2 text-[13px] leading-snug text-destructive md:px-6">
+              {cancelDeletionError}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
       <SectionPill sections={POD_PAGE_SECTIONS} />
 
-      {/* The pod's banner is its cover: the full width of the page, with the pod's name under it. The outline waits for it to pass. */}
-      <div data-section-pill-wait="" className="mx-auto w-full max-w-6xl">
+      {/* The pod's banner is its cover: the full width of the page, with the pod's name under it. The outline waits for it to pass. Whoever may change the scene finds a pencil at the cover's corner. */}
+      <div data-section-pill-wait="" className="relative mx-auto w-full max-w-6xl">
         <PodBanner
           scene={pod.banner.scene}
           figures={figures}
@@ -763,26 +972,27 @@ export function PodPage() {
           name={pod.name}
           className="border-b-2 border-border"
         />
+        {maySetBanner ? (
+          <button
+            type="button"
+            aria-label="Change scene"
+            title="Change scene"
+            aria-expanded={scenePickerOpen}
+            aria-controls="pod-banner-scenes"
+            onClick={() => {
+              setScenePickerOpen((current) => !current);
+              setSceneError("");
+            }}
+            className="absolute right-2 top-2 flex h-11 w-11 items-center justify-center border-2 border-cream bg-background transition-colors hover:bg-foreground/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground md:h-10 md:w-10"
+          >
+            <Glyph name="pencil" />
+          </button>
+        ) : null}
       </div>
 
       <div className="mx-auto w-full max-w-6xl pl-4 pr-13 md:pl-6 md:pr-13 min-[1240px]:pr-6">
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pt-2">
+        <div className="pt-2">
           <Breadcrumbs items={[{ label: "Home", to: "/" }, { label: pod.name }]} />
-          {maySetBanner ? (
-            <Button
-              variant="pixel-outline"
-              size="lg"
-              className="h-11 px-3 md:h-10"
-              aria-expanded={scenePickerOpen}
-              aria-controls="pod-banner-scenes"
-              onClick={() => {
-                setScenePickerOpen((current) => !current);
-                setSceneError("");
-              }}
-            >
-              {scenePickerOpen ? "Hide scenes" : "Change scene"}
-            </Button>
-          ) : null}
         </div>
 
         {maySetBanner && scenePickerOpen ? (
@@ -803,21 +1013,32 @@ export function PodPage() {
             ) : null}
           </div>
         ) : null}
+      </div>
 
-        <div className="mt-3 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+      {/* The pod's name, its rarest trophies over every season and the season switch hold to the top of the window together, with the pod's keys after the switch. */}
+      <PodBar
+        name={pod.name}
+        trophies={
+          trophies ? (
+            <PodTrophyBadges
+              rarestTrophies={rarestPodTrophies(trophies.awards, trophies.rarity)}
+              awards={trophies.awards}
+              rarity={trophies.rarity}
+              onReplay={(state) => setAwardsToPlay([replayAward(state, String(Date.now()))])}
+            />
+          ) : null
+        }
+        seasonId={seasonId ?? ""}
+        options={switcherOptions.map((option) => ({ value: option.id, label: option.label }))}
+        onChange={(value) => setSeason(value)}
+        changing={seasonStatus === "loading" || overviewStatus === "loading"}
+        actions={barActions}
+      />
+
+      <div className="mx-auto w-full max-w-6xl pl-4 pr-13 md:pl-6 md:pr-13 min-[1240px]:pr-6">
+        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 pt-1">
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <h1 className="font-display text-4xl leading-none break-words md:text-5xl">{pod.name}</h1>
-              {overview && trophies ? (
-                <PodTrophyBadges
-                  rarestTrophies={overview.rarestTrophies}
-                  awards={trophies.awards}
-                  rarity={trophies.rarity}
-                  onReplay={(state) => setAwardsToPlay([replayAward(state, String(Date.now()))])}
-                />
-              ) : null}
-            </div>
-            <p className="mt-1.5 text-[15px] text-ink-soft">
+            <p className="text-[15px] text-ink-soft">
               {pod.tagline ?? "Commander games, recorded by hand after play"}
             </p>
             <p className="mt-2 flex items-center text-[13px] uppercase tracking-[0.08em] text-ink-faint">
@@ -842,85 +1063,33 @@ export function PodPage() {
           {/* The clock keeps its room on All time too, so choosing it does not move the band. */}
           <div className="flex min-h-[4.5rem] w-full items-start sm:w-auto">
             {season ? (
-              <SeasonCountdown
-                season={season}
-                title={seasonNumberTitle(site.seasons, season.id) ?? undefined}
-                onOpenNextSeason={setSeason}
-              />
+              <SeasonCountdown season={season} title={seasonNumberTitle(site.seasons, season.id) ?? undefined} />
             ) : null}
           </div>
         </div>
       </div>
 
-      <SeasonBar
-        seasonId={seasonId ?? ""}
-        options={switcherOptions.map((option) => ({ value: option.id, label: option.label }))}
-        onChange={(value) => setSeason(value)}
-        gameCount={stats ? gameCount : null}
-        changing={seasonStatus === "loading"}
-      />
-
       <div className="mx-auto w-full max-w-6xl pl-4 pr-13 md:pl-6 md:pr-13 min-[1240px]:pr-6">
-        {access.canRecord ? (
-          <section
-            aria-label={access.isOwner ? "Owner tools" : "Recording tools"}
-            className="mt-4 border-2 border-foreground px-4 py-3"
-          >
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <p className="flex items-center gap-2 text-[15px]">
-                <span className="font-bold uppercase tracking-wide">
-                  {access.isOwner ? "You own this pod." : "You can record games here."}
-                </span>
-                <Hint label="How you hold this pod">
-                  {access.isOwner
-                    ? ownerKey
-                      ? "This browser holds the owner key."
-                      : access.user
-                        ? `Signed in as ${access.user.name}.`
-                        : "Your account is an owner of this pod."
-                    : access.user
-                      ? `Signed in as ${access.user.name}.`
-                      : "This browser holds the owner key."}
-                </Hint>
-              </p>
-              <div className="ml-auto flex flex-wrap items-center gap-2">
-                {actions.includes("settings") ? (
-                  <IconAction label="Pod settings" icon="pod-settings" to={`${podPath(slug)}/settings`} />
-                ) : null}
-                {actions.includes("invite-link") ? (
-                  <IconAction
-                    label={INVITE_LINK_LABEL}
-                    card={copyState === "copied" ? INVITE_LINK_COPIED_CARD : undefined}
-                    icon="invite-link"
-                    onClick={() => void copyOwnerLink()}
-                  />
-                ) : null}
-                {actions.includes("add-player") ? (
-                  <IconAction label="Add player" icon="add-player" onClick={() => setAddingPlayer(true)} />
-                ) : null}
-              </div>
-            </div>
-            {copyState === "copied" ? (
-              <p role="status" className="mt-2 text-[13px] text-ink-faint">
-                {INVITE_LINK_COPIED_NOTICE}
-              </p>
-            ) : null}
-            {copyState === "failed" && ownerKey ? (
-              <div className="mt-3 space-y-1.5">
-                <p className="text-[13px] text-destructive">
-                  The browser would not copy for you. Select this link and copy it by hand.
-                </p>
-                <textarea
-                  readOnly
-                  rows={3}
-                  aria-label="Your owner link"
-                  value={ownerLink(slug, ownerKey)}
-                  onFocus={(event) => event.currentTarget.select()}
-                  className="block w-full resize-none break-all border-2 border-border bg-background px-2 py-2 text-[15px] leading-snug text-ink-soft"
-                />
-              </div>
-            ) : null}
-          </section>
+        {/* The invite link's key stands in the bar. Its copy is confirmed for a screen reader, and a browser that would not copy it gets the link to copy by hand. */}
+        {copyState === "copied" ? (
+          <p role="status" className="sr-only">
+            {INVITE_LINK_COPIED_NOTICE}
+          </p>
+        ) : null}
+        {copyState === "failed" && inviteLinkFor() ? (
+          <div className="mt-3 space-y-1.5 border-2 border-foreground p-3">
+            <p className="text-[13px] text-destructive">
+              The browser would not copy for you. Select this link and copy it by hand.
+            </p>
+            <textarea
+              readOnly
+              rows={3}
+              aria-label="Invite link"
+              value={inviteLinkFor() ?? ""}
+              onFocus={(event) => event.currentTarget.select()}
+              className="block w-full resize-none break-all border-2 border-border bg-background px-2 py-2 text-[15px] leading-snug text-ink-soft"
+            />
+          </div>
         ) : null}
       </div>
 
@@ -929,7 +1098,7 @@ export function PodPage() {
         className="hold-scroll mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 pb-10 pl-4 pr-13 pt-6 md:gap-10 md:pl-6 md:pr-13 min-[1240px]:pr-6"
       >
         <PlayerPreviewProvider
-          cacheKey={slug}
+          cacheKey={podName}
           players={players}
           trophies={trophies}
           podAccent={skin.accent}
@@ -952,7 +1121,8 @@ export function PodPage() {
                 podAccent={skin.accent}
                 place={place}
                 placeStatus={placeStatus}
-                statsHref={`${podPath(slug)}/stats`}
+                period={recordPeriod}
+                statsHref={`${podPath(podName)}/stats`}
               />
             ) : null}
           </Board>
@@ -980,12 +1150,39 @@ export function PodPage() {
               <>
                 <div className="mt-4 grid gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
                   <section id="standings" aria-labelledby="standings-heading" className="min-w-0">
+                    {claimNotice ? (
+                      <p role="status" className="mt-4 text-[15px] text-ink-soft">
+                        {claimNotice}
+                      </p>
+                    ) : null}
+                    {claimError ? (
+                      <p role="alert" className="mt-4 border-2 border-destructive px-2 py-1.5 text-[13px] leading-snug text-destructive">
+                        {claimError}
+                      </p>
+                    ) : null}
                     <Standings
                       standings={stats?.standings ?? []}
                       caption={standingsCaption(allTime)}
                       unseenPlayerIds={unseenPlayerIds}
                       flashPlayerId={flashPlayerId}
                       podAccent={skin.accent}
+                      besideName={(player) => {
+                        if (access.playerId === player.id) return <NameTag>You</NameTag>;
+                        // Claiming is offered to whoever may claim and has no name of their own yet; the
+                        // creator's own name is left for the creator, who holds the owner key or an owner account.
+                        if (!mayClaim || (player.creator && !access.isOwner)) return null;
+                        return player.claimed ? null : (
+                          <button
+                            type="button"
+                            className="min-h-10 border-2 border-border px-2 text-[13px] font-bold uppercase tracking-[0.06em] text-ink-soft hover:border-foreground hover:text-foreground disabled:opacity-40"
+                            disabled={claimingId !== null}
+                            aria-label={`Claim ${player.name}`}
+                            onClick={() => void claimName(player)}
+                          >
+                            {claimingId === player.id ? "Claiming…" : "Claim"}
+                          </button>
+                        );
+                      }}
                     />
                   </section>
 
@@ -1034,6 +1231,7 @@ export function PodPage() {
                   seasons={historySeasonOptions}
                   pageSeasonId={seasonId ?? ""}
                   players={players}
+                  commanders={historyCommanders}
                 />
               }
               sort={historyChoices.sort}

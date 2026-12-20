@@ -1,6 +1,7 @@
 import { useMemo, type CSSProperties, type ReactNode } from "react";
 
 import { PixelPicture, PixelRows } from "@/components/pixel-picture";
+import { PixelTooltip } from "@/components/pixel-tooltip";
 import { MANA_GLYPHS } from "@/lib/icons/mana-glyphs";
 import {
   CARD_ART_COLUMNS,
@@ -102,6 +103,18 @@ function ManaGlyph({ color }: { color: ManaColor }) {
   );
 }
 
+/** What the card says of its level: the number in its mana cost. */
+const LEVEL_HINT =
+  "The number in the cost is your level. It is your profile's level, so it is the same in every pod: you earn a level for every 100 experience points, and every trophy point won by a name you have claimed, in any pod, is a point of experience.";
+
+/** What the card says of its stats: the two numbers at its corner. */
+const STATS_HINT =
+  "The two numbers are your record: the games you have won over the games you have played, counted under the names you have claimed.";
+
+/** A part of the card that explains itself: it looks like the card, and only the pointer and a focus ring say it can be hovered. */
+const HINT_TARGET =
+  "cursor-help appearance-none rounded-none border-0 bg-transparent p-0 text-inherit focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground";
+
 /** The card's mana cost: the level as generic mana, then the colors it was given. */
 export function CardCost({ cost, className }: { cost: PlayerCardView["cost"]; className?: string }) {
   return (
@@ -180,7 +193,9 @@ type PlayerCardProps = {
  * A player card: the front of a Magic card drawn in the cabinet's pixels.
  * The frame follows the card's mana colors, the art holds its character, and
  * the facts around them (title, cost, type, stats and trophies) are the
- * account's own. Nothing on it can be pressed.
+ * account's own. Nothing on it acts, apart from two explanations: hovering,
+ * focusing or tapping the cost or the stats opens a card that says what they
+ * mean.
  */
 export function PlayerCard({ view, scale, placeholder, className }: PlayerCardProps) {
   // The art depends on the art, the character and the accent alone.
@@ -205,7 +220,19 @@ export function PlayerCard({ view, scale, placeholder, className }: PlayerCardPr
         <span className="min-w-24 break-words font-display text-2xl leading-[1.05]" title={view.title}>
           {view.title}
         </span>
-        <CardCost cost={view.cost} />
+        <PixelTooltip label="Level" content={LEVEL_HINT} className="ml-auto" cardClassName="left-auto right-0">
+          <button
+            type="button"
+            aria-label={
+              view.cost.generic > 0
+                ? `Mana cost ${manaCostLabel(view.cost)}. Its number is your level, ${view.cost.generic}.`
+                : `Mana cost ${manaCostLabel(view.cost)}.`
+            }
+            className={HINT_TARGET}
+          >
+            <CardCost cost={view.cost} className="ml-0" />
+          </button>
+        </PixelTooltip>
       </div>
 
       <div className="pixel-frame__window">
@@ -238,9 +265,16 @@ export function PlayerCard({ view, scale, placeholder, className }: PlayerCardPr
           {/* The room the stats take on this last line. */}
           <span aria-hidden="true" className="player-card__reserve" />
         </p>
-        <span role="img" aria-label={statsLabel(view.power, view.toughness)} className="player-card__stats" style={{ color: ink }}>
-          <span aria-hidden="true">{stats}</span>
-        </span>
+        <PixelTooltip
+          label="Stats"
+          content={STATS_HINT}
+          className="absolute right-0 bottom-[-14px]"
+          cardClassName="left-auto right-0"
+        >
+          <button type="button" aria-label={statsLabel(view.power, view.toughness)} className={cn("player-card__stats", HINT_TARGET)} style={{ color: ink }}>
+            <span aria-hidden="true">{stats}</span>
+          </button>
+        </PixelTooltip>
       </div>
 
       <div className="player-card__collector" style={{ color: bandInk }}>

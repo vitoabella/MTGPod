@@ -52,7 +52,7 @@ The project is a React web app with a separate API server and a Postgres databas
 | API | Hono on Bun | Routes go in `server/routes` and are mounted in `server/app.ts` through `createApp`. |
 | Card data | Scryfall | Only `server/scryfall.ts` calls Scryfall. Follow https://scryfall.com/docs/api: name the app in `User-Agent`, keep to the rate limits, and show card images unaltered. |
 | Auth | Better Auth | Server instance in `server/auth.ts`, client in `src/lib/auth-client.ts`. |
-| Database | Postgres in Docker, with Drizzle | Tables are defined in `server/schema.ts`; migration files live in `drizzle/`. `server/db.ts` exposes `query()` and the Drizzle handle. Pods have owners, not accounts: whoever holds the pod's owner key may record games and manage the pod. |
+| Database | Postgres in Docker, with Drizzle | Tables are defined in `server/schema.ts`; migration files live in `drizzle/`. `server/db.ts` exposes `query()` and the Drizzle handle. Pods have owners, not accounts: whoever holds the pod's owner key owns it. The pod's invite link is the one link its creator sends to the players: whoever opens it can record games and claim a roster name with an account, and nothing more. |
 | Model calls | Vercel AI SDK | `getModel()` in `server/ai.ts`. |
 | UI design | Impeccable | Use `/impeccable <command> <target>` for UI work. Keep `PRODUCT.md` and `DESIGN.md` current. |
 | Security | Trivy, OpenGrep, CodeQL | Run `bun run scan`. Project rules are in `opengrep.yml`. CodeQL runs on GitHub. |
@@ -65,7 +65,7 @@ src/                 Client: pages, components, hooks
   pages/             One file per page: home, create a pod, pod season page, pod settings, demo
   components/ui/     shadcn and Watermelon components
   lib/api.ts         The only code that calls the API
-  lib/owner-key.ts   Stores a pod's owner key and puts it in request headers
+  lib/owner-key.ts   Stores a pod's owner key and invite key and puts them in request headers
   lib/utils.ts       cn() helper for class names
   lib/auth-client.ts Better Auth client
 shared/              What the client and the API agree on: the API contract, seasons and statistics
@@ -89,8 +89,10 @@ the seasons, and how an uploaded file is checked.
 ## Rules
 
 1. **Secrets** belong in `.env` only. Never commit, print, or hard-code a key.
-   OpenGrep blocks hard-coded secrets. A pod's owner key travels only in the
-   header named in `shared/api.ts`, never in a URL, a query string or a response.
+   OpenGrep blocks hard-coded secrets. A pod's owner key and invite key travel
+   only in the header named in `shared/api.ts`, never in a URL path, a query
+   string or a response body (each is handed back once when it is made, and
+   travels in a link's `#` fragment, which never reaches the server).
 2. **Ports** come from `.env` (`PORT`, `WEB_PORT`, `POSTGRES_PORT`). Never hard-code
    a port; another project on the machine may use the default.
 3. **Same origin:** the browser calls `/api/...` only. Vite forwards those calls to
@@ -100,8 +102,11 @@ the seasons, and how an uploaded file is checked.
    Run `bun run scan` as well when you add a dependency or touch anything
    security-related.
 6. **Use bun** for installing packages and running scripts.
-7. `src/App.tsx` holds the page routes (`/`, `/create`, `/p/:slug`, `/p/:slug/settings` and
-   `/demo`). Add a new page under `src/pages/` and register it there.
+7. `src/App.tsx` holds the page routes (`/`, `/create`, `/:podName`, `/:podName/settings` and
+   `/demo`). Add a new page under `src/pages/` and register it there. A pod's name is its
+   address: `DisplayName#HashtagName`, unique over the site, with its `#` written `%23` in a
+   link (`podPath()` in `src/lib/pod-view.ts`). The rules live in `shared/pod-name.ts`, and the
+   API matches a name ignoring case.
 8. The web app and the API share `shared/`. To change what the API sends or
    receives, change `shared/` first, then update both sides.
 

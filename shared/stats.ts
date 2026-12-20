@@ -12,7 +12,7 @@ import {
   type TrophyState,
 } from "./api";
 import { nearestBracket } from "./bracket";
-import { isIsoDate, seasonForDate } from "./season";
+import { isIsoDate, seasonEndsAt, seasonForDate, seasonStartsAt, type Season } from "./season";
 import { BUILT_TROPHIES, trophyById } from "./trophies";
 
 export type Standing = {
@@ -460,7 +460,7 @@ function trophyOrderOf(trophyId: string): number {
  * instead. Ties go to the higher step, then points, then display order. A
  * player's trophies never count, however rare they are.
  */
-function rarestTrophiesOf(awards: readonly TrophyState[], rarity: TrophyRarity): RarestTrophy[] {
+export function rarestPodTrophies(awards: readonly TrophyState[], rarity: TrophyRarity): RarestTrophy[] {
   const ranked = rarity.rankedPods >= LIMITS.rarityMinPods;
 
   return awards
@@ -555,8 +555,33 @@ export function computePodOverview(input: {
     mostWins,
     topWinRate,
     longestRun: longest && longest.wins >= LIMITS.winRunGames ? longest : null,
-    rarestTrophies: rarestTrophiesOf(trophies.awards, trophies.rarity),
+    rarestTrophies: rarestPodTrophies(trophies.awards, trophies.rarity),
   };
+}
+
+/**
+ * The trophies a pod first earned inside one season, with the points they
+ * count for now, so a season's record can be worked out the same way as the
+ * whole history's. The rarity counts stay those of the board as a whole.
+ */
+export function trophiesEarnedIn(trophies: PodOverviewTrophies, season: Season): PodOverviewTrophies {
+  const from = seasonStartsAt(season).toISOString();
+  const to = seasonEndsAt(season).toISOString();
+  const awards = trophies.awards.filter((award) => award.earnedAt >= from && award.earnedAt < to);
+
+  const players: Record<string, number> = {};
+  let own = 0;
+  for (const award of awards) {
+    if (award.owner === "player" && award.playerId) {
+      players[award.playerId] = (players[award.playerId] ?? 0) + award.points;
+    } else {
+      own += award.points;
+    }
+  }
+  // The pod's points are its own trophies and its players' together, as they are over every season.
+  const podPoints = Object.values(players).reduce((sum, points) => sum + points, own);
+
+  return { awards, points: { pod: podPoints, players }, rarity: trophies.rarity };
 }
 
 /* -------------------------------------------------------------------------- */

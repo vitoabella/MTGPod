@@ -303,7 +303,7 @@ function PodsMenu({
           {entries.length > 0 ? (
             <ul>
               {entries.map((entry) => (
-                <PodRow key={entry.slug} entry={entry} onChosen={close} />
+                <PodRow key={entry.podName} entry={entry} onChosen={close} />
               ))}
             </ul>
           ) : null}

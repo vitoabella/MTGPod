@@ -15,7 +15,6 @@ import { podBannerFigures } from "@/lib/pod-banner-view";
 import { playerAccent } from "@/lib/player-page-view";
 import { accentStyle, podSkinOf } from "@/lib/pod-skin";
 import { podPath } from "@/lib/pod-view";
-import { STANDINGS_NAME } from "@/lib/standings-view";
 import { PLAYER_PAGE_SECTIONS } from "@/lib/section-pill";
 import { replayAward } from "@/lib/trophy-view";
 import { useDocumentTitle } from "@/lib/use-document-title";
@@ -25,8 +24,6 @@ import type { PlayerOverview } from "@shared/stats";
 
 type PlayerStatus = "loading" | "ready" | "missingPod" | "missingPlayer" | "error";
 
-const NAV_LINK = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft hover:text-foreground";
-
 /**
  * A roster name's page in one pod: the pod's banner, then everything the pod
  * knows about that name over every season. It is public, even for a private
@@ -34,8 +31,8 @@ const NAV_LINK = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-sof
  * accent on My profile.
  */
 export function PlayerPage() {
-  const params = useParams<{ slug: string; playerId: string }>();
-  const slug = params.slug ?? "";
+  const params = useParams<{ podName: string; playerId: string }>();
+  const podName = params.podName ?? "";
   const playerId = params.playerId ?? "";
   const reducedMotion = useReducedMotion();
 
@@ -54,7 +51,7 @@ export function PlayerPage() {
   useDocumentTitle(overview ? `${overview.player.name} · MTGPod` : "Player · MTGPod");
 
   useEffect(() => {
-    if (!slug || !playerId) return;
+    if (!podName || !playerId) return;
     const controller = new AbortController();
     setStatus("loading");
     setPageError("");
@@ -63,9 +60,9 @@ export function PlayerPage() {
       try {
         // The roster comes along for the pod's banner, which opens the page.
         const [podResponse, statsResponse, playersResponse] = await Promise.all([
-          api.getPod(slug, null, controller.signal),
-          api.getPlayerStats(slug, playerId, controller.signal),
-          api.getPlayers(slug, null, controller.signal),
+          api.getPod(podName, null, controller.signal),
+          api.getPlayerStats(podName, playerId, controller.signal),
+          api.getPlayers(podName, null, controller.signal),
         ]);
         if (controller.signal.aborted) return;
         setPod(podResponse.pod);
@@ -77,7 +74,7 @@ export function PlayerPage() {
         if (isApiRequestError(error) && error.code === "not_found") {
           // The API does not say which half was missing; read the pod to name the screen.
           try {
-            const podResponse = await api.getPod(slug, null, controller.signal);
+            const podResponse = await api.getPod(podName, null, controller.signal);
             if (controller.signal.aborted) return;
             setPod(podResponse.pod);
             setStatus("missingPlayer");
@@ -96,17 +93,17 @@ export function PlayerPage() {
     })();
 
     return () => controller.abort();
-  }, [slug, playerId, reload]);
+  }, [podName, playerId, reload]);
 
   useEffect(() => {
-    if (!slug) return;
+    if (!podName) return;
     const controller = new AbortController();
     setTrophyStatus("loading");
     setTrophyError("");
 
     (async () => {
       try {
-        const response = await api.getTrophies(slug, null, controller.signal);
+        const response = await api.getTrophies(podName, null, controller.signal);
         if (controller.signal.aborted) return;
         setTrophies(response);
         setTrophyStatus("ready");
@@ -118,13 +115,13 @@ export function PlayerPage() {
     })();
 
     return () => controller.abort();
-  }, [slug, trophyReload]);
+  }, [podName, trophyReload]);
 
   if (status === "missingPod") {
     return (
       <MissingScreen>
         <p>
-          Nothing lives at <span className="break-all text-foreground">{slug}</span>. Check the pod link you were given,
+          Nothing lives at <span className="break-all text-foreground">{podName}</span>. Check the pod link you were given,
           or start a pod of your own.
         </p>
       </MissingScreen>
@@ -139,7 +136,7 @@ export function PlayerPage() {
           roster may have changed since the link was made.
         </p>
         <p>
-          <Link to={podPath(slug)} className="underline underline-offset-4 hover:text-foreground">
+          <Link to={podPath(podName)} className="underline underline-offset-4 hover:text-foreground">
             Open the pod
           </Link>{" "}
           to see who plays there now.
@@ -177,19 +174,9 @@ export function PlayerPage() {
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground" style={accentStyle(playerAccent(player, skin))}>
       <SiteHeader
-        nav={
-          <>
-            <Link to={`${podPath(slug)}#standings`} className={NAV_LINK}>
-              {STANDINGS_NAME}
-            </Link>
-            <Link to={`${podPath(slug)}#games`} className={NAV_LINK}>
-              Games
-            </Link>
-          </>
-        }
         action={
           <Button variant="pixel-outline" size="lg" className="h-11 px-3 md:h-10" asChild>
-            <Link to={podPath(slug)}>Open the pod</Link>
+            <Link to={podPath(podName)}>Open the pod</Link>
           </Button>
         }
       />
@@ -200,7 +187,7 @@ export function PlayerPage() {
         <Breadcrumbs
           items={[
             { label: "Home", to: "/" },
-            { label: pod.name, to: podPath(slug) },
+            { label: pod.name, to: podPath(podName) },
             { label: player.name },
           ]}
           className="mb-4"
@@ -219,7 +206,7 @@ export function PlayerPage() {
           trophyStatus={trophyStatus}
           trophyError={trophyError}
           onRetryTrophies={() => setTrophyReload((current) => current + 1)}
-          playerHref={(id) => playerHrefInPod(players, slug, id)}
+          playerHref={(id) => playerHrefInPod(players, podName, id)}
           podAccent={skin.accent}
           onReplay={(state) => setAwardsToPlay([replayAward(state, String(Date.now()))])}
         />

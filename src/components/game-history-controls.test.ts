@@ -17,6 +17,16 @@ describe("the Filters count", () => {
         maxTurn: 9,
       }),
     ).toBe(2);
+    expect(
+      activeFilterCount({
+        ...DEFAULT_HISTORY_CHOICES,
+        winnerId: "sam",
+        winnerCommanderId: "krenko",
+        commanderId: "krenko",
+        minOneSidedness: 2,
+        maxOneSidedness: 4,
+      }),
+    ).toBe(5);
   });
 });
 

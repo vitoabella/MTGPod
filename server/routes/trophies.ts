@@ -2,14 +2,14 @@ import { Hono } from "hono";
 
 import type { PodTrophiesResponse } from "../../shared/api";
 import { computePodTrophies } from "../trophies";
-import { notFound, podForSlug, type RouteDeps } from "./support";
+import { notFound, podForName, type RouteDeps } from "./support";
 
 export function createTrophyRoutes(deps: RouteDeps) {
   const app = new Hono();
   const { store, now } = deps;
 
-  app.get("/pods/:slug/trophies", async (c) => {
-    const pod = await podForSlug(store, c.req.param("slug"));
+  app.get("/pods/:name/trophies", async (c) => {
+    const pod = await podForName(store, c.req.param("name"));
     if (!pod) return notFound(c);
 
     const body: PodTrophiesResponse = await computePodTrophies(store, pod, now());

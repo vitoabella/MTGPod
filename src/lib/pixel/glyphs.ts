@@ -210,6 +210,24 @@ const GLYPHS = {
     ],
     inks: { ...GOLD_INKS, a: PALETTE.cream, h: PALETTE.deep },
   },
+  /** A pencil with its point to the lower left: changing the banner's scene. */
+  pencil: {
+    motif: [
+      ".........qqq",
+      "........qqq.",
+      ".......aaa..",
+      "......php...",
+      ".....php....",
+      "....php.....",
+      "...php......",
+      "..aaa.......",
+      ".da.........",
+      "d...........",
+      "............",
+      "............",
+    ],
+    inks: GOLD_INKS,
+  },
 } as const satisfies Record<string, GlyphSpec>;
 
 export type DrawnGlyphName = keyof typeof GLYPHS;

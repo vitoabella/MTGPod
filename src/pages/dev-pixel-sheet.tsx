@@ -152,8 +152,8 @@ export function DevPixelSheetPage() {
           <PairStage
             scene="city"
             players={[
-              { id: "a", name: "Alex", commander: null, claimed: true, tagline: null, accent: "red", card: pair[0], progress: null },
-              { id: "b", name: "Sam", commander: null, claimed: true, tagline: null, accent: null, card: pair[1], progress: null },
+              { id: "a", name: "Alex", commander: null, decks: [], claimed: true, tagline: null, accent: "red", card: pair[0], progress: null },
+              { id: "b", name: "Sam", commander: null, decks: [], claimed: true, tagline: null, accent: null, card: pair[1], progress: null },
             ]}
             emblem="links"
             animate={false}

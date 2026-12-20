@@ -319,11 +319,14 @@ export function PlayerName({
   playerId,
   className,
   face = true,
+  crowned = false,
 }: {
   playerId: string;
   className?: string;
   /** False leaves the portrait out, for a name whose face already stands beside it. */
   face?: boolean;
+  /** True sets the winner's crown on the portrait, for the player who won a game. */
+  crowned?: boolean;
 }) {
   const trigger = usePlayerTrigger(playerId);
   if (!trigger) return <span className={className}>Unknown player</span>;
@@ -349,7 +352,7 @@ export function PlayerName({
         onBlur={trigger.onBlur}
         onClick={trigger.onClick}
       >
-        {face ? <PlayerFace player={player} accent={accent} /> : null}
+        {face ? <PlayerFace player={player} accent={accent} crowned={crowned} /> : null}
         <span className="min-w-0 break-words">{player.name}</span>
       </button>
       {activeHere && context.active ? <PlayerPreviewPanel active={context.active} /> : null}

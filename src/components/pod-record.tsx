@@ -20,22 +20,32 @@ import {
 import { formatTrophyPoints } from "@/lib/trophy-view";
 import { cn } from "@/lib/utils";
 import type { PlayerSummary, PodAccent } from "@shared/api";
-import { LIMITS } from "@shared/api";
 import type { PodOverview } from "@shared/stats";
 
 const LABEL = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft";
 const NUMERAL = "font-display text-5xl leading-none";
 const LINE = "mt-1.5 text-[15px] leading-snug text-ink-soft";
 
+/**
+ * The span the record covers. Over every season its Seasons cell counts them
+ * and names the first; over one season the cell says which season of the pod's
+ * own history it is.
+ */
+export type PodRecordPeriod =
+  | { kind: "all" }
+  | { kind: "season"; label: string; number: number | null };
+
 type PodRecordProps = {
   overview: PodOverview;
   players: readonly PlayerSummary[];
   /** The pod's accent, worn by a portrait of a player who has chosen none of their own. */
   podAccent: PodAccent;
-  /** The pod's place among pods, or null when it is not on the board. */
+  /** The pod's place among pods for the period on show, or null when it is not on the board. */
   place: { rank: number; pods: number } | null;
   /** Where the place answer stands, so the cell never invents or denies a place. */
   placeStatus: "loading" | "ready" | "error";
+  /** The period the figures cover: every season, or the season the page shows. */
+  period?: PodRecordPeriod;
   /** Where the detailed statistics page lives. */
   statsHref: string;
 };
@@ -71,7 +81,7 @@ function Cell({
   /** A pixel glyph that stands for the cell, beside its numeral. */
   glyph?: GlyphName;
   label: string;
-  value: string;
+  value: ReactNode;
   line?: ReactNode;
   /** A longer figure for a screen reader when the numeral alone would not read well. */
   screenText?: string;
@@ -123,11 +133,19 @@ function Plaque({
 }
 
 /**
- * The pod record: a band of numbers from every season, each opened by a
+ * The pod record: a band of numbers for the period on show, each opened by a
  * pixel glyph or a player's portrait, two small plaques under it and a quiet
  * way to the detailed statistics.
  */
-export function PodRecord({ overview, players, podAccent, place, placeStatus, statsHref }: PodRecordProps) {
+export function PodRecord({
+  overview,
+  players,
+  podAccent,
+  place,
+  placeStatus,
+  period = { kind: "all" },
+  statsHref,
+}: PodRecordProps) {
   const average = formatAverageBracket(overview.averageBracket);
   const seasonsLine = firstSeasonLine(overview.firstSeason);
   const mostWinsPlayer = playerOf(players, overview.mostWins?.playerId);
@@ -136,13 +154,21 @@ export function PodRecord({ overview, players, podAccent, place, placeStatus, st
 
   const board =
     placeStatus === "ready"
-      ? podPlaceCell(place, overview.games)
-      : overview.games < LIMITS.rankedPodGames
-        ? podPlaceCell(null, overview.games)
-        : {
-            value: "—",
-            line: placeStatus === "loading" ? "Reading the board…" : "Place unavailable right now",
-          };
+      ? podPlaceCell(place)
+      : {
+          percent: null,
+          line: placeStatus === "loading" ? "Reading the board…" : "Place unavailable right now",
+        };
+
+  // Over one season the Seasons cell says which season of the pod's own history it is.
+  const seasons =
+    period.kind === "all"
+      ? { label: "Seasons", value: String(overview.seasons), line: seasonsLine }
+      : {
+          label: "Season",
+          value: period.number === null ? "—" : String(period.number),
+          line: period.label,
+        };
 
   return (
     <section aria-labelledby="pod-record-heading">
@@ -162,6 +188,7 @@ export function PodRecord({ overview, players, podAccent, place, placeStatus, st
         }
       >
         Pod record
+        {period.kind === "season" ? <span className="sr-only">, {period.label}</span> : null}
       </SectionHeading>
 
       <div className="grid grid-cols-2 gap-0.5 bg-border md:grid-cols-3 lg:grid-cols-6">
@@ -184,11 +211,12 @@ export function PodRecord({ overview, players, podAccent, place, placeStatus, st
           screenText={average ? `Average bracket ${average}` : "Average bracket not recorded yet"}
           line={averageBracketLine(overview.bracketGames)}
         />
-        <Cell glyph="seasons" label="Seasons" value={String(overview.seasons)} line={seasonsLine} />
+        <Cell glyph="seasons" label={seasons.label} value={seasons.value} line={seasons.line} />
         <div className="bg-background px-3 py-3">
           <CellLabel>Most wins</CellLabel>
           <p className="mt-1 flex items-end gap-2">
-            <span className="font-display text-5xl leading-none">{overview.mostWins ? String(overview.mostWins.wins) : "—"}</span>            {mostWinsPlayer && overview.mostWins ? (
+            <span className="font-display text-5xl leading-none">{overview.mostWins ? String(overview.mostWins.wins) : "—"}</span>
+            {mostWinsPlayer && overview.mostWins ? (
               <span className="pb-0.5">
                 <NamedPlayer player={mostWinsPlayer} podAccent={podAccent} />
               </span>
@@ -196,7 +224,22 @@ export function PodRecord({ overview, players, podAccent, place, placeStatus, st
           </p>
           {overview.mostWins ? <div className={LINE}>{mostWinsLine(overview.mostWins)}</div> : null}
         </div>
-        <Cell glyph="podium" label="Among pods" value={board.value} line={board.line} />
+        <Cell
+          glyph="podium"
+          label="Among pods"
+          value={
+            board.percent === null ? (
+              "—"
+            ) : (
+              <>
+                <span className="mr-1.5 font-body text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft">Top</span>
+                {board.percent}%
+              </>
+            )
+          }
+          screenText={board.percent === null ? undefined : `Top ${board.percent} percent of pods`}
+          line={board.line}
+        />
       </div>
 
       <div className="mt-0.5 grid gap-0.5 bg-border sm:grid-cols-2">

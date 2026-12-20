@@ -17,7 +17,6 @@ import type {
 import type { Accounts } from "./accounts";
 import { createApp } from "./app";
 import type { ScryfallClient } from "./scryfall";
-import { generateSlug } from "./slug";
 import { createMemoryStore } from "./store-memory";
 import type { GameInput, StoredPod, Store } from "./store";
 
@@ -159,12 +158,19 @@ function put(
   });
 }
 
+/** A pod name no other pod of this file holds: the label's words, and a number as the hashtag name. */
+let podCount = 0;
+function uniquePodName(label: string): string {
+  podCount += 1;
+  return `${label.trim().replace(/\s+/g, "_")}#${podCount}`;
+}
+
 async function createPod(
   app: ReturnType<typeof createApp>,
   overrides: Record<string, unknown> = {},
 ): Promise<CreatePodResponse> {
   const response = await post(app, "/api/pods", {
-    name: "Trophy Pod",
+    name: uniquePodName("Trophy Pod"),
     tagline: null,
     isPrivate: false,
     players: [{ name: "Ana", commanderCardId: null }, { name: "Ben", commanderCardId: null }, { name: "Cyd", commanderCardId: null }],
@@ -174,8 +180,8 @@ async function createPod(
   return asJson<CreatePodResponse>(response);
 }
 
-async function roster(app: ReturnType<typeof createApp>, slug: string): Promise<PlayerListResponse> {
-  const response = await request(app, `/api/pods/${slug}/players`);
+async function roster(app: ReturnType<typeof createApp>, podName: string): Promise<PlayerListResponse> {
+  const response = await request(app, `/api/pods/${encodeURIComponent(podName)}/players`);
   expect(response.status).toBe(200);
   return asJson<PlayerListResponse>(response);
 }
@@ -189,21 +195,22 @@ function gameBody(
     winnerId: players[0]?.id,
     table: players.map((player) => ({ playerId: player.id, commanderCardId: null })),
     howWon: null,
-    oneSidedness: null,
+    oneSidedness: 3,
     notes: null,
     turnCount: 8,
+    bracket: 3,
     ...overrides,
   };
 }
 
 async function saveGame(
   app: ReturnType<typeof createApp>,
-  slug: string,
+  podName: string,
   token: string,
   body: unknown,
   headers: Record<string, string> = {},
 ): Promise<SaveGameResponse> {
-  const response = await post(app, `/api/pods/${slug}/games`, body, {
+  const response = await post(app, `/api/pods/${encodeURIComponent(podName)}/games`, body, {
     ...owner(token),
     ...headers,
   });
@@ -211,8 +218,8 @@ async function saveGame(
   return asJson<SaveGameResponse>(response);
 }
 
-async function trophies(app: ReturnType<typeof createApp>, slug: string): Promise<PodTrophiesResponse> {
-  const response = await request(app, `/api/pods/${slug}/trophies`);
+async function trophies(app: ReturnType<typeof createApp>, podName: string): Promise<PodTrophiesResponse> {
+  const response = await request(app, `/api/pods/${encodeURIComponent(podName)}/trophies`);
   expect(response.status).toBe(200);
   return asJson<PodTrophiesResponse>(response);
 }
@@ -228,8 +235,7 @@ async function createStoredPod(
   isPrivate = false,
 ): Promise<{ pod: StoredPod; playerIds: string[] }> {
   const created = await store.createPod({
-    slug: generateSlug(),
-    name,
+    name: uniquePodName(name),
     tagline: null,
     isPrivate,
     ownerKeyHash: "0".repeat(64),
@@ -260,9 +266,9 @@ describe("awarding on save and edit", () => {
   it("awards pod trophies first and player trophies after the first save", async () => {
     const { app } = setup();
     const created = await createPod(app);
-    const players = (await roster(app, created.pod.slug)).players;
+    const players = (await roster(app, created.pod.name)).players;
 
-    const saved = await saveGame(app, created.pod.slug, created.ownerToken, gameBody(players));
+    const saved = await saveGame(app, created.pod.name, created.ownerToken, gameBody(players));
     const ids = saved.awards.map((award) => award.trophyId);
 
     expect(ids[0]).toBe("rule-0");
@@ -285,7 +291,7 @@ describe("awarding on save and edit", () => {
       expect.arrayContaining(["rule-0", "first-win"]),
     );
 
-    const state = await trophies(app, created.pod.slug);
+    const state = await trophies(app, created.pod.name);
     // The answer carries no trophy definitions and no switches.
     expect(state).not.toHaveProperty("trophies");
     expect(state).not.toHaveProperty("disabled");
@@ -297,7 +303,7 @@ describe("awarding on save and edit", () => {
     // The next game's winner earns their own first win and archenemy.
     const second = await saveGame(
       app,
-      created.pod.slug,
+      created.pod.name,
       created.ownerToken,
       gameBody(players, { winnerId: players[1]?.id }),
     );
@@ -308,11 +314,11 @@ describe("awarding on save and edit", () => {
   it("awards a new step when the tenth game is saved, never twice", async () => {
     const { app } = setup();
     const created = await createPod(app);
-    const players = (await roster(app, created.pod.slug)).players;
+    const players = (await roster(app, created.pod.name)).players;
 
     let tenth: SaveGameResponse | null = null;
     for (let index = 0; index < 10; index += 1) {
-      const saved = await saveGame(app, created.pod.slug, created.ownerToken, gameBody(players));
+      const saved = await saveGame(app, created.pod.name, created.ownerToken, gameBody(players));
       if (index === 9) tenth = saved;
     }
 
@@ -320,7 +326,7 @@ describe("awarding on save and edit", () => {
     const step = tenth?.awards.find((award) => award.trophyId === "the-99");
     expect(step).toMatchObject({ tier: 0, points: 200, fromArchive: false });
 
-    const state = await trophies(app, created.pod.slug);
+    const state = await trophies(app, created.pod.name);
     expect(trophiesFor(state, "the-99")).toMatchObject({ tier: 0, points: 200 });
     // Rule 0, The 99 and Arch Nemesis (every pair has shared all ten games),
     // plus the winner's First Win, Grinder and Archenemy.
@@ -333,12 +339,12 @@ describe("awarding on save and edit", () => {
   it("awards a step after an edit, and the edit response carries the game's awards", async () => {
     const { app } = setup();
     const created = await createPod(app);
-    const players = (await roster(app, created.pod.slug)).players;
-    const url = `/api/pods/${created.pod.slug}/games`;
+    const players = (await roster(app, created.pod.name)).players;
+    const url = `/api/pods/${encodeURIComponent(created.pod.name)}/games`;
 
     const saved = await saveGame(
       app,
-      created.pod.slug,
+      created.pod.name,
       created.ownerToken,
       gameBody(players, { oneSidedness: 2 }),
     );
@@ -366,19 +372,19 @@ describe("awarding on save and edit", () => {
     expect(back.status).toBe(200);
     expect((await asJson<SaveGameResponse>(back)).awards).toEqual([]);
 
-    const state = await trophies(app, created.pod.slug);
+    const state = await trophies(app, created.pod.name);
     expect(trophiesFor(state, "down-to-the-wire")).toMatchObject({ tier: 0, points: 0 });
   });
 
   it("returns no awards for a replayed save but keeps them on the game", async () => {
     const { app } = setup();
     const created = await createPod(app);
-    const players = (await roster(app, created.pod.slug)).players;
+    const players = (await roster(app, created.pod.name)).players;
     const headers = { "x-idempotency-key": "trophy-replay-1" };
 
     const first = await saveGame(
       app,
-      created.pod.slug,
+      created.pod.name,
       created.ownerToken,
       gameBody(players),
       headers,
@@ -387,7 +393,7 @@ describe("awarding on save and edit", () => {
 
     const replay: Response = await post(
       app,
-      `/api/pods/${created.pod.slug}/games`,
+      `/api/pods/${encodeURIComponent(created.pod.name)}/games`,
       gameBody(players),
       { ...owner(created.ownerToken), ...headers },
     );
@@ -401,11 +407,11 @@ describe("awarding on save and edit", () => {
   it("carries the steps each game completed in the game list", async () => {
     const { app } = setup();
     const created = await createPod(app);
-    const players = (await roster(app, created.pod.slug)).players;
-    const saved = await saveGame(app, created.pod.slug, created.ownerToken, gameBody(players));
+    const players = (await roster(app, created.pod.name)).players;
+    const saved = await saveGame(app, created.pod.name, created.ownerToken, gameBody(players));
 
     const list = await asJson<GameListResponse>(
-      await request(app, `/api/pods/${created.pod.slug}/games`),
+      await request(app, `/api/pods/${encodeURIComponent(created.pod.name)}/games`),
     );
     expect(list.games).toHaveLength(1);
     expect(list.games[0]?.id).toBe(saved.game.id);
@@ -419,11 +425,11 @@ describe("points and the trophies answer", () => {
   it("awards every trophy its games earn, with no switches to turn one off", async () => {
     const { app } = setup();
     const created = await createPod(app);
-    const players = (await roster(app, created.pod.slug)).players;
+    const players = (await roster(app, created.pod.name)).players;
 
     const saved = await saveGame(
       app,
-      created.pod.slug,
+      created.pod.name,
       created.ownerToken,
       gameBody(players, { howWon: "A story" }),
     );
@@ -438,7 +444,7 @@ describe("points and the trophies answer", () => {
 
     const response = await put(
       app,
-      `/api/pods/${created.pod.slug}/trophies/settings`,
+      `/api/pods/${encodeURIComponent(created.pod.name)}/trophies/settings`,
       { disabled: ["rule-0"] },
       owner(created.ownerToken),
     );
@@ -448,15 +454,15 @@ describe("points and the trophies answer", () => {
   it("adds the pod's own trophies and the trophies its players earned here", async () => {
     const { app } = setup();
     const created = await createPod(app);
-    const players = (await roster(app, created.pod.slug)).players;
+    const players = (await roster(app, created.pod.name)).players;
     await saveGame(
       app,
-      created.pod.slug,
+      created.pod.name,
       created.ownerToken,
       gameBody(players, { howWon: "A story" }),
     );
 
-    const state = await trophies(app, created.pod.slug);
+    const state = await trophies(app, created.pod.name);
     const podOwn = state.awards
       .filter((award) => award.owner === "pod")
       .reduce((sum, award) => sum + award.points, 0);
@@ -472,23 +478,23 @@ describe("points and the trophies answer", () => {
   it("drops the points when the only supporting game is deleted", async () => {
     const { app } = setup();
     const created = await createPod(app);
-    const players = (await roster(app, created.pod.slug)).players;
+    const players = (await roster(app, created.pod.name)).players;
     const saved = await saveGame(
       app,
-      created.pod.slug,
+      created.pod.name,
       created.ownerToken,
       gameBody(players, { howWon: "A story" }),
     );
-    expect(trophiesFor(await trophies(app, created.pod.slug), "saga")?.points).toBe(100);
+    expect(trophiesFor(await trophies(app, created.pod.name), "saga")?.points).toBe(100);
 
     const removed = await request(
       app,
-      `/api/pods/${created.pod.slug}/games/${saved.game.id}`,
+      `/api/pods/${encodeURIComponent(created.pod.name)}/games/${saved.game.id}`,
       { method: "DELETE", headers: owner(created.ownerToken) },
     );
     expect(removed.status).toBe(204);
 
-    const state = await trophies(app, created.pod.slug);
+    const state = await trophies(app, created.pod.name);
     expect(trophiesFor(state, "saga")).toMatchObject({ tier: 0, points: 0 });
     expect(state.points).toEqual({ pod: 0, players: {} });
   });
@@ -508,7 +514,7 @@ describe("the archive", () => {
       games.push(saved.game.id);
     }
 
-    const state = await trophies(app, pod.slug);
+    const state = await trophies(app, pod.name);
     const ruleZero = trophiesFor(state, "rule-0");
     const the99 = trophiesFor(state, "the-99");
     expect(ruleZero).toMatchObject({ tier: 0, fromArchive: true });
@@ -520,18 +526,18 @@ describe("the archive", () => {
     expect(mostGames?.fromArchive).toBe(true);
     expect(mostGames?.firstEarnedAt.getTime()).toBe(mostGames?.earnedAt.getTime());
 
-    const started = await store.findPodBySlug(pod.slug);
+    const started = await store.findPodByName(pod.name);
     expect(started?.trophiesStartedAt).not.toBeNull();
   });
 
   it("starts a new pod live, so its first save is not archived", async () => {
     const { app, store } = setup();
     const created = await createPod(app);
-    const players = (await roster(app, created.pod.slug)).players;
-    const saved = await saveGame(app, created.pod.slug, created.ownerToken, gameBody(players));
+    const players = (await roster(app, created.pod.name)).players;
+    const saved = await saveGame(app, created.pod.name, created.ownerToken, gameBody(players));
 
     expect(saved.awards.every((award) => award.fromArchive === false)).toBe(true);
-    const stored = await store.findPodBySlug(created.pod.slug);
+    const stored = await store.findPodByName(created.pod.name);
     expect(stored?.trophiesStartedAt).not.toBeNull();
   });
 
@@ -542,9 +548,9 @@ describe("the archive", () => {
       await store.createGame(listed.pod.id, storedGameInput(listed.playerIds, listed.playerIds[0] ?? ""), null);
     }
 
-    const games = await request(app, `/api/pods/${listed.pod.slug}/games`);
+    const games = await request(app, `/api/pods/${encodeURIComponent(listed.pod.name)}/games`);
     expect(games.status).toBe(200);
-    expect((await store.findPodBySlug(listed.pod.slug))?.trophiesStartedAt).not.toBeNull();
+    expect((await store.findPodByName(listed.pod.name))?.trophiesStartedAt).not.toBeNull();
 
     const ranked = await createStoredPod(store, ["Ana", "Ben", "Cyd"], "Board Pod");
     for (let index = 0; index < 5; index += 1) {
@@ -553,7 +559,7 @@ describe("the archive", () => {
 
     const board = await request(app, "/api/leaderboard");
     expect(board.status).toBe(200);
-    expect((await store.findPodBySlug(ranked.pod.slug))?.trophiesStartedAt).not.toBeNull();
+    expect((await store.findPodByName(ranked.pod.name))?.trophiesStartedAt).not.toBeNull();
   });
 });
 
@@ -636,7 +642,7 @@ describe("the leaderboard", () => {
       seasonId: string | null;
       pods: {
         rank: number;
-        pod: { slug: string; name: string; isPrivate: boolean };
+        pod: { name: string; isPrivate: boolean };
         points: number;
         games: number;
         players: number;
@@ -647,11 +653,11 @@ describe("the leaderboard", () => {
     expect(body.scope).toBe("all");
     expect(body.seasonId).toBeNull();
     expect(body.pods).toHaveLength(3);
-    expect(body.pods[0]?.pod.slug).toBe(leader.pod.slug);
+    expect(body.pods[0]?.pod.name).toBe(leader.pod.name);
     expect(body.pods.map((entry) => entry.rank)).toEqual([1, 2, 2]);
 
-    const firstTied = body.pods.find((entry) => entry.pod.slug === tiedA.pod.slug);
-    const secondTied = body.pods.find((entry) => entry.pod.slug === tiedB.pod.slug);
+    const firstTied = body.pods.find((entry) => entry.pod.name === tiedA.pod.name);
+    const secondTied = body.pods.find((entry) => entry.pod.name === tiedB.pod.name);
     // Rule 0, The 99 and the player's First Win all count toward the pod.
     expect(body.pods[0]?.points).toBe(400);
     expect(firstTied?.points).toBe(100);
@@ -659,7 +665,9 @@ describe("the leaderboard", () => {
     expect(body.pods[0]).toMatchObject({ games: 10, players: 3, trophies: 3 });
     expect(firstTied).toMatchObject({ games: 5, players: 3, trophies: 1 });
     expect(firstTied?.pod.isPrivate).toBe(true);
-    expect(firstTied?.pod.name).toBe("Tied A");
+    // The stored pod keeps the whole name it was created with.
+    expect(firstTied?.pod.name).toBe(tiedA.pod.name);
+    expect(firstTied?.pod.name).toMatch(/^Tied_A#\d+$/);
     expect(secondTied?.pod.isPrivate).toBe(false);
     // No separate players' figure travels to the board any more.
     expect(body.pods[0]).not.toHaveProperty("playerPoints");
@@ -683,10 +691,10 @@ describe("the leaderboard", () => {
     ]);
 
     const body = await asJson<{
-      pods: { rank: number; pod: { slug: string }; points: number }[];
+      pods: { rank: number; pod: { name: string }; points: number }[];
     }>(await request(app, "/api/leaderboard"));
-    const playerEntry = body.pods.find((entry) => entry.pod.slug === playerHeavy.pod.slug);
-    const podEntry = body.pods.find((entry) => entry.pod.slug === podHeavy.pod.slug);
+    const playerEntry = body.pods.find((entry) => entry.pod.name === playerHeavy.pod.name);
+    const podEntry = body.pods.find((entry) => entry.pod.name === podHeavy.pod.name);
 
     expect(playerEntry).toMatchObject({ rank: 1, points: 1000 });
     expect(podEntry).toMatchObject({ rank: 2, points: 600 });
@@ -725,23 +733,73 @@ describe("the leaderboard", () => {
     });
 
     const all = await asJson<{
-      pods: { pod: { slug: string }; points: number; trophies: number }[];
+      pods: { pod: { name: string }; points: number; trophies: number }[];
       seasonId: string | null;
       scope: string;
     }>(await request(app, "/api/leaderboard"));
     const season = await asJson<{
-      pods: { pod: { slug: string }; points: number; trophies: number }[];
+      pods: { pod: { name: string }; points: number; trophies: number }[];
       seasonId: string | null;
       scope: string;
     }>(await request(app, "/api/leaderboard?scope=season"));
 
-    const allEntry = all.pods.find((entry) => entry.pod.slug === pod.slug);
-    const seasonEntry = season.pods.find((entry) => entry.pod.slug === pod.slug);
+    const allEntry = all.pods.find((entry) => entry.pod.name === pod.name);
+    const seasonEntry = season.pods.find((entry) => entry.pod.name === pod.name);
     // All time adds the old pod trophy and this season's player trophy.
     expect(allEntry).toMatchObject({ points: 200, trophies: 2 });
     expect(seasonEntry).toMatchObject({ points: 100, trophies: 1 });
     expect(season.seasonId).toBe(CURRENT_SEASON);
     expect(season.scope).toBe("season");
+  });
+
+  it("counts the season a board is asked for, so a past season has a board too", async () => {
+    const { app, store } = setup();
+    const { pod, playerIds } = await createStoredPod(store, ["Ana", "Ben", "Cyd"], "Old Season Pod");
+    for (let index = 0; index < 5; index += 1) {
+      await store.createGame(pod.id, storedGameInput(playerIds, playerIds[0] ?? ""), null);
+    }
+    await store.markTrophiesStarted(pod.id, NOW);
+
+    // One trophy from May–August 2025 and one from this season.
+    await store.awardStep({
+      podId: pod.id,
+      trophyId: "rule-0",
+      owner: "pod",
+      playerId: null,
+      ownerKey: "pod",
+      tier: 0,
+      gameId: null,
+      earnedAt: new Date("2025-06-01T12:00:00Z"),
+      fromArchive: false,
+    });
+    await store.awardStep({
+      podId: pod.id,
+      trophyId: "first-win",
+      owner: "player",
+      playerId: playerIds[0] ?? null,
+      ownerKey: `player:${playerIds[0] ?? ""}`,
+      tier: 0,
+      gameId: null,
+      earnedAt: new Date("2026-10-01T12:00:00Z"),
+      fromArchive: false,
+    });
+
+    type Board = {
+      scope: string;
+      seasonId: string | null;
+      pods: { pod: { name: string }; points: number; trophies: number }[];
+    };
+    const old = await asJson<Board>(await request(app, "/api/leaderboard?scope=season&season=2025-05"));
+    const current = await asJson<Board>(await request(app, "/api/leaderboard?scope=season"));
+
+    expect(old).toMatchObject({ scope: "season", seasonId: "2025-05" });
+    expect(old.pods.find((entry) => entry.pod.name === pod.name)).toMatchObject({ points: 100, trophies: 1 });
+    expect(current.seasonId).toBe(CURRENT_SEASON);
+    expect(current.pods.find((entry) => entry.pod.name === pod.name)).toMatchObject({ points: 100, trophies: 1 });
+
+    const bad = await request(app, "/api/leaderboard?scope=season&season=2026-13");
+    expect(bad.status).toBe(400);
+    expect((await asJson<ApiError>(bad)).fields).toHaveProperty("season");
   });
 
   it("rejects an unknown scope", async () => {
@@ -756,7 +814,7 @@ describe("adding a member by email", () => {
   it("adds an account with the requested role and refuses duplicates", async () => {
     const { app } = setup();
     const created = await createPod(app);
-    const membersUrl = `/api/pods/${created.pod.slug}/members`;
+    const membersUrl = `/api/pods/${encodeURIComponent(created.pod.name)}/members`;
     const key = owner(created.ownerToken);
 
     const added = await post(
@@ -798,7 +856,7 @@ describe("adding a member by email", () => {
     expect(secondOwner.status).toBe(201);
     expect((await asJson<MemberResponse>(secondOwner)).member.role).toBe("owner");
 
-    const access = await request(app, `/api/pods/${created.pod.slug}/access`, {
+    const access = await request(app, `/api/pods/${encodeURIComponent(created.pod.name)}/access`, {
       headers: asUser("bob"),
     });
     expect(await asJson<AccessResponse>(access)).toMatchObject({
@@ -813,7 +871,7 @@ describe("adding a member by email", () => {
 
     const response = await post(
       app,
-      `/api/pods/${created.pod.slug}/members`,
+      `/api/pods/${encodeURIComponent(created.pod.name)}/members`,
       { email: "nobody@example.com", role: "member" },
       owner(created.ownerToken),
     );
@@ -826,7 +884,7 @@ describe("adding a member by email", () => {
   it("validates the body and needs an owner", async () => {
     const { app } = setup();
     const created = await createPod(app);
-    const membersUrl = `/api/pods/${created.pod.slug}/members`;
+    const membersUrl = `/api/pods/${encodeURIComponent(created.pod.name)}/members`;
 
     for (const body of [{ email: "", role: "member" }, { email: USERS.bob.email, role: "king" }]) {
       const response = await post(app, membersUrl, body, owner(created.ownerToken));

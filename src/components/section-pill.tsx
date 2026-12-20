@@ -23,7 +23,7 @@ type SectionPillProps = {
   sections: readonly PageSection[];
   /**
    * The accent that fills the marker of the section on screen, for a page that
-   * does not set the pod's accent on the page root itself (pod settings).
+   * does not set the pod's accent on the page root itself (the Admin page).
    */
   accent?: PodAccent;
 };
@@ -54,6 +54,28 @@ function useModalOpen(): boolean {
   }, []);
 
   return open;
+}
+
+/**
+ * Brings a section's heading to the top of the page and leaves keyboard focus
+ * on it, the way a pressed marker of the outline does. A page may send the
+ * visitor to one of its own sections the same way.
+ */
+export function goToSection(section: Pick<PageSection, "id">, reducedMotion: boolean) {
+  const heading = document.getElementById(section.id);
+  if (!heading) return;
+  const headingTop = heading.getBoundingClientRect().top + window.scrollY;
+  // The held pod bar sits at the top of every section of the page, so the
+  // heading comes to rest below it rather than under it.
+  const heldTop = document.querySelector("[data-sticky-pod-bar]")?.getBoundingClientRect().height ?? 0;
+  // A heading is not focusable by itself; -1 lets it take focus without
+  // joining the tab order.
+  if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
+  heading.focus({ preventScroll: true });
+  window.scrollTo({
+    top: sectionScrollTop(headingTop, SECTION_OFFSET + heldTop),
+    behavior: reducedMotion ? "auto" : "smooth",
+  });
 }
 
 /**
@@ -95,10 +117,10 @@ export function SectionPill({ sections, accent }: SectionPillProps) {
       setPresent(found);
     }
 
-    // A held season bar takes room at the top, so a section counts as on screen
+    // A held pod bar takes room at the top, so a section counts as on screen
     // only once it has passed the bar, and a pressed marker stops below it.
-    const seasonBar = document.querySelector("[data-sticky-season-bar]")?.getBoundingClientRect();
-    const heldTop = seasonBar && seasonBar.top <= 0 ? seasonBar.height : 0;
+    const podBar = document.querySelector("[data-sticky-pod-bar]")?.getBoundingClientRect();
+    const heldTop = podBar && podBar.top <= 0 ? podBar.height : 0;
 
     const next = sectionOnScreen(tops, window.scrollY, SECTION_LINE + heldTop);
     setActiveIndex((current) => (current === next ? current : next));
@@ -156,20 +178,7 @@ export function SectionPill({ sections, accent }: SectionPillProps) {
   }, [measure]);
 
   function goTo(section: PageSection) {
-    const heading = document.getElementById(section.id);
-    if (!heading) return;
-    const headingTop = heading.getBoundingClientRect().top + window.scrollY;
-    // The held season bar sits at the top of every section of the page, so the
-    // heading comes to rest below it rather than under it.
-    const heldTop = document.querySelector("[data-sticky-season-bar]")?.getBoundingClientRect().height ?? 0;
-    // A heading is not focusable by itself; -1 lets it take focus without
-    // joining the tab order.
-    if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
-    heading.focus({ preventScroll: true });
-    window.scrollTo({
-      top: sectionScrollTop(headingTop, SECTION_OFFSET + heldTop),
-      behavior: reducedMotion ? "auto" : "smooth",
-    });
+    goToSection(section, reducedMotion);
   }
 
   if (modalOpen || !scrollable || !clear || present.length === 0) return null;

@@ -1,15 +1,16 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 
 import { CommanderLabel } from "@/components/commander-label";
 import { Hint } from "@/components/hint";
 import { LevelTag } from "@/components/level-tag";
+import { NameTag } from "@/components/name-tag";
 import { PlayerFace } from "@/components/player-face";
 import { PlayerName } from "@/components/player-preview";
 import { RateBar } from "@/components/rate-bar";
 import { resolveAccent, ACCENT_TEXT } from "@/lib/pod-skin";
 import { RANKING_HINT, standingsCaption } from "@/lib/standings-view";
 import { cn } from "@/lib/utils";
-import type { PodAccent } from "@shared/api";
+import type { PodAccent, PlayerSummary } from "@shared/api";
 import type { Standing } from "@shared/stats";
 
 type SortKey = "wins" | "rate";
@@ -27,6 +28,12 @@ type StandingsProps = {
   caption?: string;
   /** The pod's accent, worn by a portrait of a player who has chosen none of their own. */
   podAccent: PodAccent;
+  /**
+   * What stands beside a name after its tags, for a page that offers
+   * something there: a way to claim the name, or a mark that it is the
+   * visitor's own. The demo draws nothing there.
+   */
+  besideName?: (player: PlayerSummary) => ReactNode;
 };
 
 const HEADER_LABEL = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft";
@@ -37,6 +44,7 @@ export function Standings({
   flashPlayerId,
   caption = standingsCaption(false),
   podAccent,
+  besideName,
 }: StandingsProps) {
   // No column sort until one is pressed: the table opens in rank order, which
   // is the Wilson score's order rather than the Wins column's.
@@ -85,10 +93,9 @@ export function Standings({
           <thead>
             <tr className="border-b-2 border-foreground">
               <th scope="col" className={cn(HEADER_LABEL, "w-9 pb-2 pr-2 md:w-20")}>
-                <span className="flex flex-wrap items-center gap-x-1.5">
+                <Hint label="How the ranking works" content={RANKING_HINT} className="hover:text-foreground">
                   Rank
-                  <Hint label="How the ranking works">{RANKING_HINT}</Hint>
-                </span>
+                </Hint>
               </th>
               <th scope="col" className={cn(HEADER_LABEL, "pb-2 pr-2")}>
                 Player
@@ -154,6 +161,8 @@ export function Standings({
                             className="text-base font-bold uppercase tracking-wide"
                           />
                           <LevelTag progress={row.player.progress} />
+                          {row.player.creator ? <NameTag>Creator</NameTag> : null}
+                          {besideName ? besideName(row.player) : null}
                           {unseen && (
                             <>
                               <span aria-hidden="true" className="inline-block size-2 bg-amber" />

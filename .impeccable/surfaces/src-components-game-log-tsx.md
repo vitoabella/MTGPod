@@ -9,7 +9,7 @@ related_targets: ["src/components/game-history-controls.tsx","src/lib/game-histo
 
 ## Scope
 
-The game history board: one closed line per game (the arrow that opens it, the date, the winner and commander, the other players' initials, the turn, up to three trophies, the NEW tag), an opened detail, and the heading's own actions — Mark all seen and Export CSV, with Expand all and Collapse all over the list. The "Clear highlight" action and the dimmed games it explained are gone. The detail names the players who had a turn 1 Sol Ring and shows an old game's tags under the neutral label "Old tags"; the Flavor filter is gone from the controls.
+The game history board: one closed line per game (the arrow that opens it, the date, the winner and commander, the other players' portraits standing shoulder to shoulder with no frame of their own, the turn, up to three trophies, the NEW tag), an opened detail, and the heading's own actions — Mark all seen and Export CSV. The heading has no count or season line of its own, and there is no Expand all or Collapse all. The detail shows everyone at the table with their commanders, the winner crowned and in gold, a ring glyph after the commander of a player who had a turn 1 Sol Ring, an old game's tags under the neutral label "Old tags", the notes, and a score card beside the table with how it was won, the one-sidedness score and the bracket. The Flavor filter is gone from the controls, which now hold Winner, Player, Min turns, Max turns, Winning commander, Commander and the one-sidedness range.
 
 ## Mode
 
@@ -25,7 +25,7 @@ Answer "what happened in these games?" game by game, let a visitor page through 
 
 ## Proof
 
-The demo pod at 390, 768 and 1440 pixels: 22 games in the history with month headings, the NEW tag on the unseen game, the Filters panel with Player, Least turns and Most turns and no Flavor field, and the search placeholder "A player, a commander, a story, a note". Opening the demo game s12c-01 named "Turn 1 Sol Ring: Sam" in its detail, and the page did not scroll sideways. A throwaway in-memory pod was checked at the same widths: its just-saved game opened by itself and named "Turn 1 Sol Ring: Ben" in the detail.
+The demo pod at 390, 768 and 1440 pixels: 22 games in the history with month headings, the NEW tag on the unseen game, the Filters panel with Winner, Player, Min turns, Max turns, Winning commander, Commander, One-sidedness from and One-sidedness to and no Flavor field, and the search placeholder "A player, a commander, a story, a note". Opening the demo game s12c-01, won by Sam with a turn 1 Sol Ring, shows Sam crowned and in gold with the ring after Winota, Joiner of Forces, and the score card reading "Goblins, then dragons", a one-sidedness of 4 and a bracket of 2.4, and the page did not scroll sideways. A throwaway in-memory pod was checked at the same widths: its just-saved game opened by itself.
 
 ## Constraints
 
@@ -46,11 +46,11 @@ The owner asked for the highlight to be removed, so this board no longer dims th
 
 **THESIS:** Each game is one closed line that opens where it stands: the date, the winner, the table, the trophies and the words of the game, told once.
 
-**OWN-WORLD:** Rows under 2px Row Rules, the date in Jersey 15 at soft ink, the winner in uppercase Body, the others as initials, the NEW tag in amber with cabinet-black text, trophy badges at 16px on a ruled plate.
+**OWN-WORLD:** Rows under 2px Row Rules, the date in Jersey 15 at soft ink, the winner in uppercase Body, the others as portraits that lean over one another, the NEW tag in amber with cabinet-black text, trophy badges at 16px on a ruled plate. The detail's winner wears the crown in the palette's gold and the name in arcade gold; the score card sets its figures in Jersey over square cells filled in gold.
 
-**STORY:** The visitor reads the newest games first, sees which game is new, opens a line for the players who had a turn 1 Sol Ring, the bracket, the notes and the trophies, and plays an award from its badge. A recorder exports the pod's games, or edits and deletes one from its detail.
+**STORY:** The visitor reads the newest games first, sees which game is new, opens a line for the table, the story of the win and the trophies, and plays an award from its badge. A recorder exports the pod's games, or edits and deletes one from its detail.
 
-**FIRST VIEWPORT:** The ruled heading "Game history" with Mark all seen and Export CSV at its right, the count and period, the search field, Season, Sort and Filters, then the first month heading and its games.
+**FIRST VIEWPORT:** The ruled heading "Game history" with Mark all seen and Export CSV at its right, the search field, Season, Sort and Filters, then the first month heading and its games.
 
 **FORM:** Extension of the established pod page; no roll.
 

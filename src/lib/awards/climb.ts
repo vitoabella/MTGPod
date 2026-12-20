@@ -19,7 +19,7 @@ export type ClimbRow =
   | {
       kind: "pod";
       key: string;
-      slug: string;
+      /** The pod's name, as the board prints it. */
       name: string;
       points: number;
       rank: number;
@@ -45,8 +45,7 @@ export type ClimbWindow = {
 function podRow(entry: LeaderboardEntry, mover = false): ClimbRow {
   return {
     kind: "pod",
-    key: `pod:${entry.pod.slug}`,
-    slug: entry.pod.slug,
+    key: `pod:${entry.pod.name}`,
     name: entry.pod.name,
     points: entry.points,
     rank: entry.rank,
@@ -63,8 +62,7 @@ function podRow(entry: LeaderboardEntry, mover = false): ClimbRow {
 export function climbWindow(board: readonly LeaderboardEntry[] | null, movement: BoardMovement): ClimbWindow {
   const mover: ClimbRow = {
     kind: "pod",
-    key: `pod:${movement.slug}`,
-    slug: movement.slug,
+    key: `pod:${movement.name}`,
     name: movement.name,
     points: movement.from?.points ?? 0,
     rank: movement.from?.rank ?? movement.to.rank,
@@ -72,17 +70,17 @@ export function climbWindow(board: readonly LeaderboardEntry[] | null, movement:
   };
   if (!board) return { rows: [mover], startSlot: 0, endSlot: 0 };
 
-  const toIndex = board.findIndex((entry) => entry.pod.slug === movement.slug);
+  const toIndex = board.findIndex((entry) => entry.pod.name === movement.name);
   if (toIndex < 0) return { rows: [mover], startSlot: 0, endSlot: 0 };
 
   const above = toIndex > 0 ? board[toIndex - 1] : null;
-  const passedSlugs = new Set(movement.passed.map((pod) => pod.slug));
+  const passedNames = new Set(movement.passed.map((pod) => pod.name));
   // The pods it passed, as the board lists them now: nearest the new place first.
-  const passed = board.filter((entry) => passedSlugs.has(entry.pod.slug));
+  const passed = board.filter((entry) => passedNames.has(entry.pod.name));
   const shown = passed.slice(0, MAX_SHOWN_PASSED);
   const hidden = passed.length - shown.length;
   // The first pod below the new place that the mover never stood above.
-  const below = board.slice(toIndex + 1).find((entry) => !passedSlugs.has(entry.pod.slug)) ?? null;
+  const below = board.slice(toIndex + 1).find((entry) => !passedNames.has(entry.pod.name)) ?? null;
 
   const rows: ClimbRow[] = [];
   if (above) rows.push(podRow(above));
@@ -99,15 +97,14 @@ export function climbWindow(board: readonly LeaderboardEntry[] | null, movement:
 export function debutWindow(board: readonly LeaderboardEntry[] | null, movement: BoardMovement): ClimbWindow {
   const mover: ClimbRow = {
     kind: "pod",
-    key: `pod:${movement.slug}`,
-    slug: movement.slug,
+    key: `pod:${movement.name}`,
     name: movement.name,
     points: movement.to.points,
     rank: movement.to.rank,
     mover: true,
   };
   if (!board) return { rows: [mover], startSlot: 0, endSlot: 0 };
-  const toIndex = board.findIndex((entry) => entry.pod.slug === movement.slug);
+  const toIndex = board.findIndex((entry) => entry.pod.name === movement.name);
   if (toIndex < 0) return { rows: [mover], startSlot: 0, endSlot: 0 };
 
   const rows: ClimbRow[] = [];

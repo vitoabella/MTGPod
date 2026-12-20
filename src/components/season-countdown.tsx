@@ -1,29 +1,30 @@
 import { useEffect, useMemo, useState } from "react";
 
-import { Button } from "@/components/ui/button";
-import { seasonCountdown, countdownSegments, countdownText, nextSeason } from "@/lib/season-view";
+import { seasonCountdown, countdownSegments, countdownText } from "@/lib/season-view";
 import { useReducedMotion } from "@/lib/use-reduced-motion";
 import type { Season } from "@shared/season";
 
 const LABEL = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft";
+const BOX = "border-2 border-border px-3 py-2";
 
 type SeasonCountdownProps = {
   season: Season;
   /** The season's name in words when it has a number, such as "Season 3", for the lines that name it. */
   title?: string;
-  /** Move the page to the following season once this one has ended. */
-  onOpenNextSeason: (seasonId: string) => void;
 };
 
 /**
  * The pod band's clock. It ticks in whole cells rather than animating, and with
  * reduced motion it drops the seconds and only checks the clock every half minute.
+ *
+ * A season that has ended keeps the same box, at the same height: its name
+ * stands where the countdown's label was, and "Season ended" where its figures
+ * were, so choosing a past season never moves the band.
  */
-export function SeasonCountdown({ season, title, onOpenNextSeason }: SeasonCountdownProps) {
+export function SeasonCountdown({ season, title }: SeasonCountdownProps) {
   const reducedMotion = useReducedMotion();
   const [now, setNow] = useState(() => new Date());
   const countdown = useMemo(() => seasonCountdown(season, now), [season, now]);
-  const following = useMemo(() => nextSeason(season), [season]);
   const named = title ?? season.label;
 
   useEffect(() => {
@@ -35,19 +36,9 @@ export function SeasonCountdown({ season, title, onOpenNextSeason }: SeasonCount
 
   if (countdown.ended) {
     return (
-      <div className="border-2 border-border px-3 py-2">
-        <p className={LABEL}>Season over</p>
-        <p className="mt-1 text-[15px] text-ink-soft">
-          {named} has ended. The next season is {following.label}.
-        </p>
-        <Button
-          variant="pixel-outline"
-          size="lg"
-          className="mt-2 h-11 px-3 md:h-10"
-          onClick={() => onOpenNextSeason(following.id)}
-        >
-          Open {following.label}
-        </Button>
+      <div className={BOX} role="timer" aria-live="off" aria-label={`${named} has ended`}>
+        <p className={LABEL}>{named}</p>
+        <p className="mt-1 font-display text-3xl leading-none">Season ended</p>
       </div>
     );
   }
@@ -56,7 +47,7 @@ export function SeasonCountdown({ season, title, onOpenNextSeason }: SeasonCount
   const spoken = countdownText(countdown, { seconds: !reducedMotion });
 
   return (
-    <div className="border-2 border-border px-3 py-2">
+    <div className={BOX}>
       <p className={LABEL}>{title ? `${title} ends in` : "Season ends in"}</p>
       <div
         className="mt-1 flex flex-wrap items-end gap-x-3 gap-y-1"

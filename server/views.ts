@@ -5,11 +5,13 @@ import {
   type GameAward,
   type GameRecord,
   type PlayerCard,
+  type PlayerDeck,
   type PlayerProgress,
   type PlayerSummary,
   type PodSummary,
 } from "../shared/api";
 import { progressFor } from "../shared/level";
+import { podDeletionDueAt, podDeletionState, type PodDeletion, type PodDeletionRequester } from "../shared/pod-deletion";
 import { currentSeason, isIsoDate, seasonForDate } from "../shared/season";
 import type { Accounts } from "./accounts";
 import type { CommanderResolver } from "./commanders";
@@ -25,7 +27,6 @@ export async function buildPodSummary(store: Store, pod: StoredPod, now: Date): 
   seasonIds.add(currentSeason(now).id);
 
   return {
-    slug: pod.slug,
     name: pod.name,
     tagline: pod.tagline,
     isPrivate: pod.isPrivate,
@@ -34,6 +35,27 @@ export async function buildPodSummary(store: Store, pod: StoredPod, now: Date): 
     skin: { accent: pod.accent, pattern: pod.pattern },
     banner: { scene: pod.bannerScene },
     timeZone: pod.timeZone,
+    deletion: podDeletionOf(pod, now),
+  };
+}
+
+/**
+ * A pod's deletion as its pages show it, or null on a pod that no owner has
+ * asked to delete. The owner who asked is named as they were when they asked,
+ * so no account is looked up here.
+ */
+export function podDeletionOf(pod: StoredPod, now: Date): PodDeletion | null {
+  const requestedAt = pod.deletionRequestedAt;
+  if (requestedAt === null) return null;
+  const requestedBy: PodDeletionRequester =
+    pod.deletionRequestedByUserId !== null && pod.deletionRequestedByName !== null
+      ? { kind: "account", name: pod.deletionRequestedByName }
+      : { kind: "ownerLink" };
+  return {
+    requestedAt: requestedAt.toISOString(),
+    dueAt: podDeletionDueAt(requestedAt).toISOString(),
+    deleted: podDeletionState(requestedAt, now) === "deleted",
+    requestedBy,
   };
 }
 
@@ -44,6 +66,7 @@ export async function buildPodSummary(store: Store, pod: StoredPod, now: Date): 
  * title and experience of each account behind a claimed name; an unclaimed
  * name carries no card of an account's and no progress. `firstPlayedOn` holds
  * the date of each name's first game in this pod, when the caller read it.
+ * `decks` holds each name's decks, as `playerDecksFor` builds them.
  */
 export function buildPlayerSummary(
   player: StoredPlayer,
@@ -51,12 +74,15 @@ export function buildPlayerSummary(
   savedCards?: ReadonlyMap<string, PlayerCard>,
   progress?: ReadonlyMap<string, PlayerProgress>,
   firstPlayedOn?: ReadonlyMap<string, string> | null,
+  decks?: ReadonlyMap<string, PlayerDeck[]>,
 ): PlayerSummary {
   return {
     id: player.id,
     name: player.name,
     commander: player.commanderCardId ? (cards.get(player.commanderCardId) ?? null) : null,
+    decks: decks?.get(player.id) ?? [],
     claimed: player.accountId !== null,
+    creator: player.isCreator,
     tagline: player.tagline,
     accent: player.accent,
     card:
@@ -115,6 +141,87 @@ export async function accountProgressFor(
       }),
     ]),
   );
+}
+
+/**
+ * The decks of each of these roster names, by player id, oldest deck first.
+ * A deck whose commander is no longer in the cache is left out, as a name's
+ * usual commander is when its card cannot be shown.
+ */
+export async function playerDecksFor(
+  store: Pick<Store, "listPlayerDecks">,
+  commanders: Pick<CommanderResolver, "display">,
+  podId: string,
+  players: readonly StoredPlayer[],
+): Promise<Map<string, PlayerDeck[]>> {
+  const roster = new Set(players.map((player) => player.id));
+  const rows = (await store.listPlayerDecks(podId)).filter((deck) => roster.has(deck.playerId));
+  const cards = await commanderCards(commanders, rows.map((deck) => deck.commanderCardId));
+
+  const decks = new Map<string, PlayerDeck[]>();
+  for (const row of rows) {
+    const commander = cards.get(row.commanderCardId);
+    if (!commander) continue;
+    const list = decks.get(row.playerId);
+    const deck: PlayerDeck = { id: row.id, nickname: row.nickname, commander };
+    if (list) list.push(deck);
+    else decks.set(row.playerId, [deck]);
+  }
+  return decks;
+}
+
+/**
+ * A pod's roster as the web app shows it, with everything a name carries
+ * beyond its commander: its account's player card, level and experience, the
+ * date of its first game and its decks. `cards` holds the commanders the
+ * caller has already read for the roster.
+ */
+export async function rosterSummaries(
+  store: Pick<
+    Store,
+    | "accountCards"
+    | "accountPoints"
+    | "accountRecords"
+    | "accountTrophyCounts"
+    | "firstPlayedOnByPlayer"
+    | "listPlayerDecks"
+  >,
+  accounts: Pick<Accounts, "identities" | "profiles">,
+  commanders: Pick<CommanderResolver, "display">,
+  podId: string,
+  roster: readonly StoredPlayer[],
+  cards: ReadonlyMap<string, CommanderCard>,
+): Promise<PlayerSummary[]> {
+  const [savedCards, progress, firstPlayedOn, decks] = await Promise.all([
+    accountCardsFor(store, roster),
+    accountProgressFor(store, accounts, roster),
+    store.firstPlayedOnByPlayer(podId),
+    playerDecksFor(store, commanders, podId, roster),
+  ]);
+  return roster.map((player) =>
+    buildPlayerSummary(player, cards, savedCards, progress, firstPlayedOn, decks),
+  );
+}
+
+/** One roster name with everything it carries, as `rosterSummaries` reads a whole roster. */
+export async function playerSummary(
+  store: Pick<
+    Store,
+    | "accountCards"
+    | "accountPoints"
+    | "accountRecords"
+    | "accountTrophyCounts"
+    | "firstPlayedOnByPlayer"
+    | "listPlayerDecks"
+  >,
+  accounts: Pick<Accounts, "identities" | "profiles">,
+  commanders: Pick<CommanderResolver, "display">,
+  podId: string,
+  player: StoredPlayer,
+  cards: ReadonlyMap<string, CommanderCard>,
+): Promise<PlayerSummary> {
+  const [summary] = await rosterSummaries(store, accounts, commanders, podId, [player], cards);
+  return summary ?? buildPlayerSummary(player, cards);
 }
 
 export function buildGameRecord(

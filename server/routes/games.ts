@@ -26,7 +26,7 @@ import {
   isUuid,
   localToday,
   notFound,
-  podForSlug,
+  podForName,
   privateGames,
   readJson,
   requireRecord,
@@ -82,8 +82,8 @@ export function createGameRoutes(deps: RouteDeps) {
   const app = new Hono();
   const { store, now } = deps;
 
-  app.get("/pods/:slug/games", async (c) => {
-    const podInput = await podForSlug(store, c.req.param("slug"));
+  app.get("/pods/:name/games", async (c) => {
+    const podInput = await podForName(store, c.req.param("name"));
     if (!podInput) return notFound(c);
 
     // A private pod's game log is for its owner and members; statistics stay public.
@@ -108,15 +108,24 @@ export function createGameRoutes(deps: RouteDeps) {
     const records = games.map((game) => buildGameRecord(game, cards, awardsByGame.get(game.id) ?? []));
 
     const filtered = filterGames(records, players, parsed.value.filter);
+
+    // The commander filters offer every commander the pod has ever played, not
+    // only the ones in the season or the filtered list on show.
+    const filterCards = await deps.commanders.display(
+      commanderIdsInGames(parsed.value.range ? await store.listGames(pod.id) : games),
+    );
+    const commanders = [...filterCards.values()].sort((first, second) => first.name.localeCompare(second.name));
+
     const body: GameListResponse = {
       // No sort keeps the store's order: newest recorded first.
       games: parsed.value.sort ? sortGames(filtered, parsed.value.sort) : filtered,
+      commanders,
     };
     return c.json(body);
   });
 
-  app.get("/pods/:slug/export.csv", async (c) => {
-    const podInput = await podForSlug(store, c.req.param("slug"));
+  app.get("/pods/:name/export.csv", async (c) => {
+    const podInput = await podForName(store, c.req.param("name"));
     if (!podInput) return notFound(c);
 
     // Exporting is a recording power, not a viewing one.
@@ -135,12 +144,12 @@ export function createGameRoutes(deps: RouteDeps) {
     const csv = buildGamesCsv({ roster, games, cards, awardsByGame });
     return c.body(csv, 200, {
       "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": `attachment; filename="${pod.slug}-games.csv"`,
+      "Content-Disposition": `attachment; filename="${pod.name}-games.csv"`,
     });
   });
 
-  app.post("/pods/:slug/games", async (c) => {
-    const podInput = await podForSlug(store, c.req.param("slug"));
+  app.post("/pods/:name/games", async (c) => {
+    const podInput = await podForName(store, c.req.param("name"));
     if (!podInput) return notFound(c);
     const denied = requireRecord(c, await callerFor(c, podInput, deps));
     if (denied) return denied;
@@ -195,8 +204,8 @@ export function createGameRoutes(deps: RouteDeps) {
     return c.json(body, 201);
   });
 
-  app.patch("/pods/:slug/games/:gameId", async (c) => {
-    const podInput = await podForSlug(store, c.req.param("slug"));
+  app.patch("/pods/:name/games/:gameId", async (c) => {
+    const podInput = await podForName(store, c.req.param("name"));
     if (!podInput) return notFound(c);
     const denied = requireRecord(c, await callerFor(c, podInput, deps));
     if (denied) return denied;
@@ -224,8 +233,8 @@ export function createGameRoutes(deps: RouteDeps) {
     return c.json(body);
   });
 
-  app.delete("/pods/:slug/games/:gameId", async (c) => {
-    const pod = await podForSlug(store, c.req.param("slug"));
+  app.delete("/pods/:name/games/:gameId", async (c) => {
+    const pod = await podForName(store, c.req.param("name"));
     if (!pod) return notFound(c);
     const denied = requireRecord(c, await callerFor(c, pod, deps));
     if (denied) return denied;

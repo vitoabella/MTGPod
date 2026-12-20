@@ -14,14 +14,12 @@ import {
 import { combineRecords, computePlayerOverview, recordOf } from "../../shared/stats";
 import { accountSettingsOf, type Store } from "../store";
 import {
-  accountCardsFor,
-  accountProgressFor,
   buildGameRecord,
-  buildPlayerSummary,
   buildPodSummary,
   commanderCards,
   commanderIdsInGames,
   commanderIdsInPlayers,
+  rosterSummaries,
 } from "../views";
 import { notFound, privateProfile, type RouteDeps } from "./support";
 
@@ -106,10 +104,7 @@ export function createPublicProfileRoutes(deps: RouteDeps) {
         ...commanderIdsInPlayers(roster),
         ...commanderIdsInGames(games),
       ]);
-      const savedCards = await accountCardsFor(store, roster);
-      const progress = await accountProgressFor(store, deps.accounts, roster);
-      const firstPlayedOn = await store.firstPlayedOnByPlayer(pod.id);
-      const players = roster.map((entry) => buildPlayerSummary(entry, cards, savedCards, progress, firstPlayedOn));
+      const players = await rosterSummaries(store, deps.accounts, deps.commanders, pod.id, roster, cards);
       const summary = players.find((entry) => entry.id === player.id);
       if (!summary) continue;
 

@@ -4,13 +4,15 @@
  * not a list of game ids, so games nobody has loaded yet still count as new.
  */
 import type { GameRecord } from "@shared/api";
+import { normalizePodName } from "@shared/pod-name";
 
 import type { StorageLike } from "@/lib/owner-key";
 
 const STORAGE_PREFIX = "mtgpod.seen.";
 
-export function seenStorageKey(slug: string): string {
-  return `${STORAGE_PREFIX}${slug}`;
+/** The storage key of a pod's seen mark. The pod is named in lower case, as the owner key is. */
+export function seenStorageKey(name: string): string {
+  return `${STORAGE_PREFIX}${normalizePodName(name)}`;
 }
 
 function browserStorage(): StorageLike | null {
@@ -23,10 +25,10 @@ function browserStorage(): StorageLike | null {
 }
 
 /** When this browser last marked the pod's games as seen, as an ISO date-time. */
-export function readSeenThrough(slug: string, storage: StorageLike | null = browserStorage()): string | null {
+export function readSeenThrough(name: string, storage: StorageLike | null = browserStorage()): string | null {
   if (!storage) return null;
   try {
-    const value = storage.getItem(seenStorageKey(slug));
+    const value = storage.getItem(seenStorageKey(name));
     if (!value) return null;
     return Number.isNaN(Date.parse(value)) ? null : value;
   } catch {
@@ -36,18 +38,31 @@ export function readSeenThrough(slug: string, storage: StorageLike | null = brow
 
 /** Remember that every game recorded up to this moment has been seen. */
 export function writeSeenThrough(
-  slug: string,
+  name: string,
   moment: Date,
   storage: StorageLike | null = browserStorage(),
 ): string | null {
   const value = moment.toISOString();
   if (!storage) return value;
   try {
-    storage.setItem(seenStorageKey(slug), value);
+    storage.setItem(seenStorageKey(name), value);
   } catch {
     // A browser that refuses storage just keeps showing marks for this visit.
   }
   return value;
+}
+
+/** Carries this browser's seen mark to a pod's new name, for when the owner renames the pod. */
+export function moveSeenThrough(fromName: string, toName: string, storage: StorageLike | null = browserStorage()): void {
+  if (normalizePodName(fromName) === normalizePodName(toName)) return;
+  const seen = readSeenThrough(fromName, storage);
+  if (seen === null) return;
+  writeSeenThrough(toName, new Date(seen), storage);
+  try {
+    storage?.removeItem(seenStorageKey(fromName));
+  } catch {
+    // Nothing to do: the mark was never readable.
+  }
 }
 
 /** The later of `now` and the newest recording time, so a lagging clock leaves no mark behind. */

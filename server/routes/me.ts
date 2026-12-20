@@ -17,14 +17,12 @@ import { combineRecords, computePlayerOverview, recordOf } from "../../shared/st
 import { validateIdentityInput, validateSettingsInput, validateUpdateMeInput } from "../validation";
 import { accountSettingsOf } from "../store";
 import {
-  accountCardsFor,
-  accountProgressFor,
   buildGameRecord,
-  buildPlayerSummary,
   buildPodSummary,
   commanderCards,
   commanderIdsInGames,
   commanderIdsInPlayers,
+  rosterSummaries,
 } from "../views";
 import { fail, invalid, readJson, signInRequired, unofferedFields, type RouteDeps } from "./support";
 
@@ -61,11 +59,7 @@ export function createMeRoutes(deps: RouteDeps) {
         ...commanderIdsInPlayers(roster),
         ...commanderIdsInGames(games),
       ]);
-      const savedCards = await accountCardsFor(store, roster);
-      const progress = await accountProgressFor(store, deps.accounts, roster);
-      const firstPlayedOn = await store.firstPlayedOnByPlayer(pod.id);
-
-      const players = roster.map((entry) => buildPlayerSummary(entry, cards, savedCards, progress, firstPlayedOn));
+      const players = await rosterSummaries(store, deps.accounts, deps.commanders, pod.id, roster, cards);
       const summary = player ? players.find((entry) => entry.id === player.id) : undefined;
       items.push({
         pod: await buildPodSummary(store, pod, now()),

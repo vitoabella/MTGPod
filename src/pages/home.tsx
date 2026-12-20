@@ -7,7 +7,7 @@ import { LoadingPanel } from "@/components/status-panels";
 import { Button } from "@/components/ui/button";
 import { useSession } from "@/lib/auth-client";
 import { ACCENT_BORDER, ACCENT_TEXT, accentStyle } from "@/lib/pod-skin";
-import { saveOwnerKey, readOwnerToken } from "@/lib/owner-key";
+import { saveInviteKey, saveOwnerKey } from "@/lib/owner-key";
 import { currentSeasonLook, seasonTitle } from "@/lib/season-look";
 import { useSite } from "@/lib/site";
 import { cn } from "@/lib/utils";
@@ -56,19 +56,18 @@ function FrontDoor() {
 
   function openPod(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const slug = parsePodReference(reference);
-    if (!slug) {
-      setError("That does not look like a pod link or address. Paste the whole link, or the pod's address on its own.");
+    const pod = parsePodReference(reference);
+    if (!pod) {
+      setError("That does not look like a pod name. Type it as DisplayName#HashtagName, like Vitos_Pod#Best, or paste the pod's link.");
       return;
     }
 
-    // A pasted owner link carries its key in the fragment; keep it before navigating.
-    const fragmentIndex = reference.indexOf("#");
-    const token = fragmentIndex >= 0 ? readOwnerToken(reference.slice(fragmentIndex)) : null;
-    if (token) saveOwnerKey(slug, token);
+    // A pasted owner link or invite link carries its key in the fragment; keep it before navigating.
+    if (pod.ownerToken) saveOwnerKey(pod.name, pod.ownerToken);
+    if (pod.inviteToken) saveInviteKey(pod.name, pod.inviteToken);
 
     setError(null);
-    navigate(podPath(slug));
+    navigate(podPath(pod.name));
   }
 
   return (
@@ -113,7 +112,7 @@ function FrontDoor() {
                     setReference(event.target.value);
                     setError(null);
                   }}
-                  placeholder="Paste a pod link or its address"
+                  placeholder="Vitos_Pod#Best, or a pod link"
                   autoComplete="off"
                   spellCheck={false}
                   aria-invalid={Boolean(error)}
@@ -134,7 +133,8 @@ function FrontDoor() {
                 </p>
               ) : (
                 <p id="pod-reference-hint" className="mt-2 text-[13px] leading-snug text-ink-faint">
-                  A pasted owner link works too. The key it carries stays in this browser.
+                  Type the pod&rsquo;s name, like Vitos_Pod#Best, or paste its link. A pasted invite link works too;
+                  its key stays in this browser.
                 </p>
               )}
             </form>

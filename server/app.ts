@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Hono, type Context, type Next } from "hono";
 
 import { createAiRoutes, type GenerateText } from "./routes/ai";
 import { createAdminPodRoutes, createAdminRoutes } from "./routes/admin";
@@ -14,6 +14,7 @@ import { createPodRoutes } from "./routes/pods";
 import { createPublicProfileRoutes } from "./routes/profiles";
 import { createSiteRoutes } from "./routes/site";
 import { createTrophyRoutes } from "./routes/trophies";
+import { archivedRefusal, podForName } from "./routes/support";
 import { anonymousAccounts, type Accounts } from "./accounts";
 import { createCommanderResolver } from "./commanders";
 import type { Db } from "./db";
@@ -85,6 +86,26 @@ export function createApp({
       aiConfigured,
       record,
     };
+
+    /**
+     * The gate in front of every route that changes a pod. A pod an owner has
+     * asked to delete is archived: it stays open to be read, but no change to
+     * it goes through until an owner cancels, and none after it is deleted.
+     * Asking and cancelling are the two changes the gate lets through.
+     */
+    const archivedGate = async (c: Context, next: Next) => {
+      if (c.req.method === "GET" || c.req.method === "HEAD" || c.req.method === "OPTIONS") return next();
+      if (c.req.path.endsWith("/deletion")) return next();
+      const pod = await podForName(store, c.req.param("name") ?? "");
+      if (pod) {
+        const refused = archivedRefusal(c, pod, now());
+        if (refused) return refused;
+      }
+      return next();
+    };
+    app.use("/api/pods/:name", archivedGate);
+    app.use("/api/pods/:name/*", archivedGate);
+
     app.route("/api", createPodRoutes(deps));
     app.route("/api", createPlayerRoutes(deps));
     app.route("/api", createGameRoutes(deps));

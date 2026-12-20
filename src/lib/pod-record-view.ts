@@ -62,15 +62,32 @@ export function mostWinsLine(most: MostWins): string {
   return `${Math.round(most.share * 100)}% of all wins`;
 }
 
-/** The pod's place among pods: its rank and the note under it, or the five-game floor. */
-export function podPlaceCell(
-  place: { rank: number; pods: number } | null,
-  games: number,
-): { value: string; line: string } {
-  if (place && games >= LIMITS.rankedPodGames) {
-    return { value: ordinal(place.rank), line: `Of ${place.pods} ${place.pods === 1 ? "pod" : "pods"}` };
+/** The pod's place among pods. */
+export type PodPlace = { rank: number; pods: number };
+
+/**
+ * A place among pods as a percentile from the top: third of twenty pods is
+ * the top 15 percent. Rounded up to a whole percent, and never shown as the
+ * top zero.
+ */
+export function percentileFromTop(rank: number, pods: number): number {
+  if (pods <= 0 || rank <= 0) return 100;
+  return Math.min(100, Math.max(1, Math.ceil((rank / pods) * 100)));
+}
+
+/**
+ * The pod's place among pods: its percentile from the top as the figure and
+ * its rank as the note under it, or the five-game floor while it is not on
+ * the board.
+ */
+export function podPlaceCell(place: PodPlace | null): { percent: number | null; line: string } {
+  if (place) {
+    return {
+      percent: percentileFromTop(place.rank, place.pods),
+      line: `${ordinal(place.rank)} of ${place.pods} ${place.pods === 1 ? "pod" : "pods"}`,
+    };
   }
-  return { value: "—", line: `Needs ${LIMITS.rankedPodGames} games to rank` };
+  return { percent: null, line: `Needs ${LIMITS.rankedPodGames} games to rank` };
 }
 
 /** "Priya · 40%", or the ten-game floor. */

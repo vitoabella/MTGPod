@@ -9,11 +9,9 @@ import type {
 } from "../../shared/api";
 import type { StoredMember } from "../store";
 import {
-  accountCardsFor,
-  accountProgressFor,
-  buildPlayerSummary,
   commanderCards,
   commanderIdsInPlayers,
+  playerSummary,
 } from "../views";
 import { validateAddMemberInput, validateMemberRoleInput } from "../validation";
 import {
@@ -24,7 +22,7 @@ import {
   invalid,
   notAllowed,
   notFound,
-  podForSlug,
+  podForName,
   readJson,
   requireOwnerKey,
   requirePodOwner,
@@ -44,9 +42,7 @@ export function createMemberRoutes(deps: RouteDeps) {
     let summary: PlayerSummary | null = null;
     if (player) {
       const cards = await commanderCards(deps.commanders, commanderIdsInPlayers([player]));
-      const savedCards = await accountCardsFor(store, [player]);
-      const progress = await accountProgressFor(store, deps.accounts, [player]);
-      summary = buildPlayerSummary(player, cards, savedCards, progress);
+      summary = await playerSummary(store, deps.accounts, deps.commanders, member.podId, player, cards);
     }
 
     return {
@@ -60,8 +56,8 @@ export function createMemberRoutes(deps: RouteDeps) {
     };
   }
 
-  app.post("/pods/:slug/owner", async (c) => {
-    const pod = await podForSlug(store, c.req.param("slug"));
+  app.post("/pods/:name/owner", async (c) => {
+    const pod = await podForName(store, c.req.param("name"));
     if (!pod) return notFound(c);
 
     // This route needs the key itself, not only an owner role.
@@ -74,12 +70,12 @@ export function createMemberRoutes(deps: RouteDeps) {
     await store.upsertMember(pod.id, user.id, "owner");
 
     const caller = await callerFor(c, pod, deps);
-    const body: AccessResponse = accessFor(pod, caller);
+    const body: AccessResponse = accessFor(pod, caller, deps.now());
     return c.json(body);
   });
 
-  app.get("/pods/:slug/members", async (c) => {
-    const pod = await podForSlug(store, c.req.param("slug"));
+  app.get("/pods/:name/members", async (c) => {
+    const pod = await podForName(store, c.req.param("name"));
     if (!pod) return notFound(c);
     const denied = requirePodOwner(c, await callerFor(c, pod, deps));
     if (denied) return denied;
@@ -91,8 +87,8 @@ export function createMemberRoutes(deps: RouteDeps) {
     return c.json(body);
   });
 
-  app.post("/pods/:slug/members", async (c) => {
-    const pod = await podForSlug(store, c.req.param("slug"));
+  app.post("/pods/:name/members", async (c) => {
+    const pod = await podForName(store, c.req.param("name"));
     if (!pod) return notFound(c);
     const denied = requirePodOwner(c, await callerFor(c, pod, deps));
     if (denied) return denied;
@@ -118,8 +114,8 @@ export function createMemberRoutes(deps: RouteDeps) {
     return c.json(body, 201);
   });
 
-  app.put("/pods/:slug/members/:userId", async (c) => {
-    const pod = await podForSlug(store, c.req.param("slug"));
+  app.put("/pods/:name/members/:userId", async (c) => {
+    const pod = await podForName(store, c.req.param("name"));
     if (!pod) return notFound(c);
     const caller = await callerFor(c, pod, deps);
     const denied = requirePodOwner(c, caller);
@@ -142,8 +138,8 @@ export function createMemberRoutes(deps: RouteDeps) {
     return c.json({ member: await memberView(updated) });
   });
 
-  app.delete("/pods/:slug/members/:userId", async (c) => {
-    const pod = await podForSlug(store, c.req.param("slug"));
+  app.delete("/pods/:name/members/:userId", async (c) => {
+    const pod = await podForName(store, c.req.param("name"));
     if (!pod) return notFound(c);
     const caller = await callerFor(c, pod, deps);
     const denied = requirePodOwner(c, caller);

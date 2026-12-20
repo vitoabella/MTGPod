@@ -3,9 +3,12 @@ import { describe, expect, it } from "vitest";
 import type { GamePlayer, GameRecord, PlayerSummary } from "./api";
 import { NO_GAME_FILTER, filterGames, gameMatchesQuery, sortGames } from "./game-history";
 
-const alex: PlayerSummary = { id: "alex", name: "Alex", commander: null, claimed: false, tagline: null, accent: null, card: null, progress: null };
-const sam: PlayerSummary = { id: "sam", name: "Sam", commander: null, claimed: false, tagline: null, accent: null, card: null, progress: null };
+const alex: PlayerSummary = { id: "alex", name: "Alex", commander: null, decks: [], claimed: false, tagline: null, accent: null, card: null, progress: null };
+const sam: PlayerSummary = { id: "sam", name: "Sam", commander: null, decks: [], claimed: false, tagline: null, accent: null, card: null, progress: null };
 const players = [alex, sam];
+
+const krenko: GamePlayer["commander"] = { id: "krenko", name: "Krenko, Mob Boss", colorIdentity: [], manaCost: null, typeLine: null, imageUrl: null, artUrl: null, scryfallUri: null, artist: null, setCode: null, setName: null };
+const atraxa: GamePlayer["commander"] = { ...krenko, id: "atraxa", name: "Atraxa, Praetors' Voice" };
 
 function game(
   id: string,
@@ -21,7 +24,7 @@ function game(
     options.table ??
     [
       { playerId: "alex", commander: null },
-      { playerId: "sam", commander: { id: "krenko", name: "Krenko, Mob Boss", colorIdentity: [], manaCost: null, typeLine: null, imageUrl: null, artUrl: null, scryfallUri: null, artist: null, setCode: null, setName: null } },
+      { playerId: "sam", commander: krenko },
     ];
   return {
     id,
@@ -102,6 +105,41 @@ describe("filterGames", () => {
     const found = filterGames(games, players, { ...NO_GAME_FILTER, query: "krenko", minTurn: 10 });
     expect(found.map((g) => g.id)).toEqual(["b"]);
   });
+
+  it("keeps only the games one player won", () => {
+    expect(filterGames(games, players, { ...NO_GAME_FILTER, winnerId: "alex" })).toHaveLength(4);
+    expect(filterGames(games, players, { ...NO_GAME_FILTER, winnerId: "sam" })).toEqual([]);
+  });
+
+  it("filters by the commander that won and by a commander that was at the table", () => {
+    // Alex won every game without a commander, while Krenko only sat at her table.
+    expect(filterGames(games, players, { ...NO_GAME_FILTER, winnerCommanderId: "krenko" })).toEqual([]);
+    expect(filterGames(games, players, { ...NO_GAME_FILTER, commanderId: "krenko" }).map((g) => g.id)).toEqual(["a", "b", "c"]);
+
+    const krenkoWon = game("e", "2026-12-05", {
+      table: [
+        { playerId: "alex", commander: krenko },
+        { playerId: "sam", commander: atraxa },
+      ],
+    });
+    expect(filterGames([krenkoWon], players, { ...NO_GAME_FILTER, winnerCommanderId: "krenko" }).map((g) => g.id)).toEqual(["e"]);
+    expect(filterGames([krenkoWon], players, { ...NO_GAME_FILTER, winnerCommanderId: "atraxa" })).toEqual([]);
+    expect(filterGames([krenkoWon], players, { ...NO_GAME_FILTER, commanderId: "atraxa" }).map((g) => g.id)).toEqual(["e"]);
+  });
+
+  it("filters by one-sidedness and leaves out games with no score", () => {
+    expect(filterGames(games, players, { ...NO_GAME_FILTER, minOneSidedness: 2 }).map((g) => g.id)).toEqual(["b"]);
+    expect(filterGames(games, players, { ...NO_GAME_FILTER, maxOneSidedness: 2 }).map((g) => g.id)).toEqual(["a"]);
+    expect(filterGames(games, players, { ...NO_GAME_FILTER, minOneSidedness: 1, maxOneSidedness: 5 }).map((g) => g.id)).toEqual([
+      "a",
+      "b",
+    ]);
+
+    // An old game with only the one-sided tag still counts as a blowout.
+    const tagged = game("tagged", "2026-12-06", { oneSidedness: null, flavor: ["One-sided win"] });
+    expect(filterGames([tagged], players, { ...NO_GAME_FILTER, minOneSidedness: 5 }).map((g) => g.id)).toEqual(["tagged"]);
+    expect(filterGames([tagged], players, { ...NO_GAME_FILTER, maxOneSidedness: 4 })).toEqual([]);
+  });
 });
 
 describe("sortGames", () => {
@@ -116,6 +154,29 @@ describe("sortGames", () => {
   it("orders by day of play, latest or earliest first", () => {
     expect(ids("newest")).toEqual(["late", "unscored", "close", "early"]);
     expect(ids("oldest")).toEqual(["early", "close", "unscored", "late"]);
+  });
+
+  it("keeps the order of recording among games played on the same day", () => {
+    // Three games of one night, recorded as they ended, and read back in a mixed order.
+    const night = [
+      game("zzz-first", "2026-12-15", { createdAt: "2026-12-15T21:00:00.000Z" }),
+      game("aaa-second", "2026-12-15", { createdAt: "2026-12-15T22:00:00.000Z" }),
+      game("mmm-third", "2026-12-15", { createdAt: "2026-12-15T23:00:00.000Z" }),
+    ];
+    const shuffled = [night[2]!, night[0]!, night[1]!];
+
+    // The last game recorded comes first, whatever the ids say.
+    expect(sortGames(shuffled, "newest").map((g) => g.id)).toEqual(["mmm-third", "aaa-second", "zzz-first"]);
+    expect(sortGames(shuffled, "oldest").map((g) => g.id)).toEqual(["zzz-first", "aaa-second", "mmm-third"]);
+
+    // A game recorded on a later day still stands above the whole night.
+    const nextDay = game("aaa-next", "2026-12-16", { createdAt: "2026-12-16T01:00:00.000Z" });
+    expect(sortGames([...shuffled, nextDay], "newest").map((g) => g.id)).toEqual([
+      "aaa-next",
+      "mmm-third",
+      "aaa-second",
+      "zzz-first",
+    ]);
   });
 
   it("orders by turns and leaves games without a turn count last", () => {

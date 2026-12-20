@@ -31,6 +31,7 @@ const player: PlayerSummary = {
   id: "priya",
   name: "Priya",
   commander,
+  decks: [],
   claimed: true,
   tagline: null,
   accent: null,
@@ -73,27 +74,64 @@ describe("initialsFor", () => {
 });
 
 describe("parsePodReference", () => {
-  it("reads a plain pod address", () => {
-    expect(parsePodReference("k7m2q9xtp4bn")).toBe("k7m2q9xtp4bn");
+  it("reads a pod's name on its own, typed with spaces or underscores, in any casing", () => {
+    expect(parsePodReference("Vitos_Pod#Best")).toEqual({ name: "Vitos_Pod#Best", ownerToken: null, inviteToken: null });
+    expect(parsePodReference("  Vitos Pod # Best  ")).toEqual({ name: "Vitos_Pod#Best", ownerToken: null, inviteToken: null });
+    expect(parsePodReference("vitos_pod#BEST")).toEqual({ name: "vitos_pod#BEST", ownerToken: null, inviteToken: null });
   });
 
-  it("reads a path or a whole link", () => {
-    expect(parsePodReference("/p/k7m2q9xtp4bn")).toBe("k7m2q9xtp4bn");
-    expect(parsePodReference("https://mtgpod.example/p/k7m2q9xtp4bn")).toBe("k7m2q9xtp4bn");
-    expect(parsePodReference("mtgpod.example/p/k7m2q9xtp4bn/")).toBe("k7m2q9xtp4bn");
+  it("reads an address, a link to any of the pod's pages, and a link without its scheme", () => {
+    expect(parsePodReference("/Vitos_Pod%23Best")).toEqual({ name: "Vitos_Pod#Best", ownerToken: null, inviteToken: null });
+    expect(parsePodReference("/Vitos_Pod%23Best/")).toEqual({ name: "Vitos_Pod#Best", ownerToken: null, inviteToken: null });
+    expect(parsePodReference("https://mtgpod.example/Vitos_Pod%23Best")).toEqual({ name: "Vitos_Pod#Best", ownerToken: null, inviteToken: null });
+    expect(parsePodReference("https://mtgpod.example/Vitos_Pod%23Best/players/abc/claim")).toEqual({
+      name: "Vitos_Pod#Best",
+      ownerToken: null,
+      inviteToken: null,
+    });
+    expect(parsePodReference("mtgpod.example/Vitos_Pod%23Best/")).toEqual({ name: "Vitos_Pod#Best", ownerToken: null, inviteToken: null });
+    expect(parsePodReference("/vitos_pod%23best")).toEqual({ name: "vitos_pod#best", ownerToken: null, inviteToken: null });
   });
 
-  it("drops an owner fragment, query or surrounding spaces", () => {
-    expect(parsePodReference("  https://mtgpod.example/p/k7m2q9xtp4bn#owner=secret  ")).toBe("k7m2q9xtp4bn");
-    expect(parsePodReference("/p/k7m2q9xtp4bn?season=2026-09")).toBe("k7m2q9xtp4bn");
+  it("hands back the key of an owner link, and drops a query or surrounding spaces", () => {
+    expect(parsePodReference("  https://mtgpod.example/Vitos_Pod%23Best#owner=secret  ")).toEqual({
+      name: "Vitos_Pod#Best",
+      ownerToken: "secret",
+      inviteToken: null,
+    });
+    expect(parsePodReference("Vitos_Pod#Best#owner=secret")).toEqual({
+      name: "Vitos_Pod#Best",
+      ownerToken: "secret",
+      inviteToken: null,
+    });
+    expect(parsePodReference("/Vitos_Pod%23Best?season=2026-09")).toEqual({ name: "Vitos_Pod#Best", ownerToken: null, inviteToken: null });
+    // An owner fragment that is not a key is ignored, and the pod still opens.
+    expect(parsePodReference("/Vitos_Pod%23Best#owner=")).toEqual({ name: "Vitos_Pod#Best", ownerToken: null, inviteToken: null });
   });
 
-  it("rejects text that is not a pod address", () => {
+  it("hands back the key of an invite link apart from an owner key", () => {
+    expect(parsePodReference("https://mtgpod.example/Vitos_Pod%23Best#invite=invited-1")).toEqual({
+      name: "Vitos_Pod#Best",
+      ownerToken: null,
+      inviteToken: "invited-1",
+    });
+    expect(parsePodReference("/Vitos_Pod%23Best#invite=")).toEqual({
+      name: "Vitos_Pod#Best",
+      ownerToken: null,
+      inviteToken: null,
+    });
+  });
+
+  it("rejects text that is not a pod's name or address", () => {
     expect(parsePodReference("")).toBeNull();
     expect(parsePodReference("hello there")).toBeNull();
+    expect(parsePodReference("Thursday Night Pod")).toBeNull();
+    expect(parsePodReference("Vito's_Pod#Best")).toBeNull();
     expect(parsePodReference("https://mtgpod.example/create")).toBeNull();
-    expect(parsePodReference("https://mtgpod.example/p/ab")).toBeNull();
-    expect(parsePodReference("/p/")).toBeNull();
+    expect(parsePodReference("/")).toBeNull();
+    expect(parsePodReference("/Vitos_Pod#Best")).toBeNull();
+    expect(parsePodReference("/Vitos_Pod%23Be%zz")).toBeNull();
+    expect(parsePodReference("/p/Vitos_Pod%23Best")).toBeNull();
   });
 });
 
@@ -138,7 +176,7 @@ describe("game facts", () => {
 
   it("takes a player's colors from their usual commander", () => {
     expect(colorsForPlayer(player)).toEqual(["W", "U", "B", "G"]);
-    expect(colorsForPlayer({ id: "x", name: "X", commander: null, claimed: false, tagline: null, accent: null, card: null, progress: null })).toEqual([]);
+    expect(colorsForPlayer({ id: "x", name: "X", commander: null, decks: [], claimed: false, tagline: null, accent: null, card: null, progress: null })).toEqual([]);
   });
 
   it("finds the commander a player used in a game", () => {
@@ -147,8 +185,8 @@ describe("game facts", () => {
     expect(seatCommander(record, "missing")).toBeNull();
   });
 
-  it("builds pod paths", () => {
-    expect(podPath("k7m2q9xtp4bn")).toBe("/p/k7m2q9xtp4bn");
-    expect(podPath("pod one")).toBe("/p/pod%20one");
+  it("builds pod paths, with the name's # encoded so it never starts a fragment", () => {
+    expect(podPath("Vitos_Pod#Best")).toBe("/Vitos_Pod%23Best");
+    expect(podPath("pod one")).toBe("/pod%20one");
   });
 });

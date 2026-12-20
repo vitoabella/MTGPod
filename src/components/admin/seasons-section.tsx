@@ -1,8 +1,8 @@
 /**
  * The seasons of the Admin page. A season keeps its place on the fixed
  * calendar; what the administrator decides is its number and its look, one
- * color scheme and one scene, which dress the front door and the Pods board
- * while that season runs. The page offers the seasons around the one running
+ * color scheme and one scene, which dress the front door and the board of
+ * pods while that season runs. The page offers the seasons around the one running
  * now, and any other season that is already set up.
  */
 import { useState } from "react";
@@ -11,6 +11,7 @@ import { SceneThumbnail } from "@/components/pod-banner";
 import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import { api, isApiRequestError, messageForError } from "@/lib/api";
+import { PODS_BOARD_NAME } from "@/lib/leaderboard-view";
 import { ACCENT_APPEARANCE } from "@/lib/pod-skin";
 import { nextSeasonNumber, seasonsAround } from "@/lib/season-look";
 import { rememberSite, useSite } from "@/lib/site";
@@ -221,7 +222,7 @@ export function SeasonsSection() {
       <p className="mt-4 max-w-prose text-[15px] leading-relaxed text-ink-soft">
         Seasons keep the fixed calendar: January to April, May to August, and September to December. Give a season a
         number, and it is named by that number in the season switchers and the countdown. Give it a look, one color
-        scheme and one scene, and the front door and the Pods board wear it while that season runs. The next free
+        scheme and one scene, and the front door and {PODS_BOARD_NAME} wear it while that season runs. The next free
         number is {suggested}.
       </p>
       <div className="mt-5 space-y-5">

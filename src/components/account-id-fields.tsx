@@ -3,8 +3,8 @@
  * stand on one line with the `#` that joins them, so the line itself is the
  * account's ID, and only the first name has a label of its own: the line is
  * called Username. Once both names follow their rules, a quiet line under it
- * says how the ID will read on the player card and, when asked, whether it is
- * free.
+ * can say how the ID will read on the player card and, when asked, whether it
+ * is free.
  *
  * A hashtag name is typed and shown with spaces; the underscore it is kept
  * with never appears here. The rules live in shared/account-name.ts, which the
@@ -46,6 +46,8 @@ type AccountIdFieldsProps = {
   onHashtagChange: (value: string) => void;
   /** Ask the API whether the ID is free as the visitor types. */
   checkAvailability?: boolean;
+  /** Show how the ID reads on the player card. Off where the card itself stands beside the fields. */
+  titlePreview?: boolean;
   autoFocus?: boolean;
 };
 
@@ -58,6 +60,7 @@ export function AccountIdFields({
   onDisplayNameChange,
   onHashtagChange,
   checkAvailability = false,
+  titlePreview = true,
   autoFocus = false,
 }: AccountIdFieldsProps) {
   const [status, setStatus] = useState<CheckStatus>("idle");
@@ -110,6 +113,11 @@ export function AccountIdFields({
             ? "That account ID is free."
             : undefined
         : undefined;
+  const previewId = `${idPrefix}-preview`;
+  // The line under the fields is described only while it says something.
+  const previewShown = valid && (titlePreview || statusLine !== undefined);
+  const describedBy = (message: string | undefined, own: string) =>
+    message ? `${own}-error` : previewShown ? previewId : undefined;
 
   return (
     <fieldset className="min-w-0 space-y-2">
@@ -129,7 +137,7 @@ export function AccountIdFields({
           autoFocus={autoFocus}
           onChange={(event) => onDisplayNameChange(event.target.value)}
           aria-invalid={Boolean(nameMessage)}
-          aria-describedby={nameMessage ? `${nameInputId}-error` : valid ? `${idPrefix}-preview` : undefined}
+          aria-describedby={describedBy(nameMessage, nameInputId)}
           className={cn(FIELD, nameMessage && "border-destructive")}
         />
         <span aria-hidden="true" className="text-2xl font-bold leading-none text-ink-soft">
@@ -147,9 +155,7 @@ export function AccountIdFields({
           // An underscore typed here is the space it will be shown as, so the field always shows the name as it reads.
           onChange={(event) => onHashtagChange(hashtagForDisplay(event.target.value))}
           aria-invalid={Boolean(hashtagMessage)}
-          aria-describedby={
-            hashtagMessage ? `${hashtagInputId}-error` : valid ? `${idPrefix}-preview` : undefined
-          }
+          aria-describedby={describedBy(hashtagMessage, hashtagInputId)}
           className={cn(FIELD, hashtagMessage && "border-destructive")}
         />
         {nameMessage ? (
@@ -164,12 +170,14 @@ export function AccountIdFields({
         ) : null}
       </div>
 
-      {valid ? (
-        <div id={`${idPrefix}-preview`} aria-live="polite" className="border-2 border-border p-3">
-          <p className="text-[15px] leading-snug text-ink-soft">
-            On your player card this reads <span className="text-foreground">“{title}”</span>.
-          </p>
-          {statusLine ? <p className={cn(HINT, "mt-1")}>{statusLine}</p> : null}
+      {previewShown ? (
+        <div id={previewId} aria-live="polite" className="border-2 border-border p-3">
+          {titlePreview ? (
+            <p className="text-[15px] leading-snug text-ink-soft">
+              On your player card this reads <span className="text-foreground">“{title}”</span>.
+            </p>
+          ) : null}
+          {statusLine ? <p className={cn(HINT, titlePreview && "mt-1")}>{statusLine}</p> : null}
         </div>
       ) : null}
     </fieldset>

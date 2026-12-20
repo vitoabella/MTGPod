@@ -12,6 +12,8 @@ import {
 import {
   ALL_SEASONS,
   LIMITS,
+  ONE_SIDEDNESS_MAX,
+  ONE_SIDEDNESS_MIN,
   type GameHistoryQuery,
   type GameRecord,
   type PlayerSummary,
@@ -31,9 +33,18 @@ export type HistorySeason = { kind: "page" } | { kind: "all" } | { kind: "one"; 
 export type HistoryChoices = {
   season: HistorySeason;
   query: string;
+  /** A player who was at the table. */
   playerId: string | null;
+  /** The player who won. */
+  winnerId: string | null;
+  /** The commander the winner played, by its card id. */
+  winnerCommanderId: string | null;
+  /** A commander that was at the table, whoever played it, by its card id. */
+  commanderId: string | null;
   minTurn: number | null;
   maxTurn: number | null;
+  minOneSidedness: number | null;
+  maxOneSidedness: number | null;
   sort: GameSort;
 };
 
@@ -41,8 +52,13 @@ export const DEFAULT_HISTORY_CHOICES: HistoryChoices = {
   season: { kind: "page" },
   query: "",
   playerId: null,
+  winnerId: null,
+  winnerCommanderId: null,
+  commanderId: null,
   minTurn: null,
   maxTurn: null,
+  minOneSidedness: null,
+  maxOneSidedness: null,
   sort: "newest",
 };
 
@@ -88,13 +104,26 @@ export const GAME_SORT_LABELS: Record<GameSort, string> = {
   wildest: "Most one-sided",
 };
 
-function parseTurn(value: string | null): number | null {
+function parseWhole(value: string | null, min: number, max: number): number | null {
   if (!value) return null;
   const number = Number(value);
-  if (!Number.isInteger(number) || number < LIMITS.turnCountMin || number > LIMITS.turnCountMax) {
+  if (!Number.isInteger(number) || number < min || number > max) {
     return null;
   }
   return number;
+}
+
+function parseTurn(value: string | null): number | null {
+  return parseWhole(value, LIMITS.turnCountMin, LIMITS.turnCountMax);
+}
+
+function parseOneSidedness(value: string | null): number | null {
+  return parseWhole(value, ONE_SIDEDNESS_MIN, ONE_SIDEDNESS_MAX);
+}
+
+/** A parameter that names one thing, or null when it is empty. */
+function parseId(value: string | null): string | null {
+  return value || null;
 }
 
 function isGameSort(value: string | null): value is GameSort {
@@ -112,9 +141,14 @@ export function readHistoryChoices(params: URLSearchParams, seasons: readonly st
   return {
     season: historySeasonFromScope(params.get("scope"), seasons),
     query: query.slice(0, LIMITS.gameSearch),
-    playerId: params.get("player") || null,
+    playerId: parseId(params.get("player")),
+    winnerId: parseId(params.get("winner")),
+    winnerCommanderId: parseId(params.get("winnerCommander")),
+    commanderId: parseId(params.get("commander")),
     minTurn: parseTurn(params.get("minTurn")),
     maxTurn: parseTurn(params.get("maxTurn")),
+    minOneSidedness: parseOneSidedness(params.get("minOneSidedness")),
+    maxOneSidedness: parseOneSidedness(params.get("maxOneSidedness")),
     sort: isGameSort(sort) ? sort : "newest",
   };
 }
@@ -130,17 +164,23 @@ export function writeHistoryChoices(params: URLSearchParams, choices: HistoryCho
   if (choices.query.trim()) next.set("q", choices.query);
   else next.delete("q");
 
-  if (choices.playerId) next.set("player", choices.playerId);
-  else next.delete("player");
-
   // The history no longer has a flavor filter, so an old link's parameter goes.
   next.delete("flavor");
 
-  if (choices.minTurn !== null) next.set("minTurn", String(choices.minTurn));
-  else next.delete("minTurn");
-
-  if (choices.maxTurn !== null) next.set("maxTurn", String(choices.maxTurn));
-  else next.delete("maxTurn");
+  const named = [
+    ["player", choices.playerId],
+    ["winner", choices.winnerId],
+    ["winnerCommander", choices.winnerCommanderId],
+    ["commander", choices.commanderId],
+    ["minTurn", choices.minTurn],
+    ["maxTurn", choices.maxTurn],
+    ["minOneSidedness", choices.minOneSidedness],
+    ["maxOneSidedness", choices.maxOneSidedness],
+  ] as const;
+  for (const [name, value] of named) {
+    if (value === null) next.delete(name);
+    else next.set(name, String(value));
+  }
 
   if (choices.sort !== "newest") next.set("sort", choices.sort);
   else next.delete("sort");
@@ -171,8 +211,13 @@ export function toGameFilter(choices: HistoryChoices, pageSeasonId: string): Gam
     seasonId: historySeasonId(choices, pageSeasonId),
     query: choices.query,
     playerId: choices.playerId,
+    winnerId: choices.winnerId,
+    winnerCommanderId: choices.winnerCommanderId,
+    commanderId: choices.commanderId,
     minTurn: choices.minTurn,
     maxTurn: choices.maxTurn,
+    minOneSidedness: choices.minOneSidedness,
+    maxOneSidedness: choices.maxOneSidedness,
   };
 }
 
@@ -182,8 +227,13 @@ export function toGameHistoryQuery(choices: HistoryChoices, pageSeasonId: string
     season: filter.seasonId,
     q: filter.query.trim() || undefined,
     playerId: filter.playerId ?? undefined,
+    winnerId: filter.winnerId ?? undefined,
+    winnerCommanderId: filter.winnerCommanderId ?? undefined,
+    commanderId: filter.commanderId ?? undefined,
     minTurn: filter.minTurn ?? undefined,
     maxTurn: filter.maxTurn ?? undefined,
+    minOneSidedness: filter.minOneSidedness ?? undefined,
+    maxOneSidedness: filter.maxOneSidedness ?? undefined,
     sort: choices.sort,
   };
 }
@@ -197,8 +247,13 @@ export function hasHistoryChoices(choices: HistoryChoices): boolean {
   return (
     choices.query.trim().length > 0 ||
     choices.playerId !== null ||
+    choices.winnerId !== null ||
+    choices.winnerCommanderId !== null ||
+    choices.commanderId !== null ||
     choices.minTurn !== null ||
     choices.maxTurn !== null ||
+    choices.minOneSidedness !== null ||
+    choices.maxOneSidedness !== null ||
     choices.sort !== "newest"
   );
 }

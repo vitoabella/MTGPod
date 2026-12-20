@@ -1,25 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import { generateOwnerKey, hashOwnerKey, ownerKeyMatches } from "./owner-key";
-import { SLUG_ALPHABET, SLUG_LENGTH, generateSlug } from "./slug";
-
-describe("pod slugs", () => {
-  it("are 12 characters from the unambiguous alphabet", () => {
-    for (let index = 0; index < 200; index += 1) {
-      const slug = generateSlug();
-      expect(slug).toHaveLength(SLUG_LENGTH);
-      for (const letter of slug) {
-        expect(SLUG_ALPHABET).toContain(letter);
-      }
-      expect(slug).not.toMatch(/[01oli]/);
-    }
-  });
-
-  it("do not repeat in practice", () => {
-    const slugs = new Set(Array.from({ length: 1000 }, () => generateSlug()));
-    expect(slugs.size).toBe(1000);
-  });
-});
 
 describe("owner keys", () => {
   it("are random base64url text", () => {

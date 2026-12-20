@@ -11,6 +11,8 @@ import {
   type SessionUser,
 } from "../../shared/api";
 import { currentSeason, seasonById, type Season } from "../../shared/season";
+import { podNameForStorage, podNameProblem } from "../../shared/pod-name";
+import { podDeletionState } from "../../shared/pod-deletion";
 import type { SiteSwitches } from "../../shared/site";
 import type { Accounts } from "../accounts";
 import { UnknownCommanderError, type CommanderResolver } from "../commanders";
@@ -74,6 +76,29 @@ export const notAllowed = (c: Context, message = "You may not do this in this po
 export const invalidClaimLink = (c: Context) =>
   fail(c, 403, "invalid_claim_link", "This personal link is missing or no longer valid.");
 
+export const podPendingDeletion = (c: Context) =>
+  fail(
+    c,
+    403,
+    "pod_pending_deletion",
+    "This pod is pending deletion, so nothing in it can be changed until an owner cancels the deletion.",
+  );
+
+export const podDeleted = (c: Context) =>
+  fail(c, 403, "pod_deleted", "This pod has been deleted, so nothing in it can be changed.");
+
+/**
+ * The refusal every change to an archived pod gets: a pod an owner has asked to
+ * delete stays open, but nothing in it can be changed until an owner cancels,
+ * and nothing at all once it is deleted. Null on a pod that may still be
+ * changed.
+ */
+export function archivedRefusal(c: Context, pod: StoredPod, now: Date): Response | null {
+  const state = podDeletionState(pod.deletionRequestedAt, now);
+  if (state === "none") return null;
+  return state === "deleted" ? podDeleted(c) : podPendingDeletion(c);
+}
+
 /** The JSON body, or undefined when it is missing or not JSON. */
 export function readJson(c: Context): Promise<unknown> {
   return c.req.json().catch(() => undefined);
@@ -85,8 +110,15 @@ export function isUuid(value: string): boolean {
   return UUID.test(value);
 }
 
-export async function podForSlug(store: Store, slug: string): Promise<StoredPod | null> {
-  return store.findPodBySlug(slug);
+/**
+ * The pod a route's `:name` stands for, or null when there is none. A name
+ * that is not shaped like a pod name is refused here, before it reaches the
+ * database; the lookup itself ignores case, as names are unique that way.
+ */
+export async function podForName(store: Store, name: string): Promise<StoredPod | null> {
+  const kept = podNameForStorage(name);
+  if (kept === null || podNameProblem(kept) !== undefined) return null;
+  return store.findPodByName(kept);
 }
 
 /** The owner key from the header, or null when the header is missing or empty. */
@@ -105,7 +137,10 @@ export type Caller = {
   /** The roster name this account has claimed in this pod, or null. */
   playerId: string | null;
   keyPresent: boolean;
+  /** The key sent is one of the pod's two: its owner key or the key of its invite link. */
   keyValid: boolean;
+  /** The key sent is the owner key, which owns the pod. An invite link's key only records and claims. */
+  ownerKeyValid: boolean;
 };
 
 /** Resolves the signed-in visitor, their membership and their claimed name. */
@@ -114,50 +149,67 @@ export async function callerFor(c: Context, pod: StoredPod, deps: RouteDeps): Pr
   const membership = user ? await deps.store.findMember(pod.id, user.id) : null;
   const claimed = user ? await deps.store.playerByAccount(pod.id, user.id) : null;
   const key = ownerKeyFrom(c);
+  // Once the pod is deleted its keys stop working: the pod is nobody's to record in or to own.
+  const deleted = podDeletionState(pod.deletionRequestedAt, deps.now()) === "deleted";
+  const ownerKeyValid = !deleted && key !== null && ownerKeyMatches(key, pod.ownerKeyHash);
+  // A pod made before invite links existed has no invite key; its owner key is its only one.
+  const inviteKeyValid =
+    !deleted && key !== null && pod.inviteKeyHash !== null && ownerKeyMatches(key, pod.inviteKeyHash);
 
   return {
     user,
     role: membership?.role ?? null,
     playerId: claimed?.id ?? null,
     keyPresent: key !== null,
-    keyValid: key !== null && ownerKeyMatches(key, pod.ownerKeyHash),
+    keyValid: ownerKeyValid || inviteKeyValid,
+    ownerKeyValid,
   };
 }
 
-export function accessFor(pod: StoredPod, caller: Caller): PodAccess {
-  const isOwner = caller.keyValid || caller.role === "owner";
-  const canRecord = caller.keyValid || caller.role === "owner" || caller.role === "recorder";
+/**
+ * What the caller may do with the pod. A pod an owner has asked to delete is
+ * archived: it stays open, and its owners may still cancel the deletion, but
+ * nothing can be recorded or claimed in it. Once the pod is deleted, nobody
+ * owns it and neither of its keys works.
+ */
+export function accessFor(pod: StoredPod, caller: Caller, now: Date = new Date()): PodAccess {
+  const deletion = podDeletionState(pod.deletionRequestedAt, now);
+  const archived = deletion !== "none";
+  const canRecord = !archived && (caller.keyValid || caller.role === "owner" || caller.role === "recorder");
 
   return {
-    isOwner,
+    // An owner may still cancel the deletion while the pod is pending; a deleted pod is nobody's.
+    isOwner: deletion !== "deleted" && (caller.ownerKeyValid || caller.role === "owner"),
     canRecord,
-    canViewGames: !pod.isPrivate || isOwner || caller.role !== null,
+    // A browser that holds either key may claim a name once it signs in, like an account with a role.
+    canClaim: !archived && (caller.keyValid || caller.role !== null),
+    canViewGames: !pod.isPrivate || caller.keyValid || caller.role !== null,
     role: caller.role,
     user: caller.user,
     playerId: caller.playerId,
     // Only an owner is told that the pod is hidden, on the pod's settings.
-    hiddenFromBoard: isOwner && pod.hiddenFromLeaderboard,
+    hiddenFromBoard: deletion !== "deleted" && (caller.ownerKeyValid || caller.role === "owner") && pod.hiddenFromLeaderboard,
   };
 }
 
 const keyRequired = (c: Context) =>
   fail(c, 401, "owner_key_required", `Send the pod's owner key in the ${OWNER_KEY_HEADER} header.`);
 
-const notOwner = (c: Context) =>
-  fail(c, 403, "not_owner", "That owner key does not match this pod.");
+export const notOwner = (c: Context) => fail(c, 403, "not_owner", "That key does not open this pod.");
 
 /**
- * Owner-only actions: the owner key or a signed-in owner. Someone signed in
- * without the role gets not_allowed; anonymous callers keep the old answers.
+ * Owner-only actions: the owner key or a signed-in owner. An invite link's
+ * key is refused like a stranger's key. Someone signed in without the role
+ * gets not_allowed; anonymous callers keep the old answers.
  */
 export function requirePodOwner(c: Context, caller: Caller): Response | null {
-  if (caller.keyValid || caller.role === "owner") return null;
+  if (caller.ownerKeyValid || caller.role === "owner") return null;
   if (caller.user !== null) return notAllowed(c);
   if (caller.keyPresent) return notOwner(c);
   return keyRequired(c);
 }
 
-/** Saving, editing and deleting games and players: owner key, owner or recorder. */
+/** Saving, editing and deleting games and players: either key, an owner or a recorder. */
 export function requireRecord(c: Context, caller: Caller): Response | null {
   if (caller.keyValid || caller.role === "owner" || caller.role === "recorder") return null;
   if (caller.user !== null) return notAllowed(c);
@@ -167,9 +219,9 @@ export function requireRecord(c: Context, caller: Caller): Response | null {
 
 /**
  * Anything every member of a pod may do, such as setting its banner's scene:
- * an account with a role in the pod or a claimed name there, or the owner
- * key. Someone signed in who is not in the pod gets not_allowed; anyone else
- * is asked to sign in.
+ * an account with a role in the pod or a claimed name there, or either of the
+ * pod's keys. Someone signed in who is not in the pod gets not_allowed; anyone
+ * else is asked to sign in.
  */
 export function requirePodMember(c: Context, caller: Caller): Response | null {
   if (caller.keyValid || caller.role !== null || caller.playerId !== null) return null;
@@ -177,7 +229,7 @@ export function requirePodMember(c: Context, caller: Caller): Response | null {
   return signInRequired(c);
 }
 
-/** Attaching an account to a pod needs the key itself, not only an owner role. */
+/** Attaching an account to the pod needs the owner key itself: neither an owner role nor an invite key will do. */
 export function requireOwnerKey(c: Context, pod: StoredPod): Response | null {
   const key = ownerKeyFrom(c);
   if (key === null) return keyRequired(c);

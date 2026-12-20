@@ -44,14 +44,15 @@ function card(
 }
 
 export const DEMO_POD: PodSummary = {
-  slug: "demo",
-  name: "Thursday Night Pod",
+  // A pod's name follows the same rules as a real one's, so the demo shows the shape every pod has.
+  name: "Thursday_Night#Pod",
   tagline: "Commander games, recorded by hand after play",
   isPrivate: false,
   seasonIds: ["2026-09", "2026-05", "2026-01", "2025-09", "2025-05", "2025-01"],
   skin: DEFAULT_POD_SKIN,
   banner: { scene: "city" },
   timeZone: DEFAULT_POD_TIME_ZONE,
+  deletion: null,
 };
 
 // The sample cards carry the address of their page on scryfall.com, so the demo
@@ -210,6 +211,7 @@ const DEMO_ROSTER: PlayerSummary[] = [
     id: "alex",
     name: "Alex",
     commander: EDGAR,
+ decks: [],
     claimed: true,
     tagline: "The family that drains together stays together.",
     accent: "red",
@@ -227,6 +229,7 @@ const DEMO_ROSTER: PlayerSummary[] = [
     id: "sam",
     name: "Sam",
     commander: KRENKO,
+ decks: [],
     claimed: true,
     tagline: null,
     accent: null,
@@ -244,6 +247,7 @@ const DEMO_ROSTER: PlayerSummary[] = [
     id: "priya",
     name: "Priya",
     commander: ATRAXA,
+ decks: [],
     claimed: true,
     tagline: "Counters are a love language.",
     accent: "green",
@@ -261,6 +265,7 @@ const DEMO_ROSTER: PlayerSummary[] = [
     id: "jordan",
     name: "Jordan",
     commander: TALRAND,
+ decks: [],
     claimed: false,
     tagline: null,
     accent: null,
@@ -271,6 +276,7 @@ const DEMO_ROSTER: PlayerSummary[] = [
     id: "maya",
     name: "Maya",
     commander: MEREN,
+ decks: [],
     claimed: true,
     tagline: null,
     accent: null,
@@ -288,6 +294,7 @@ const DEMO_ROSTER: PlayerSummary[] = [
     id: "theo",
     name: "Theo",
     commander: RHYS,
+ decks: [],
     claimed: true,
     tagline: null,
     accent: null,
@@ -653,3 +660,18 @@ export const DEMO_UNSEEN_WINNER_ID = "priya";
  * the number of pods ranked are made up to show the cell.
  */
 export const DEMO_LEADERBOARD_PLACE = { rank: 2, pods: 14 };
+
+/**
+ * Sample data: where the demo pod would stand on each season's board of pods,
+ * by season id. Like its place over every season, these are made up, so the
+ * record's Among pods cell can be seen following the season; a season left
+ * out has no place.
+ */
+export const DEMO_SEASON_PLACES: Readonly<Record<string, { rank: number; pods: number }>> = {
+  "2026-09": { rank: 3, pods: 14 },
+  "2026-05": { rank: 1, pods: 11 },
+  "2026-01": { rank: 4, pods: 9 },
+  "2025-09": { rank: 2, pods: 8 },
+  "2025-05": { rank: 3, pods: 6 },
+  "2025-01": { rank: 2, pods: 5 },
+};

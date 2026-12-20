@@ -1,6 +1,6 @@
 /**
  * Every pod of the site for the administrator: finding one by its name or
- * its address, opening its page, and hiding it from the Pods board. Hiding
+ * its address, opening its page, and hiding it from the board of pods. Hiding
  * is the only power the administrator has over a pod, and the page says so.
  */
 import { useEffect, useState, type FormEvent } from "react";
@@ -10,6 +10,7 @@ import { SectionHeading } from "@/components/section-heading";
 import { ErrorPanel, LoadingPanel } from "@/components/status-panels";
 import { Button } from "@/components/ui/button";
 import { api, isApiRequestError, messageForError } from "@/lib/api";
+import { PODS_BOARD_NAME } from "@/lib/leaderboard-view";
 import { podPath } from "@/lib/pod-view";
 import { playSaveChime } from "@/lib/sound";
 import { LIMITS, type AdminPod } from "@shared/api";
@@ -43,7 +44,7 @@ function PodRow({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <Link
-            to={podPath(pod.slug)}
+            to={podPath(pod.name)}
             className="break-words font-display text-2xl leading-none hover:underline hover:underline-offset-4 md:text-3xl"
           >
             {pod.name}
@@ -69,7 +70,7 @@ function PodRow({
       <dl className="mt-3 grid gap-x-6 gap-y-1 text-[15px] sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <dt className={LABEL}>Address</dt>
-          <dd className="break-all">{pod.slug}</dd>
+          <dd className="break-all">{podPath(pod.name)}</dd>
         </div>
         <div>
           <dt className={LABEL}>Roster</dt>
@@ -136,12 +137,12 @@ export function PodsSection() {
   async function setHidden(pod: AdminPod, hidden: boolean) {
     if (changing !== null) return;
 
-    setChanging(pod.slug);
+    setChanging(pod.name);
     setChangeError("");
     try {
-      const changed = await api.setPodHidden(pod.slug, hidden);
+      const changed = await api.setPodHidden(pod.name, hidden);
       playSaveChime();
-      setPods((current) => current.map((entry) => (entry.slug === changed.slug ? changed : entry)));
+      setPods((current) => current.map((entry) => (entry.name === changed.name ? changed : entry)));
     } catch (caught) {
       setChangeError(
         isApiRequestError(caught) && caught.status === 404
@@ -157,7 +158,7 @@ export function PodsSection() {
     <section aria-labelledby="admin-pods-heading" className="mt-10 border-t-2 border-border pt-8">
       <SectionHeading id="admin-pods-heading">Pods</SectionHeading>
       <p className="mt-4 max-w-prose text-[15px] leading-relaxed text-ink-soft">
-        Every pod of the site. A hidden pod is left out of the Pods board and out of how many pods hold each trophy;
+        Every pod of the site. A hidden pod is left out of {PODS_BOARD_NAME} and out of how many pods hold each trophy;
         its page, its games and its trophies stay as they are, and its owners are told why it is not on the board.
       </p>
 
@@ -171,7 +172,7 @@ export function PodsSection() {
             type="search"
             value={query}
             maxLength={LIMITS.podName}
-            placeholder="Name or address"
+            placeholder="Part of a pod's name"
             autoComplete="off"
             onChange={(event) => setQuery(event.target.value)}
             className={FIELD}
@@ -193,7 +194,7 @@ export function PodsSection() {
               {searched ? "No pod matches that" : "No pod yet"}
             </p>
             <p className="mt-2 text-[15px] leading-relaxed text-ink-soft">
-              {searched ? "Try a shorter piece of the name, or the pod's address." : "A pod appears here as soon as one is created."}
+              {searched ? "Try a shorter piece of the name." : "A pod appears here as soon as one is created."}
             </p>
           </div>
         ) : null}
@@ -206,7 +207,7 @@ export function PodsSection() {
             </p>
             <ul className="mt-2 divide-y-2 divide-border border-2 border-border">
               {pods.map((pod) => (
-                <PodRow key={pod.slug} pod={pod} changing={changing !== null} onChange={(hidden) => void setHidden(pod, hidden)} />
+                <PodRow key={pod.name} pod={pod} changing={changing !== null} onChange={(hidden) => void setHidden(pod, hidden)} />
               ))}
             </ul>
           </>

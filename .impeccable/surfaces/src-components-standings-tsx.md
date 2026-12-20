@@ -44,6 +44,8 @@ The High-Score Cabinet: the ranked table, with the accent on first place and one
 
 The owner asked for the player highlight to go. The initials chip had no other purpose, so it went with it, and with the `selectedPlayerId` state, the `onSelectPlayer` prop and the 40% dimming of the other rows. The game history's own Player filter and the player preview's "Show only … games" remain the ways to narrow the list, so nothing that the chip reached is lost.
 
+On 20 December 2026 the row gained two printed tags and an optional control after the level tag: Creator on the one name the pod's creator claimed, You on the visitor's own name, and a Claim button on an open name while the visitor may claim it. The table draws them through one `besideName` render prop and the `creator` flag of a roster name; the demo passes nothing and draws none of them.
+
 ## Direction contract
 
 **THESIS:** The leaderboard is a printed table: rank, name with its level, wins, rate, read top to bottom, with the amber square the only mark that asks to be looked at.

@@ -55,7 +55,7 @@ import {
   localToday,
   notAllowed,
   notFound,
-  podForSlug,
+  podForName,
   readJson,
   siteAdminFor,
   type RouteDeps,
@@ -394,7 +394,6 @@ export function createAdminPodRoutes(deps: RouteDeps) {
       deps.store.listAwards(pod.id),
     ]);
     return {
-      slug: pod.slug,
       name: pod.name,
       tagline: pod.tagline,
       isPrivate: pod.isPrivate,
@@ -421,14 +420,14 @@ export function createAdminPodRoutes(deps: RouteDeps) {
     return c.json(body);
   });
 
-  app.patch("/admin/pods/:slug", async (c) => {
+  app.patch("/admin/pods/:name", async (c) => {
     const admin = await siteAdminFor(c, deps);
     if ("denied" in admin) return admin.denied;
 
     const draft = validateSetPodHiddenInput(await readJson(c));
     if (!draft.ok) return invalid(c, draft.fields);
 
-    const pod = await podForSlug(deps.store, c.req.param("slug"));
+    const pod = await podForName(deps.store, c.req.param("name"));
     if (!pod) return notFound(c);
 
     const changed = await deps.store.setPodHidden(pod.id, draft.value.hidden);

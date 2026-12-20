@@ -137,9 +137,9 @@ type PodBoardProps = {
   /** What a screen reader calls the table. */
   caption: string;
   /** The addresses of the account's own pods, each marked "Your pod". */
-  yourSlugs?: ReadonlySet<string>;
+  yourNames?: ReadonlySet<string>;
   /** The pod that has just climbed, and the words that say so. */
-  mark?: { slug: string; text: string } | null;
+  mark?: { name: string; text: string } | null;
 };
 
 /**
@@ -148,17 +148,17 @@ type PodBoardProps = {
  * is the pod's place in that tier; over every tier it is its place on the
  * board. Below 640px the same rows become a stacked list.
  */
-export function PodBoard({ pods, board, tier, caption, yourSlugs, mark }: PodBoardProps) {
+export function PodBoard({ pods, board, tier, caption, yourNames, mark }: PodBoardProps) {
   const ranks = tierRanks(board);
   const groups: TierGroup[] = tier ? [{ tier, entries: [...pods] }] : tierGroups(pods);
   const inTier = tier !== null;
 
-  const shownRank = (entry: LeaderboardEntry) => (inTier ? (ranks.get(entry.pod.slug) ?? 1) : entry.rank);
+  const shownRank = (entry: LeaderboardEntry) => (inTier ? (ranks.get(entry.pod.name) ?? 1) : entry.rank);
 
   const rowMarks = (entry: LeaderboardEntry) => (
     <>
-      {yourSlugs?.has(entry.pod.slug) ? <YourPodTag /> : null}
-      {mark?.slug === entry.pod.slug ? <ClimbMark text={mark.text} /> : null}
+      {yourNames?.has(entry.pod.name) ? <YourPodTag /> : null}
+      {mark?.name === entry.pod.name ? <ClimbMark text={mark.text} /> : null}
     </>
   );
 
@@ -178,11 +178,11 @@ export function PodBoard({ pods, board, tier, caption, yourSlugs, mark }: PodBoa
               const rank = shownRank(entry);
               return (
                 <li
-                  key={entry.pod.slug}
-                  data-pod-row={entry.pod.slug}
+                  key={entry.pod.name}
+                  data-pod-row={entry.pod.name}
                   className={cn(
                     "border-b-2 border-border py-3 last:border-b-0",
-                    mark?.slug === entry.pod.slug && "motion-safe:animate-score-flash",
+                    mark?.name === entry.pod.name && "motion-safe:animate-score-flash",
                   )}
                 >
                   <div className="flex items-start gap-3">
@@ -196,7 +196,7 @@ export function PodBoard({ pods, board, tier, caption, yourSlugs, mark }: PodBoa
                     </span>
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <Link data-pod-link={entry.pod.slug} to={podPath(entry.pod.slug)} className={POD_LINK}>
+                        <Link data-pod-link={entry.pod.name} to={podPath(entry.pod.name)} className={POD_LINK}>
                           {entry.pod.name}
                         </Link>
                         {rowMarks(entry)}
@@ -261,11 +261,11 @@ export function PodBoard({ pods, board, tier, caption, yourSlugs, mark }: PodBoa
               const rank = shownRank(entry);
               return (
                 <tr
-                  key={entry.pod.slug}
-                  data-pod-row={entry.pod.slug}
+                  key={entry.pod.name}
+                  data-pod-row={entry.pod.name}
                   className={cn(
                     "border-b-2 border-border last:border-b-0",
-                    mark?.slug === entry.pod.slug && "motion-safe:animate-score-flash",
+                    mark?.name === entry.pod.name && "motion-safe:animate-score-flash",
                   )}
                 >
                   <td className="py-3 pr-1 align-top">
@@ -280,7 +280,7 @@ export function PodBoard({ pods, board, tier, caption, yourSlugs, mark }: PodBoa
                   </td>
                   <td className="min-w-0 py-3 pr-2 align-top">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <Link data-pod-link={entry.pod.slug} to={podPath(entry.pod.slug)} className={POD_LINK}>
+                      <Link data-pod-link={entry.pod.name} to={podPath(entry.pod.name)} className={POD_LINK}>
                         {entry.pod.name}
                       </Link>
                       {rowMarks(entry)}

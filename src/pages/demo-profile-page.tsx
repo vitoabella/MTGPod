@@ -12,7 +12,6 @@ import { useDocumentTitle } from "@/lib/use-document-title";
 import { useReducedMotion } from "@/lib/use-reduced-motion";
 import { titleForAccount } from "@shared/account-name";
 
-const NAV_LINK = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft hover:text-foreground";
 const PROFILE_ACCENT = "gold";
 
 /**
@@ -67,19 +66,6 @@ export function DemoProfilePage() {
     <div className="flex min-h-dvh flex-col bg-background text-foreground" style={accentStyle(PROFILE_ACCENT)}>
       <SiteHeader
         account={false}
-        nav={
-          <>
-            <Link to="/demo#standings" className={NAV_LINK}>
-              Leaderboard
-            </Link>
-            <Link to="/demo#games" className={NAV_LINK}>
-              Games
-            </Link>
-            <Link to="/demo#trophies" className={NAV_LINK}>
-              Trophies
-            </Link>
-          </>
-        }
         action={
           <Button variant="pixel-outline" size="lg" className="h-11 px-3 md:h-10" asChild>
             <Link to="/demo">Open the demo pod</Link>

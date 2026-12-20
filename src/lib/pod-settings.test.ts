@@ -17,21 +17,21 @@ import type { PlayerSummary, PodSummary } from "@shared/api";
 import type { StatsResponse } from "@shared/stats";
 
 const POD: PodSummary = {
-  slug: "k7m2q9xtp4bn",
-  name: "Thursday Night Pod",
+  name: "Thursday_Night#Pod",
   tagline: "Commander games, recorded by hand after play",
   isPrivate: false,
   seasonIds: ["2026-09", "2026-05"],
   skin: { accent: "gold", pattern: "grid" },
   banner: { scene: "void" },
   timeZone: "UTC",
+  deletion: null,
 };
 
 /** A pod that keeps Amsterdam's clock. */
 const AMSTERDAM: PodSummary = { ...POD, timeZone: "Europe/Amsterdam" };
 
 function player(id: string, name: string): PlayerSummary {
-  return { id, name, commander: null, claimed: false, tagline: null, accent: null, card: null, progress: null };
+  return { id, name, commander: null, decks: [], claimed: false, tagline: null, accent: null, card: null, progress: null };
 }
 
 const PLAYERS = [player("a", "Alex"), player("b", "Sam"), player("c", "Priya")];
@@ -55,7 +55,7 @@ function stats(rows: { id: string; games: number }[]): StatsResponse {
 describe("pod details", () => {
   it("fills the form from the pod, with an empty tagline for none", () => {
     expect(podDetailsFromPod(POD)).toEqual({
-      name: "Thursday Night Pod",
+      name: "Thursday_Night#Pod",
       tagline: "Commander games, recorded by hand after play",
       isPrivate: false,
       timeZone: "UTC",
@@ -68,32 +68,40 @@ describe("pod details", () => {
     expect(podDetailsFromPod({ ...POD, timeZone: "Asia/Calcutta" }).timeZone).toBe("Asia/Kolkata");
   });
 
-  it("trims the request and removes an emptied tagline", () => {
+  it("trims the request, keeps a typed space as an underscore, and removes an emptied tagline", () => {
     expect(
-      podDetailsRequest({ name: "  New Pod  ", tagline: "  A tagline  ", isPrivate: true, timeZone: "UTC" }),
-    ).toEqual({ name: "New Pod", tagline: "A tagline", isPrivate: true, timeZone: "UTC" });
+      podDetailsRequest({ name: "  New Pod # Pod  ", tagline: "  A tagline  ", isPrivate: true, timeZone: "UTC" }),
+    ).toEqual({ name: "New_Pod#Pod", tagline: "A tagline", isPrivate: true, timeZone: "UTC" });
     expect(
-      podDetailsRequest({ name: "Pod", tagline: "   ", isPrivate: false, timeZone: "Europe/Amsterdam" }),
+      podDetailsRequest({ name: "Pod#Pod", tagline: "   ", isPrivate: false, timeZone: "Europe/Amsterdam" }),
     ).toEqual({
-      name: "Pod",
+      name: "Pod#Pod",
       tagline: null,
       isPrivate: false,
       timeZone: "Europe/Amsterdam",
     });
   });
 
-  it("requires a name and keeps both lengths in bounds", () => {
+  it("requires a name and an ID around the #, and keeps both halves in bounds", () => {
     const values = { name: "", tagline: "", isPrivate: false, timeZone: "UTC" };
     expect(validatePodDetails(values).name).toMatch(/Give the pod a name/);
-    expect(validatePodDetails({ ...values, name: "a".repeat(61) }).name).toBeDefined();
-    expect(validatePodDetails({ ...values, name: "Pod", tagline: "a".repeat(121) }).tagline).toBeDefined();
-    expect(validatePodDetails({ ...values, name: "Pod" })).toEqual({});
+    // A name without its ID, and an ID without its name, are each asked for by name.
+    expect(validatePodDetails({ ...values, name: "Thursday_Night#Pod" }).name).toBeUndefined();
+    expect(validatePodDetails({ ...values, name: "Thursday_Night_Pod" }).name).toMatch(/Enter a pod ID/);
+    expect(validatePodDetails({ ...values, name: "#Pod" }).name).toMatch(/Enter a pod name/);
+    expect(validatePodDetails({ ...values, name: "Vito's_Pod#Pod" }).name).toMatch(/letters, digits, hyphens and underscores in the pod name/);
+    expect(validatePodDetails({ ...values, name: `Pod#the Best!` }).name).toMatch(/letters, digits, hyphens and underscores in the pod ID/);
+    expect(validatePodDetails({ ...values, name: `${"a".repeat(61)}#Pod` }).name).toMatch(/Keep the pod name to 60/);
+    expect(validatePodDetails({ ...values, name: `Pod#${"a".repeat(21)}` }).name).toMatch(/Keep the pod ID to 20/);
+    expect(validatePodDetails({ ...values, name: "Pod#Pod", tagline: "a".repeat(121) }).tagline).toBeDefined();
+    expect(validatePodDetails({ ...values, name: "Pod#Pod" })).toEqual({});
+    expect(validatePodDetails({ ...values, name: " Thursday Night # Pod " })).toEqual({});
     expect(hasPodDetailsErrors({})).toBe(false);
     expect(hasPodDetailsErrors({ name: "..." })).toBe(true);
   });
 
   it("accepts a locality the list offers, and only that", () => {
-    const values = { name: "Pod", tagline: "", isPrivate: false };
+    const values = { name: "Pod#Pod", tagline: "", isPrivate: false };
     expect(validatePodDetails({ ...values, timeZone: "UTC" })).toEqual({});
     expect(validatePodDetails({ ...values, timeZone: "Europe/Amsterdam" })).toEqual({});
     expect(validatePodDetails({ ...values, timeZone: "Mars/Olympus" }).timeZone).toMatch(
@@ -105,7 +113,10 @@ describe("pod details", () => {
   it("knows when the form differs from the pod", () => {
     const current = podDetailsFromPod(POD);
     expect(podDetailsChanged(current, POD)).toBe(false);
-    expect(podDetailsChanged({ ...current, name: "Other" }, POD)).toBe(true);
+    expect(podDetailsChanged({ ...current, name: "Other_Pod#Pod" }, POD)).toBe(true);
+    // The same name typed with spaces is no change; a name that breaks a rule is no change either, as it cannot be saved.
+    expect(podDetailsChanged({ ...current, name: " Thursday Night # Pod " }, POD)).toBe(false);
+    expect(podDetailsChanged({ ...current, name: "Other" }, POD)).toBe(false);
     expect(
       podDetailsChanged({ ...current, tagline: `  ${current.tagline}  ` }, POD),
     ).toBe(false);

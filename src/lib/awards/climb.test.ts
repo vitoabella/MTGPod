@@ -15,10 +15,10 @@ import {
   promotionMeta,
 } from "./climb";
 
-function entry(slug: string, points: number, rank: number, name = slug.toUpperCase()): LeaderboardEntry {
+function entry(name: string, points: number, rank: number): LeaderboardEntry {
   return {
     rank,
-    pod: { slug, name, tagline: null, isPrivate: false, seasonIds: [], skin: { accent: "gold", pattern: "grid" }, banner: { scene: "void" }, timeZone: "UTC" },
+    pod: { name, tagline: null, isPrivate: false, seasonIds: [], skin: { accent: "gold", pattern: "grid" }, banner: { scene: "void" }, timeZone: "UTC", deletion: null },
     points,
     games: 20,
     players: 4,
@@ -26,32 +26,30 @@ function entry(slug: string, points: number, rank: number, name = slug.toUpperCa
   };
 }
 
-/** The board after Thursday Night Pod rose from 8th to 2nd with 1,000 more points. */
+/** The board after Thursday_Night#Pod rose from 8th to 2nd with 1,000 more points. */
 const AFTER: LeaderboardEntry[] = [
-  entry("alpha", 6000, 1),
-  entry("mine", 3200, 2, "Thursday Night Pod"),
-  entry("bravo", 3100, 3),
-  entry("charlie", 3000, 4),
-  entry("delta", 2900, 5),
-  entry("echo", 2800, 6),
-  entry("foxtrot", 2700, 7),
-  entry("golf", 2600, 8),
-  entry("hotel", 2500, 9),
-  entry("india", 2400, 10),
+  entry("Alpha#Pod", 6000, 1),
+  entry("Thursday_Night#Pod", 3200, 2),
+  entry("Bravo#Pod", 3100, 3),
+  entry("Charlie#Pod", 3000, 4),
+  entry("Delta#Pod", 2900, 5),
+  entry("Echo#Pod", 2800, 6),
+  entry("Foxtrot#Pod", 2700, 7),
+  entry("Golf#Pod", 2600, 8),
+  entry("Hotel#Pod", 2500, 9),
+  entry("India#Pod", 2400, 10),
 ];
 
 const movement: BoardMovement = {
   scope: "season",
   seasonId: "2026-09",
-  slug: "mine",
-  name: "Thursday Night Pod",
+  name: "Thursday_Night#Pod",
   kind: "promotion",
   from: { rank: 8, points: 2200, tier: 6 },
   to: { rank: 2, points: 3200, tier: 7 },
   gained: 1000,
-  passed: ["bravo", "charlie", "delta", "echo", "foxtrot", "golf"].map((slug, index) => ({
-    slug,
-    name: slug.toUpperCase(),
+  passed: ["Bravo#Pod", "Charlie#Pod", "Delta#Pod", "Echo#Pod", "Foxtrot#Pod", "Golf#Pod"].map((name, index) => ({
+    name,
     points: 3100 - index * 100,
   })),
 };
@@ -60,31 +58,31 @@ describe("the rows a climb draws", () => {
   it("shows the pod below the four nearest pods it passed, with one pod above and one below", () => {
     const window = climbWindow(AFTER, movement);
     expect(window.rows.map((row) => row.key)).toEqual([
-      "pod:alpha",
-      "pod:bravo",
-      "pod:charlie",
-      "pod:delta",
-      "pod:echo",
+      "pod:Alpha#Pod",
+      "pod:Bravo#Pod",
+      "pod:Charlie#Pod",
+      "pod:Delta#Pod",
+      "pod:Echo#Pod",
       "more",
-      "pod:mine",
-      "pod:hotel",
+      "pod:Thursday_Night#Pod",
+      "pod:Hotel#Pod",
     ]);
     expect(window.rows.find((row) => row.kind === "more")).toEqual({ kind: "more", key: "more", count: 2 });
     expect(window.startSlot).toBe(6);
     expect(window.endSlot).toBe(1);
     const mover = window.rows[6];
-    expect(mover).toMatchObject({ kind: "pod", mover: true, rank: 8, points: 2200, name: "Thursday Night Pod" });
+    expect(mover).toMatchObject({ kind: "pod", mover: true, rank: 8, points: 2200, name: "Thursday_Night#Pod" });
     expect(window.rows[0]).toMatchObject({ kind: "pod", mover: false, rank: 1, points: 6000 });
   });
 
   it("leaves out the more row and the ends when the climb is short", () => {
     const short: BoardMovement = { ...movement, kind: "climb", from: { rank: 3, points: 3050, tier: 6 }, to: { rank: 2, points: 3200, tier: 7 }, gained: 150, passed: [movement.passed[0]!] };
-    expect(climbWindow(AFTER, short).rows.map((row) => row.key)).toEqual(["pod:alpha", "pod:bravo", "pod:mine", "pod:charlie"]);
+    expect(climbWindow(AFTER, short).rows.map((row) => row.key)).toEqual(["pod:Alpha#Pod", "pod:Bravo#Pod", "pod:Thursday_Night#Pod", "pod:Charlie#Pod"]);
     expect(climbWindow(AFTER, short)).toMatchObject({ startSlot: 2, endSlot: 1 });
 
-    const toTop: BoardMovement = { ...movement, to: { rank: 1, points: 7000, tier: 8 }, from: { rank: 2, points: 5900, tier: 7 }, gained: 1100, passed: [{ slug: "alpha", name: "ALPHA", points: 6000 }] };
-    const top = climbWindow([entry("mine", 7000, 1), entry("alpha", 6000, 2), ...AFTER.slice(2)], toTop);
-    expect(top.rows.map((row) => row.key)).toEqual(["pod:alpha", "pod:mine", "pod:bravo"]);
+    const toTop: BoardMovement = { ...movement, to: { rank: 1, points: 7000, tier: 8 }, from: { rank: 2, points: 5900, tier: 7 }, gained: 1100, passed: [{ name: "Alpha#Pod", points: 6000 }] };
+    const top = climbWindow([entry("Thursday_Night#Pod", 7000, 1), entry("Alpha#Pod", 6000, 2), ...AFTER.slice(2)], toTop);
+    expect(top.rows.map((row) => row.key)).toEqual(["pod:Alpha#Pod", "pod:Thursday_Night#Pod", "pod:Bravo#Pod"]);
     expect(top).toMatchObject({ startSlot: 1, endSlot: 0 });
   });
 
@@ -98,9 +96,9 @@ describe("the rows a climb draws", () => {
 
   it("draws a debut with the pod in its place, one pod above and two below", () => {
     const debut: BoardMovement = { ...movement, kind: "debut", from: null, to: { rank: 3, points: 3000, tier: 7 }, gained: 3000, passed: [] };
-    const board = [entry("alpha", 6000, 1), entry("bravo", 3100, 2), entry("mine", 3000, 3), ...AFTER.slice(3)];
+    const board = [entry("Alpha#Pod", 6000, 1), entry("Bravo#Pod", 3100, 2), entry("Thursday_Night#Pod", 3000, 3), ...AFTER.slice(3)];
     const window = debutWindow(board, debut);
-    expect(window.rows.map((row) => row.key)).toEqual(["pod:bravo", "pod:mine", "pod:charlie", "pod:delta"]);
+    expect(window.rows.map((row) => row.key)).toEqual(["pod:Bravo#Pod", "pod:Thursday_Night#Pod", "pod:Charlie#Pod", "pod:Delta#Pod"]);
     expect(window.rows[1]).toMatchObject({ mover: true, rank: 3, points: 3000 });
     expect(window).toMatchObject({ startSlot: 1, endSlot: 1 });
   });
@@ -157,15 +155,15 @@ describe("the climb's words", () => {
 
   it("sums the climb up in one line for a screen reader", () => {
     expect(climbAnnouncement(movement, (value) => `${value}th`)).toBe(
-      "Thursday Night Pod moved up to 2th on this season's board, with 3,200 points. It passed BRAVO, CHARLIE, DELTA, ECHO, FOXTROT, GOLF. It rose to Tier 7, cEDH Curious.",
+      "Thursday_Night#Pod moved up to 2th on this season's board, with 3,200 points. It passed Bravo#Pod, Charlie#Pod, Delta#Pod, Echo#Pod, Foxtrot#Pod, Golf#Pod. It rose to Tier 7, cEDH Curious.",
     );
     const climb: BoardMovement = { ...movement, kind: "climb", scope: "all", passed: [] };
     expect(climbAnnouncement(climb, (value) => `${value}th`)).toBe(
-      "Thursday Night Pod moved up to 2th on the all-time board, with 3,200 points.",
+      "Thursday_Night#Pod moved up to 2th on the all-time board, with 3,200 points.",
     );
     const debut: BoardMovement = { ...movement, kind: "debut", from: null };
     expect(climbAnnouncement(debut, (value) => `${value}th`)).toBe(
-      "Thursday Night Pod is on the board: 2th on this season's board, with 3,200 points.",
+      "Thursday_Night#Pod is on the board: 2th on this season's board, with 3,200 points.",
     );
   });
 });

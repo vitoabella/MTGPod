@@ -92,12 +92,17 @@ export function TopCommanders({ leaders, players, allTime = false }: TopCommande
 
   return (
     <section aria-labelledby="top-commanders-heading" className="min-w-0">
-      <h2 id="top-commanders-heading" className={cn(LABEL, "flex flex-wrap items-center gap-x-2 gap-y-1")}>
-        Top commanders
-        <Hint label="How the top commanders are chosen">
-          {allTime
-            ? "The three commanders with the most wins, over every season together. Press a card to open it on Scryfall."
-            : "The three commanders with the most wins this season. Press a card to open it on Scryfall."}
+      <h2 id="top-commanders-heading" className={LABEL}>
+        <Hint
+          label="How the top commanders are chosen"
+          content={
+            allTime
+              ? "The three commanders with the most wins, over every season together. Press a card to open it on Scryfall."
+              : "The three commanders with the most wins this season. Press a card to open it on Scryfall."
+          }
+          className="hover:text-foreground"
+        >
+          Top commanders
         </Hint>
       </h2>
 
@@ -142,9 +147,9 @@ type MostPairedProps = {
 };
 
 /**
- * The period's most-paired pair: the two players standing side by side in a
- * corner of the pod's own scene, facing each other with a pair of linked
- * rings between them, and their games together beside them.
+ * The period's pair with the most games together: the two players standing
+ * side by side in a corner of the pod's own scene, facing each other with a
+ * pair of linked rings between them, and their games together beside them.
  */
 export function MostPaired({ pair, totalGames, allTime = false, scene, animate = true, podAccent }: MostPairedProps) {
   const figure = pair ? pairFigure(pair.games, totalGames) : null;
@@ -152,7 +157,7 @@ export function MostPaired({ pair, totalGames, allTime = false, scene, animate =
   return (
     <section aria-labelledby="most-paired-heading" className="border-t-2 border-border pt-6">
       <SectionHeading as="h3" id="most-paired-heading">
-        Most paired
+        Most games together
       </SectionHeading>
 
       {pair && figure ? (

@@ -2,13 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import { DEFAULT_PLAYER_CARD, type PlayerCard } from "../shared/api";
 import { createMemoryStore } from "./store-memory";
-import type { GameInput } from "./store";
+import { PodNameConflictError, type GameInput } from "./store";
 
 async function podWithRoster() {
   const store = createMemoryStore();
   const created = await store.createPod({
-    slug: "tuesday-pod",
-    name: "Tuesday Pod",
+    name: "Tuesday_Pod#Test",
     tagline: null,
     isPrivate: false,
     ownerKeyHash: "hash",
@@ -55,16 +54,14 @@ describe("the in-memory store's account cards", () => {
     const at = new Date(2026, 11, 16, 12);
     const later = new Date(2026, 11, 16, 13);
     const first = await store.createPod({
-      slug: "tuesday-pod",
-      name: "Tuesday Pod",
+      name: "Tuesday_Pod#Test",
       tagline: null,
       isPrivate: false,
       ownerKeyHash: "hash",
       players: [{ name: "Ana", commanderCardId: null }, { name: "Ben", commanderCardId: null }],
     });
     const second = await store.createPod({
-      slug: "other-pod",
-      name: "Other Pod",
+      name: "Other_Pod#Test",
       tagline: null,
       isPrivate: false,
       ownerKeyHash: "other-hash",
@@ -107,16 +104,14 @@ describe("the in-memory store's account records and trophies", () => {
     const store = createMemoryStore();
     const at = new Date(2026, 11, 16, 12);
     const first = await store.createPod({
-      slug: "tuesday-pod",
-      name: "Tuesday Pod",
+      name: "Tuesday_Pod#Test",
       tagline: null,
       isPrivate: false,
       ownerKeyHash: "hash",
       players: [{ name: "Ana", commanderCardId: null }, { name: "Ben", commanderCardId: null }],
     });
     const second = await store.createPod({
-      slug: "other-pod",
-      name: "Other Pod",
+      name: "Other_Pod#Test",
       tagline: null,
       isPrivate: false,
       ownerKeyHash: "other-hash",
@@ -178,15 +173,14 @@ describe("the in-memory store's pod banners", () => {
     expect(pod.bannerScene).toBe("void");
 
     const changed = await store.updatePod(pod.id, { bannerScene: "city" });
-    expect(changed).toMatchObject({ name: "Tuesday Pod", accent: "gold", pattern: "grid", bannerScene: "city" });
+    expect(changed).toMatchObject({ name: "Tuesday_Pod#Test", accent: "gold", pattern: "grid", bannerScene: "city" });
 
     // A change to something else leaves the scene alone.
-    const renamed = await store.updatePod(pod.id, { name: "Wednesday Pod" });
-    expect(renamed).toMatchObject({ name: "Wednesday Pod", bannerScene: "city" });
+    const renamed = await store.updatePod(pod.id, { name: "Wednesday_Pod#Test" });
+    expect(renamed).toMatchObject({ name: "Wednesday_Pod#Test", bannerScene: "city" });
 
     const other = await store.createPod({
-      slug: "other-pod",
-      name: "Other Pod",
+      name: "Other_Pod#Test",
       tagline: null,
       isPrivate: false,
       ownerKeyHash: "other-hash",
@@ -203,15 +197,14 @@ describe("the in-memory store's pod localities", () => {
     expect(pod.timeZone).toBe("UTC");
 
     const changed = await store.updatePod(pod.id, { timeZone: "Europe/Amsterdam" });
-    expect(changed).toMatchObject({ name: "Tuesday Pod", bannerScene: "void", timeZone: "Europe/Amsterdam" });
+    expect(changed).toMatchObject({ name: "Tuesday_Pod#Test", bannerScene: "void", timeZone: "Europe/Amsterdam" });
 
     // A change to something else leaves the locality alone.
-    const renamed = await store.updatePod(pod.id, { name: "Wednesday Pod" });
-    expect(renamed).toMatchObject({ name: "Wednesday Pod", timeZone: "Europe/Amsterdam" });
+    const renamed = await store.updatePod(pod.id, { name: "Wednesday_Pod#Test" });
+    expect(renamed).toMatchObject({ name: "Wednesday_Pod#Test", timeZone: "Europe/Amsterdam" });
 
     const other = await store.createPod({
-      slug: "other-pod",
-      name: "Other Pod",
+      name: "Other_Pod#Test",
       tagline: null,
       isPrivate: false,
       ownerKeyHash: "other-hash",
@@ -219,6 +212,53 @@ describe("the in-memory store's pod localities", () => {
     });
     expect(other.pod.timeZone).toBe("UTC");
     expect(await store.updatePod("missing-pod", { timeZone: "Europe/Amsterdam" })).toBeNull();
+  });
+});
+
+describe("the in-memory store's pod names", () => {
+  it("finds a pod by its name in any casing, and finds nothing else", async () => {
+    const { store } = await podWithRoster();
+    expect((await store.findPodByName("Tuesday_Pod#Test"))?.id).toBe((await store.findPodByName("tuesday_pod#test"))?.id);
+    expect((await store.findPodByName("TUESDAY_POD#TEST"))?.name).toBe("Tuesday_Pod#Test");
+    expect(await store.findPodByName("Tuesday_Pod")).toBeNull();
+    expect(await store.findPodByName("Wednesday_Pod#Test")).toBeNull();
+  });
+
+  it("refuses a second pod with the same name, ignoring case", async () => {
+    const { store } = await podWithRoster();
+    expect(await store.podNameTaken("Tuesday_Pod#Test")).toBe(true);
+    expect(await store.podNameTaken("tuesday_pod#TEST")).toBe(true);
+    expect(await store.podNameTaken("Wednesday_Pod#Test")).toBe(false);
+
+    await expect(
+      store.createPod({
+        name: "tuesday_pod#test",
+        tagline: null,
+        isPrivate: false,
+        ownerKeyHash: "hash",
+        players: [],
+      }),
+    ).rejects.toBeInstanceOf(PodNameConflictError);
+  });
+
+  it("renames a pod to a free name and refuses one another pod holds", async () => {
+    const { store, pod } = await podWithRoster();
+    const other = await store.createPod({
+      name: "Other_Pod#Test",
+      tagline: null,
+      isPrivate: false,
+      ownerKeyHash: "other-hash",
+      players: [],
+    });
+
+    const renamed = await store.updatePod(pod.id, { name: "Wednesday_Pod#Test" });
+    expect(renamed?.name).toBe("Wednesday_Pod#Test");
+    expect(await store.findPodByName("Tuesday_Pod#Test")).toBeNull();
+    expect((await store.findPodByName("Wednesday_Pod#Test"))?.id).toBe(pod.id);
+
+    await expect(store.updatePod(pod.id, { name: "other_pod#test" })).rejects.toBeInstanceOf(PodNameConflictError);
+    expect((await store.findPodByName("Wednesday_Pod#Test"))?.name).toBe("Wednesday_Pod#Test");
+    expect((await store.findPodByName("Other_Pod#Test"))?.id).toBe(other.pod.id);
   });
 });
 
@@ -245,16 +285,14 @@ describe("the in-memory store's trophy rarity", () => {
   it("counts how many ranked pods hold each trophy", async () => {
     const store = createMemoryStore();
     const ranked = await store.createPod({
-      slug: "ranked-pod",
-      name: "Ranked Pod",
+      name: "Ranked_Pod#Test",
       tagline: null,
       isPrivate: false,
       ownerKeyHash: "hash-ranked",
       players: [{ name: "Ana", commanderCardId: null }, { name: "Ben", commanderCardId: null }],
     });
     const few = await store.createPod({
-      slug: "few-games",
-      name: "Few Games",
+      name: "Few_Games#Test",
       tagline: null,
       isPrivate: false,
       ownerKeyHash: "hash-few",

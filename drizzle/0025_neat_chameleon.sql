@@ -1,0 +1,1 @@
+ALTER TABLE "pods" ADD COLUMN "deletion_requested_by_name" text;

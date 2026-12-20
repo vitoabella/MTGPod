@@ -7,13 +7,15 @@ import {
   gameToForm,
   hasErrors,
   mapApiFieldErrors,
+  seatDeck,
   setSeatCommander,
+  setSeatDeck,
   setSeatTurnOneSolRing,
   validateGameForm,
   withLastBracket,
   type GameFormValues,
 } from "./game-form";
-import type { CommanderCard, GameRecord, PlayerSummary } from "@shared/api";
+import type { CommanderCard, GameRecord, PlayerDeck, PlayerSummary } from "@shared/api";
 import { LIMITS } from "@shared/api";
 
 const atraxa: CommanderCard = {
@@ -44,28 +46,45 @@ const krenko: CommanderCard = {
   setName: "Magic 2013",
 };
 
+/** Two builds of one commander, as a player who keeps a goaded Krenko and a plain one has. */
+const krenkoGoad: PlayerDeck = { id: "deck-goad", nickname: "Krenko goad", commander: krenko };
+const krenkoPlain: PlayerDeck = { id: "deck-plain", nickname: null, commander: krenko };
+const atraxaDeck: PlayerDeck = { id: "deck-atraxa", nickname: "Atraxa", commander: atraxa };
+
 const players: PlayerSummary[] = [
-  { id: "priya", name: "Priya", commander: atraxa, claimed: true, tagline: null, accent: null, card: null, progress: null },
-  { id: "sam", name: "Sam", commander: krenko, claimed: false, tagline: null, accent: null, card: null, progress: null },
-  { id: "alex", name: "Alex", commander: null, claimed: false, tagline: null, accent: null, card: null, progress: null },
+  {
+    id: "priya",
+    name: "Priya",
+    commander: atraxa,
+    decks: [atraxaDeck, krenkoGoad, krenkoPlain],
+    claimed: true,
+    tagline: null,
+    accent: null,
+    card: null,
+    progress: null,
+  },
+  { id: "sam", name: "Sam", commander: krenko, decks: [], claimed: false, tagline: null, accent: null, card: null, progress: null },
+  { id: "alex", name: "Alex", commander: null, decks: [], claimed: false, tagline: null, accent: null, card: null, progress: null },
 ];
 
 function validForm(): GameFormValues {
   return {
     ...blankGameForm("2026-12-16"),
     seats: [
-      { playerId: "priya", commander: atraxa, turnOneSolRing: false },
-      { playerId: "sam", commander: krenko, turnOneSolRing: false },
+      { playerId: "priya", commander: atraxa, turnOneSolRing: false, deckId: null },
+      { playerId: "sam", commander: krenko, turnOneSolRing: false, deckId: null },
     ],
     winnerId: "priya",
     turnCount: "7",
+    oneSidedness: "3",
+    bracket: "3",
   };
 }
 
 describe("seats", () => {
   it("defaults a new seat to the player's usual commander and no Sol Ring", () => {
     const seats = addSeat([], players[0]!);
-    expect(seats).toEqual([{ playerId: "priya", commander: atraxa, turnOneSolRing: false }]);
+    expect(seats).toEqual([{ playerId: "priya", commander: atraxa, turnOneSolRing: false, deckId: null }]);
   });
 
   it("does not seat a player twice", () => {
@@ -90,6 +109,25 @@ describe("seats", () => {
     expect(setSeatCommander(marked, "priya", null)[0]?.turnOneSolRing).toBe(true);
     expect(addSeat(marked, players[0]!)[0]?.turnOneSolRing).toBe(true);
     expect(setSeatTurnOneSolRing(marked, "priya", false)[0]?.turnOneSolRing).toBe(false);
+  });
+
+  it("seats a player with one of their decks, and tells two decks of one commander apart", () => {
+    const seated = addSeat([], players[0]!);
+    const goad = setSeatDeck(seated, "priya", krenkoGoad);
+
+    expect(goad[0]?.commander?.id).toBe("krenko");
+    expect(seatDeck(goad[0]!, players[0]!)).toBe(krenkoGoad);
+    // The same commander from the other deck is the other deck.
+    expect(seatDeck(setSeatDeck(seated, "priya", krenkoPlain)[0]!, players[0]!)).toBe(krenkoPlain);
+
+    // A commander chosen by hand, or a seat with no deck, names no deck.
+    expect(seatDeck(setSeatCommander(goad, "priya", krenko)[0]!, players[0]!)).toBeNull();
+    expect(seatDeck(seated[0]!, players[0]!)).toBeNull();
+    // A deck the player no longer keeps names nothing.
+    expect(seatDeck(goad[0]!, { ...players[0]!, decks: [atraxaDeck] })).toBeNull();
+    // The other seats are left alone.
+    expect(goad[1]).toBeUndefined();
+    expect(setSeatDeck(addSeat(seated, players[1]!), "priya", krenkoGoad)[1]?.deckId).toBeNull();
   });
 });
 
@@ -122,7 +160,8 @@ describe("validateGameForm", () => {
     expect(validateGameForm({ ...validForm(), winnerId: "alex" }, today).winnerId).toMatch(/at the table/);
   });
 
-  it("checks the one-sidedness range", () => {
+  it("asks how one-sided the game was, and checks the score's range", () => {
+    expect(validateGameForm({ ...validForm(), oneSidedness: "" }, today).oneSidedness).toMatch(/Pick how one-sided/);
     expect(validateGameForm({ ...validForm(), oneSidedness: "0" }, today).oneSidedness).toMatch(/1 to 5/);
     expect(validateGameForm({ ...validForm(), oneSidedness: "6" }, today).oneSidedness).toMatch(/1 to 5/);
     expect(validateGameForm({ ...validForm(), oneSidedness: "5" }, today).oneSidedness).toBeUndefined();
@@ -146,8 +185,9 @@ describe("validateGameForm", () => {
     expect(validateGameForm({ ...validForm(), turnCount: "99" }, today).turnCount).toBeUndefined();
   });
 
-  it("accepts no bracket, or one from 1 to 5 in steps of a tenth", () => {
-    for (const bracket of ["", "1", "2.7", "3.5", "5.0"]) {
+  it("asks for a bracket, and takes one from 1 to 5 in steps of a tenth", () => {
+    expect(validateGameForm({ ...validForm(), bracket: "" }, today).bracket).toMatch(/Pick the bracket/);
+    for (const bracket of ["1", "2.7", "3.5", "5.0"]) {
       expect(validateGameForm({ ...validForm(), bracket }, today).bracket, bracket).toBeUndefined();
     }
     expect(validateGameForm({ ...validForm(), bracket: "0.9" }, today).bracket).toMatch(/1 to 5/);
@@ -161,8 +201,8 @@ describe("formToSaveGame", () => {
     const body = formToSaveGame({
       ...validForm(),
       seats: [
-        { playerId: "priya", commander: atraxa, turnOneSolRing: true },
-        { playerId: "sam", commander: krenko, turnOneSolRing: false },
+        { playerId: "priya", commander: atraxa, turnOneSolRing: true, deckId: null },
+        { playerId: "sam", commander: krenko, turnOneSolRing: false, deckId: "deck-plain" },
       ],
       howWon: "  Poison counters  ",
       notes: "   ",
@@ -172,6 +212,7 @@ describe("formToSaveGame", () => {
     expect(body).toEqual({
       playedOn: "2026-12-16",
       winnerId: "priya",
+      // A game keeps the commander a seat played with, never the deck it was picked from.
       table: [
         { playerId: "priya", commanderCardId: "atraxa", turnOneSolRing: true },
         { playerId: "sam", commanderCardId: "krenko", turnOneSolRing: false },
@@ -180,7 +221,7 @@ describe("formToSaveGame", () => {
       oneSidedness: 4,
       notes: null,
       turnCount: 7,
-      bracket: null,
+      bracket: 3,
     });
   });
 
@@ -188,23 +229,21 @@ describe("formToSaveGame", () => {
     const body = formToSaveGame({
       ...validForm(),
       seats: [
-        { playerId: "priya", commander: null, turnOneSolRing: false },
-        { playerId: "sam", commander: krenko, turnOneSolRing: false },
+        { playerId: "priya", commander: null, turnOneSolRing: false, deckId: null },
+        { playerId: "sam", commander: krenko, turnOneSolRing: false, deckId: null },
       ],
-      oneSidedness: "",
+      howWon: "",
+      notes: "",
     });
     expect(body.table[0]).toEqual({ playerId: "priya", commanderCardId: null, turnOneSolRing: false });
-    expect(body.oneSidedness).toBeNull();
     expect(body.howWon).toBeNull();
     expect(body.notes).toBeNull();
-    expect(body.bracket).toBeNull();
   });
 
-  it("sends the bracket as a number to one decimal, and null when it is left empty", () => {
+  it("sends the bracket as a number to one decimal", () => {
     expect(formToSaveGame({ ...validForm(), bracket: "4" }).bracket).toBe(4);
     expect(formToSaveGame({ ...validForm(), bracket: "2.7" }).bracket).toBe(2.7);
     expect(JSON.stringify(formToSaveGame({ ...validForm(), bracket: "2.7" }).bracket)).toBe("2.7");
-    expect(formToSaveGame({ ...validForm(), bracket: "" }).bracket).toBeNull();
   });
 });
 
@@ -253,8 +292,8 @@ describe("gameToForm", () => {
     expect(gameToForm(record)).toEqual({
       playedOn: "2026-12-09",
       seats: [
-        { playerId: "priya", commander: atraxa, turnOneSolRing: false },
-        { playerId: "sam", commander: krenko, turnOneSolRing: true },
+        { playerId: "priya", commander: atraxa, turnOneSolRing: false, deckId: null },
+        { playerId: "sam", commander: krenko, turnOneSolRing: true, deckId: null },
       ],
       winnerId: "sam",
       howWon: "Goblins",
@@ -265,7 +304,7 @@ describe("gameToForm", () => {
     });
   });
 
-  it("leaves the turn empty for a game saved before turns were asked", () => {
+  it("leaves the turn, the score and the bracket empty for a game saved before they were asked", () => {
     const record: GameRecord = {
       id: "g-old",
       playedOn: "2026-05-07",
@@ -285,7 +324,13 @@ describe("gameToForm", () => {
     };
 
     expect(gameToForm(record).turnCount).toBe("");
+    expect(gameToForm(record).oneSidedness).toBe("");
     expect(gameToForm(record).bracket).toBe("");
+    // Such a game cannot be saved again until the three are filled in.
+    const errors = validateGameForm(gameToForm(record), "2026-12-16");
+    expect(errors.turnCount).toMatch(/Enter the turn/);
+    expect(errors.oneSidedness).toMatch(/Pick how one-sided/);
+    expect(errors.bracket).toMatch(/Pick the bracket/);
   });
 
   it("carries the bracket back so an edit does not wipe it, tenths included", () => {

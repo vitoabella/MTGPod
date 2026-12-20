@@ -4,12 +4,14 @@
  * players have ever played a game (so they must not be removed).
  */
 import { LIMITS, type PlayerSummary, type PodSummary, type UpdatePodRequest } from "@shared/api";
+import { podNameForStorage, podNameHalves, podNameHalvesProblem, typedPodNameProblem } from "@shared/pod-name";
 import type { StatsResponse } from "@shared/stats";
 import { DEFAULT_POD_TIME_ZONE, timeZoneFrom } from "@shared/time-zone";
 
 import { rootFieldPath } from "@/lib/api-fields";
 
 export type PodDetailsValues = {
+  /** The pod's name as it was typed: `DisplayName#HashtagName`, with spaces allowed where underscores go. */
   name: string;
   tagline: string;
   isPrivate: boolean;
@@ -34,10 +36,14 @@ export function podDetailsFromPod(pod: PodSummary): PodDetailsValues {
 
 export function validatePodDetails(values: PodDetailsValues): PodDetailsErrors {
   const errors: PodDetailsErrors = {};
-  const name = values.name.trim();
 
-  if (!name) errors.name = "Give the pod a name.";
-  else if (name.length > LIMITS.podName) errors.name = `Keep the name to ${LIMITS.podName} characters.`;
+  const halves = podNameHalves(values.name);
+  if (!halves.name.trim() && !halves.id.trim()) errors.name = "Give the pod a name.";
+  else {
+    // The rules are shared with the API (shared/pod-name.ts), so the form refuses what it would refuse, one half at a time.
+    const problem = podNameHalvesProblem(halves.name, halves.id);
+    if (problem) errors.name = problem;
+  }
 
   if (values.tagline.trim().length > LIMITS.podTagline) {
     errors.tagline = `Keep the tagline to ${LIMITS.podTagline} characters.`;
@@ -54,11 +60,17 @@ export function hasPodDetailsErrors(errors: PodDetailsErrors): boolean {
   return Object.values(errors).some(Boolean);
 }
 
-/** The request for `PATCH .../pod`: trimmed, and an empty tagline removes the tagline. */
+/** The name a details form would save, as it is kept: undefined when it is empty or breaks a rule. */
+export function savedPodName(values: PodDetailsValues): string | undefined {
+  const kept = podNameForStorage(values.name);
+  return kept !== null && typedPodNameProblem(kept) === undefined ? kept : undefined;
+}
+
+/** The request for `PATCH .../pod`: the name as it is kept (its spaces as underscores), the tagline trimmed, and an empty tagline removes the tagline. */
 export function podDetailsRequest(values: PodDetailsValues): UpdatePodRequest {
   const tagline = values.tagline.trim();
   return {
-    name: values.name.trim(),
+    name: savedPodName(values) ?? values.name.trim(),
     tagline: tagline ? tagline : null,
     isPrivate: values.isPrivate,
     timeZone: values.timeZone,
@@ -67,8 +79,10 @@ export function podDetailsRequest(values: PodDetailsValues): UpdatePodRequest {
 
 export function podDetailsChanged(values: PodDetailsValues, pod: PodSummary): boolean {
   const current = podDetailsFromPod(pod);
+  // A name counts as changed only as it would be saved: a space for an underscore changes nothing.
+  const name = savedPodName(values);
   return (
-    values.name.trim() !== current.name.trim() ||
+    (name !== undefined && name !== current.name) ||
     values.tagline.trim() !== current.tagline.trim() ||
     values.isPrivate !== current.isPrivate ||
     values.timeZone !== current.timeZone

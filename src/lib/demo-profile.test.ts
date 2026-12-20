@@ -47,7 +47,7 @@ describe("the demo's public profiles", () => {
       // A sample account that keeps its pods from the profile has none listed.
       expect(profile?.pods).toHaveLength(profile?.podsShown ? 1 : 0);
       if (profile?.podsShown) {
-        expect(profile.pods[0]?.pod.slug).toBe(DEMO_POD.slug);
+        expect(profile.pods[0]?.pod.name).toBe(DEMO_POD.name);
         expect(profile.pods[0]?.player?.id).toBe(player.id);
       }
       expect(profile?.totals).toEqual(

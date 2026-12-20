@@ -9,6 +9,7 @@ import {
   ONE_SIDEDNESS_MIN,
   type CommanderCard,
   type GameRecord,
+  type PlayerDeck,
   type PlayerSummary,
   type SaveGameRequest,
 } from "@shared/api";
@@ -24,6 +25,12 @@ export type SeatDraft = {
   commander: CommanderCard | null;
   /** True when this player had a turn 1 Sol Ring in the game. */
   turnOneSolRing: boolean;
+  /**
+   * The deck the recorder picked for this seat, when they picked one of the
+   * player's own decks. It names the seat's commander on the form only: a
+   * game keeps the commander, never the deck.
+   */
+  deckId: string | null;
 };
 
 export type GameFormValues = {
@@ -31,12 +38,12 @@ export type GameFormValues = {
   seats: SeatDraft[];
   winnerId: string;
   howWon: string;
-  /** "" or "1" through "5", as the slider holds it. */
+  /** "1" through "5", as the slider holds it. */
   oneSidedness: string;
   notes: string;
   /** The turn the game ended on, as a text input holds it. Empty for old games. */
   turnCount: string;
-  /** The bracket the table played at: "" or "1" to "5" with tenths, such as "2.7". The question is optional. */
+  /** The bracket the table played at: "1" to "5" with tenths, such as "2.7". */
   bracket: string;
 };
 
@@ -81,16 +88,18 @@ export function withLastBracket(form: GameFormValues, lastBracket: number | null
 export function gameToForm(game: GameRecord): GameFormValues {
   return {
     playedOn: game.playedOn,
+    // A saved game names commanders, not decks, so no seat starts on one of the player's decks.
     seats: game.table.map((seat) => ({
       playerId: seat.playerId,
       commander: seat.commander,
       turnOneSolRing: seat.turnOneSolRing,
+      deckId: null,
     })),
     winnerId: game.winnerId,
     howWon: game.howWon ?? "",
     oneSidedness: game.oneSidedness === null ? "" : String(game.oneSidedness),
     notes: game.notes ?? "",
-    // Games recorded before turns were asked keep an empty field and must fill it in to be saved.
+    // Games recorded before turns or brackets were kept open with an empty field, to be filled before the change can be saved.
     turnCount: game.turnCount === null ? "" : String(game.turnCount),
     // A PATCH replaces the whole game, so an edit must carry the bracket back.
     bracket: game.bracket === null ? "" : String(game.bracket),
@@ -101,16 +110,36 @@ export function gameToForm(game: GameRecord): GameFormValues {
 export function addSeat(seats: readonly SeatDraft[], player: PlayerSummary): SeatDraft[] {
   if (seats.some((seat) => seat.playerId === player.id)) return [...seats];
   if (seats.length >= LIMITS.tableMax) return [...seats];
-  return [...seats, { playerId: player.id, commander: player.commander, turnOneSolRing: false }];
+  return [...seats, { playerId: player.id, commander: player.commander, turnOneSolRing: false, deckId: null }];
 }
 
-/** Change one seat's commander; null clears it. The Sol Ring mark stays with the seat. */
+/**
+ * Change one seat's commander; null clears it. The Sol Ring mark stays with
+ * the seat, and the seat leaves any deck it was on, as the commander no
+ * longer belongs to one.
+ */
 export function setSeatCommander(
   seats: readonly SeatDraft[],
   playerId: string,
   commander: CommanderCard | null,
 ): SeatDraft[] {
-  return seats.map((seat) => (seat.playerId === playerId ? { ...seat, commander } : seat));
+  return seats.map((seat) => (seat.playerId === playerId ? { ...seat, commander, deckId: null } : seat));
+}
+
+/** Seat the player with one of their own decks: its commander, and the deck's name on the form. */
+export function setSeatDeck(seats: readonly SeatDraft[], playerId: string, deck: PlayerDeck): SeatDraft[] {
+  return seats.map((seat) =>
+    seat.playerId === playerId ? { ...seat, commander: deck.commander, deckId: deck.id } : seat,
+  );
+}
+
+/**
+ * The deck a seat's commander was picked from, when the recorder picked one
+ * of the player's decks and it is still one of theirs.
+ */
+export function seatDeck(seat: SeatDraft, player: PlayerSummary): PlayerDeck | null {
+  if (seat.deckId === null) return null;
+  return player.decks.find((deck) => deck.id === seat.deckId) ?? null;
 }
 
 /** Set one seat's turn 1 Sol Ring mark, leaving the rest of the seat alone. */
@@ -151,10 +180,12 @@ export function validateGameForm(values: GameFormValues, today: string = todayIs
     errors.howWon = `Keep how the game was won to ${LIMITS.howWon} characters.`;
   }
 
-  if (values.oneSidedness !== "") {
+  if (values.oneSidedness === "") {
+    errors.oneSidedness = "Pick how one-sided the game was.";
+  } else {
     const score = Number(values.oneSidedness);
     if (!Number.isInteger(score) || score < ONE_SIDEDNESS_MIN || score > ONE_SIDEDNESS_MAX) {
-      errors.oneSidedness = `Pick a score from ${ONE_SIDEDNESS_MIN} to ${ONE_SIDEDNESS_MAX}, or leave it blank.`;
+      errors.oneSidedness = `Pick a score from ${ONE_SIDEDNESS_MIN} to ${ONE_SIDEDNESS_MAX}.`;
     }
   }
 
@@ -171,10 +202,10 @@ export function validateGameForm(values: GameFormValues, today: string = todayIs
     }
   }
 
-  if (values.bracket !== "") {
-    if (!isBracket(Number(values.bracket))) {
-      errors.bracket = `Use a number from ${LIMITS.bracketMin} to ${LIMITS.bracketMax} in steps of ${LIMITS.bracketStep}, or leave it empty.`;
-    }
+  if (values.bracket === "") {
+    errors.bracket = "Pick the bracket the table played at.";
+  } else if (!isBracket(Number(values.bracket))) {
+    errors.bracket = `Use a number from ${LIMITS.bracketMin} to ${LIMITS.bracketMax} in steps of ${LIMITS.bracketStep}.`;
   }
 
   return errors;
@@ -187,7 +218,7 @@ export function hasErrors(errors: GameFormErrors): boolean {
 export function formToSaveGame(values: GameFormValues): SaveGameRequest {
   const howWon = values.howWon.trim();
   const notes = values.notes.trim();
-  const score = values.oneSidedness === "" ? null : Number(values.oneSidedness);
+  const score = Number(values.oneSidedness);
 
   return {
     playedOn: values.playedOn,
@@ -198,10 +229,11 @@ export function formToSaveGame(values: GameFormValues): SaveGameRequest {
       turnOneSolRing: seat.turnOneSolRing,
     })),
     howWon: howWon ? howWon : null,
-    oneSidedness: score !== null && Number.isFinite(score) ? score : null,
+    // The form refuses to send a game without a score or a bracket, so both parse here.
+    oneSidedness: Number.isFinite(score) ? score : 0,
     notes: notes ? notes : null,
     turnCount: Number(values.turnCount),
-    bracket: values.bracket === "" ? null : cleanBracket(Number(values.bracket)),
+    bracket: cleanBracket(Number(values.bracket)),
   };
 }
 

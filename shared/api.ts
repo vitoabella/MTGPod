@@ -4,6 +4,8 @@
  */
 
 import type { GameSort } from "./game-history";
+import { POD_NAME_MAX } from "./pod-name";
+import type { PodDeletion } from "./pod-deletion";
 import { publicProfilePath } from "./public-profile";
 import type {
   FontFormat,
@@ -171,7 +173,11 @@ export const ONE_SIDEDNESS_MAX = 5;
 
 /** Lengths and sizes both sides enforce. */
 export const LIMITS = {
-  podName: 60,
+  /**
+   * A whole pod name: its display name, the `#` and its hashtag name. The
+   * two halves have their own limits in shared/pod-name.ts.
+   */
+  podName: POD_NAME_MAX,
   podTagline: 120,
   playerName: 40,
   /** Longest line a player may show on their page. */
@@ -222,11 +228,19 @@ export const LIMITS = {
   gameSearch: 100,
   /** Longest name of a pod's locality, an IANA time zone such as "America/Argentina/ComodRivadavia". */
   podTimeZone: 64,
+  /** Longest nickname a player may give one of their decks, such as "Roku goad". */
+  deckNickname: 40,
+  /** Most decks one roster name may keep, so the chooser at the table stays short. */
+  decksPerPlayer: 8,
 } as const;
 
 export type PodSummary = {
-  /** The pod's address in links, for example "k7m2q9xtp4bn". */
-  slug: string;
+  /**
+   * The pod's name, `DisplayName#HashtagName` such as `Vitos_Pod#Best`, in
+   * the casing its owner typed. It is unique over the site ignoring case,
+   * and it is the pod's address: `podNamePath(name)` in shared/pod-name.ts
+   * makes the link every page uses.
+   */
   name: string;
   tagline: string | null;
   isPrivate: boolean;
@@ -243,6 +257,13 @@ export type PodSummary = {
    * midnight GMT+00 for every pod. See shared/time-zone.ts.
    */
   timeZone: string;
+  /**
+   * The pod's deletion, while an owner has asked to delete it and after the pod
+   * is deleted; null on every other pod. A pod that is pending deletion is
+   * archived: it stays open, but nothing in it can be changed until an owner
+   * cancels. See shared/pod-deletion.ts.
+   */
+  deletion: PodDeletion | null;
 };
 
 /**
@@ -290,13 +311,35 @@ export type PlayerProgress = {
   trophies: number;
 };
 
+/**
+ * One deck a roster name keeps: a commander and, when the player gave it
+ * one, a nickname. Two decks may share a commander, as "Roku goad" and
+ * "Roku default" do; the nickname is what tells them apart at the table.
+ */
+export type PlayerDeck = {
+  id: string;
+  /** The player's own name for the deck, or null when they gave it none. */
+  nickname: string | null;
+  commander: CommanderCard;
+};
+
 export type PlayerSummary = {
   id: string;
   name: string;
   /** The commander the player usually plays. */
   commander: CommanderCard | null;
+  /** The decks the player keeps, in the order they were added. Offered when a game is recorded. */
+  decks: PlayerDeck[];
   /** True when someone has claimed this name by linking it to their account. */
   claimed: boolean;
+  /**
+   * True for the one roster name the pod's creator claimed as their own when
+   * the pod was made. It stands apart from `claimed`: the creator's mark
+   * reserves the name without an account, and only the creator may link it to
+   * one. The API always sends it; sample data built before the mark existed
+   * leaves it out, which reads as false.
+   */
+  creator?: boolean;
   /** A line the player chose for their page, such as a motto. */
   tagline: string | null;
   /** The accent the player chose for their page, or null for the pod's accent. */
@@ -349,6 +392,11 @@ export type GameRecord = {
   flavor: FlavorTag[];
   /** How the game was won, in the recorder's words. */
   howWon: string | null;
+  /**
+   * How one-sided the game was, from `ONE_SIDEDNESS_MIN` to
+   * `ONE_SIDEDNESS_MAX`. Null only for games recorded before it was asked;
+   * every new or edited game must have it.
+   */
   oneSidedness: number | null;
   notes: string | null;
   /**
@@ -360,9 +408,9 @@ export type GameRecord = {
    * The bracket the table played at, from `LIMITS.bracketMin` to
    * `LIMITS.bracketMax` in steps of `LIMITS.bracketStep`. The whole numbers
    * are the five brackets Wizards of the Coast names; the tenths between say
-   * how far a table sits above one and below the next. Null for games recorded
-   * without one; the question is optional. Only the number is stored: the
-   * names of the brackets change.
+   * how far a table sits above one and below the next. Null only for games
+   * recorded before it was asked; every new or edited game must have it.
+   * Only the number is stored: the names of the brackets change.
    */
   bracket: number | null;
   /** The trophies this game earned or raised. Empty for most games. */
@@ -496,9 +544,15 @@ export type PodRole =
 export type PodAccess = {
   /** True for the owner key or for an account with the owner role. */
   isOwner: boolean;
-  /** True for anyone who may record games: the owner key, an owner or a recorder. */
+  /** True for anyone who may record games: the owner key, the invite key, an owner or a recorder. */
   canRecord: boolean;
-  /** False when the pod is private and the caller is neither the owner nor a member. */
+  /**
+   * True for anyone who may claim an open roster name with an account: a
+   * browser holding the invite link's key or the owner key, or an account with
+   * a role in the pod. Signing in is still needed to claim.
+   */
+  canClaim: boolean;
+  /** False when the pod is private and the caller holds neither key and has no role in the pod. */
   canViewGames: boolean;
   /** The signed-in visitor's role in this pod, or null. */
   role: PodRole | null;
@@ -520,20 +574,38 @@ export type PlayerInput = {
 };
 
 export type CreatePodRequest = {
+  /** The pod's name, typed as `DisplayName#HashtagName`. Spaces are kept as underscores; see shared/pod-name.ts. */
   name: string;
   tagline: string | null;
   isPrivate: boolean;
   /** Players are only names. Nobody needs an account to be on the roster. */
   players: PlayerInput[];
+  /**
+   * The place in `players` of the roster name the creator claims as their
+   * own, or null for none. A pod has at most one such name.
+   */
+  claimedPlayerIndex?: number | null;
 };
 
 export type CreatePodResponse = {
   pod: PodSummary;
   /**
    * The pod's owner key. It is returned only once, when the pod is created.
-   * Whoever presents it can record games and manage the pod.
+   * Whoever presents it owns the pod: they may record games and manage it.
    */
   ownerToken: string;
+  /**
+   * The key of the pod's invite link, the one link its creator sends to the
+   * people they play with. It is returned only once, when the pod is created
+   * or a new invite link is made (`InviteLinkResponse`). Whoever presents it
+   * may record games and claim a roster name with an account, and nothing more.
+   */
+  inviteToken: string;
+};
+
+/** A new invite link for a pod, made by its owner. The key is shown once; the API keeps only its hash. */
+export type InviteLinkResponse = {
+  inviteToken: string;
 };
 
 export type SaveGameRequest = {
@@ -546,16 +618,13 @@ export type SaveGameRequest = {
     turnOneSolRing?: boolean;
   }[];
   howWon: string | null;
-  oneSidedness: number | null;
+  /** How one-sided the game was, from `ONE_SIDEDNESS_MIN` to `ONE_SIDEDNESS_MAX`. */
+  oneSidedness: number;
   notes: string | null;
   /** The turn the game ended on, from `LIMITS.turnCountMin` to `LIMITS.turnCountMax`. */
   turnCount: number;
-  /**
-   * The bracket the table played at, from `LIMITS.bracketMin` to
-   * `LIMITS.bracketMax`. Optional: leaving it out or sending null keeps the
-   * game without a bracket.
-   */
-  bracket?: number | null;
+  /** The bracket the table played at, from `LIMITS.bracketMin` to `LIMITS.bracketMax` in steps of `LIMITS.bracketStep`. */
+  bracket: number;
 };
 
 export type SaveGameResponse = {
@@ -599,6 +668,19 @@ export type UpdatePlayerRequest = {
   accent?: PodAccent | null;
 };
 
+/** A new deck for a roster name: its commander and, optionally, the player's nickname for it. */
+export type SaveDeckRequest = {
+  /** A Scryfall card id. */
+  commanderCardId: string;
+  /** The deck's nickname, such as "Roku goad". Null leaves it nameless. */
+  nickname: string | null;
+};
+
+/** A change to one of a roster name's decks: only its nickname may change. */
+export type UpdateDeckRequest = {
+  nickname: string | null;
+};
+
 /** The scene of a pod's banner. Any member of the pod, or its owner key, may set it. */
 export type UpdatePodBannerRequest = {
   scene: BannerScene;
@@ -611,7 +693,8 @@ export type UpdateMeRequest = {
 
 /**
  * Changes to a pod's details, sent by its owner. Only the fields that are
- * present change. An empty tagline removes the tagline.
+ * present change. An empty tagline removes the tagline. A new name must be
+ * free: it becomes the pod's address, and the old one stops working.
  */
 export type UpdatePodRequest = {
   name?: string;
@@ -626,7 +709,15 @@ export type UpdatePodRequest = {
 export type PodResponse = { pod: PodSummary };
 export type PlayerListResponse = { players: PlayerSummary[] };
 export type PlayerResponse = { player: PlayerSummary };
-export type GameListResponse = { games: GameRecord[] };
+export type GameListResponse = {
+  games: GameRecord[];
+  /**
+   * Every commander the pod's games have used, named once each and sorted by
+   * name, whatever season or filter the games are shown with. The history's
+   * commander filters offer these.
+   */
+  commanders: CommanderCard[];
+};
 
 /**
  * The `season` value that asks for every season at once, in the address and in
@@ -640,9 +731,20 @@ export type GameHistoryQuery = {
   season?: string | null;
   /** Text to find, at most `LIMITS.gameSearch` characters. */
   q?: string;
+  /** Only games this player sat down for. */
   playerId?: string;
+  /** Only games this player won. */
+  winnerId?: string;
+  /** Only games the winner played this commander in, by the card's id. */
+  winnerCommanderId?: string;
+  /** Only games this commander was at the table in, whoever played it, by the card's id. */
+  commanderId?: string;
   minTurn?: number;
   maxTurn?: number;
+  /** Only games at least this one-sided, from `ONE_SIDEDNESS_MIN` to `ONE_SIDEDNESS_MAX`. */
+  minOneSidedness?: number;
+  /** Only games at most this one-sided, from `ONE_SIDEDNESS_MIN` to `ONE_SIDEDNESS_MAX`. */
+  maxOneSidedness?: number;
   sort?: GameSort;
 };
 export type AccessResponse = PodAccess;
@@ -830,6 +932,14 @@ export type AccountIdCheckResponse = {
   available: boolean;
 };
 
+/** Whether a pod name is still free, asked by the create form and the pod settings as the visitor types. */
+export type PodNameCheckResponse = {
+  /** The name as the form would make it: trimmed, with its spaces kept as underscores. Null when it is not shaped like a pod name. */
+  podName: string | null;
+  /** True when the name follows every rule and no pod holds it, ignoring case. */
+  available: boolean;
+};
+
 /**
  * One of the site's administrators: the accounts that may use the site's
  * administration, which stands apart from any one pod.
@@ -866,7 +976,7 @@ export type AdministratorResponse = {
 
 /** A pod as the site's administrator sees it in the list of every pod. */
 export type AdminPod = {
-  slug: string;
+  /** The pod's name, which is also its address. */
   name: string;
   tagline: string | null;
   isPrivate: boolean;
@@ -1137,7 +1247,7 @@ export type ApiErrorCode =
   | "invalid"
   /** An owner request was made without an owner key or a signed-in owner. */
   | "owner_key_required"
-  /** The owner key does not match the pod. */
+  /** The key sent is neither the pod's owner key nor its invite key. */
   | "not_owner"
   /** The pod is private and the caller may not see its games. */
   | "private_games"
@@ -1161,6 +1271,13 @@ export type ApiErrorCode =
   | "private_profile"
   /** The personal link for claiming a name is missing or no longer valid. */
   | "invalid_claim_link"
+  /**
+   * An owner has asked to delete this pod, so it is archived: nothing in it can
+   * be changed until an owner cancels the deletion.
+   */
+  | "pod_pending_deletion"
+  /** This pod has been deleted, so nothing in it can be changed. */
+  | "pod_deleted"
   /** The server failed on a request. The error stands in the administrator's record. */
   | "server_error";
 
@@ -1174,7 +1291,10 @@ export type ApiError = {
   fields?: Record<string, string>;
 };
 
-/** The header that carries the owner key. It is never put in a URL. */
+/**
+ * The header that carries a pod's key: the owner key, which owns the pod, or
+ * the invite link's key, which only records. Neither is ever put in a URL.
+ */
 export const OWNER_KEY_HEADER = "x-owner-key";
 
 /**
@@ -1202,72 +1322,105 @@ export const ACCOUNT_HASHTAG_HEADER = "x-account-hashtag";
 /**
  * Every API path the web app calls. The method decides what a path does.
  * Reading pod details, players, statistics and a player's page is public.
+ * A pod is named by its name, `DisplayName#HashtagName`, encoded whole; the
+ * API matches it ignoring case.
  */
 export const API = {
-  /** POST creates a pod; `pod(slug)` also answers GET (its details) and, for its owner, PATCH (`UpdatePodRequest`). */
+  /** POST creates a pod; `pod(name)` also answers GET (its details) and, for its owner, PATCH (`UpdatePodRequest`). */
   createPod: () => "/api/pods",
-  pod: (slug: string) => `/api/pods/${encodeURIComponent(slug)}`,
-  /** `podBanner(slug)` answers PATCH (`UpdatePodBannerRequest`) for any member of the pod or its owner key. */
-  podBanner: (slug: string) => `${API.pod(slug)}/banner`,
-  players: (slug: string) => `${API.pod(slug)}/players`,
-  /** `player(slug, id)` answers PATCH (`UpdatePlayerRequest`) and DELETE for whoever may record. */
-  player: (slug: string, playerId: string) => `${API.players(slug)}/${encodeURIComponent(playerId)}`,
+  pod: (name: string) => `/api/pods/${encodeURIComponent(name)}`,
+  /** Whether a pod name is free (`PodNameCheckResponse`), asked as a visitor types. Public. */
+  podNameCheck: (name: string) => `/api/pod-name?${new URLSearchParams({ name }).toString()}`,
+  /** `podBanner(name)` answers PATCH (`UpdatePodBannerRequest`) for any member of the pod or its owner key. */
+  podBanner: (name: string) => `${API.pod(name)}/banner`,
+  players: (name: string) => `${API.pod(name)}/players`,
+  /** `player(name, id)` answers PATCH (`UpdatePlayerRequest`) and DELETE for whoever may record. */
+  player: (name: string, playerId: string) => `${API.players(name)}/${encodeURIComponent(playerId)}`,
+  /** `playerDecks(name, id)` answers POST (`SaveDeckRequest`) for whoever may record and for the account that claimed the name. */
+  playerDecks: (name: string, playerId: string) => `${API.player(name, playerId)}/decks`,
+  /** `playerDeck(name, id, deckId)` answers PATCH (`UpdateDeckRequest`) and DELETE, for the same people as `playerDecks`. */
+  playerDeck: (name: string, playerId: string, deckId: string) =>
+    `${API.playerDecks(name, playerId)}/${encodeURIComponent(deckId)}`,
   /** One player's page over every season (`PlayerStatsResponse`). */
-  playerStats: (slug: string, playerId: string) => `${API.player(slug, playerId)}/stats`,
+  playerStats: (name: string, playerId: string) => `${API.player(name, playerId)}/stats`,
   /**
    * One account's public profile (`PublicProfileResponse`), by the display name
    * and hashtag name in its address. Public, and not attached to any pod.
    */
   publicProfile: (displayName: string, hashtag: string) =>
     `/api${publicProfilePath(displayName, hashtag)}`,
-  access: (slug: string) => `${API.pod(slug)}/access`,
+  access: (name: string) => `${API.pod(name)}/access`,
   /** A season's standings, commanders and pairs; `ALL_SEASONS` asks for every season together. */
-  stats: (slug: string, seasonId?: string) =>
-    `${API.pod(slug)}/stats${seasonId ? `?season=${encodeURIComponent(seasonId)}` : ""}`,
-  /** The pod record over every season (`PodOverviewResponse`). Public, like the statistics. */
-  overview: (slug: string) => `${API.pod(slug)}/overview`,
+  stats: (name: string, seasonId?: string) =>
+    `${API.pod(name)}/stats${seasonId ? `?season=${encodeURIComponent(seasonId)}` : ""}`,
+  /**
+   * The pod record (`PodOverviewResponse`) over every season, or over the
+   * season a `seasonId` names. Public, like the statistics.
+   */
+  overview: (name: string, seasonId?: string | null) =>
+    `${API.pod(name)}/overview${seasonId ? `?season=${encodeURIComponent(seasonId)}` : ""}`,
   /**
    * The detailed statistics over every season (`PodStatisticsResponse`). Public,
    * apart from the figures that name or count the pod's days of play.
    */
-  statistics: (slug: string) => `${API.pod(slug)}/statistics`,
+  statistics: (name: string) => `${API.pod(name)}/statistics`,
   /** The game history; see `GameHistoryQuery` for what a request may ask for. */
-  games: (slug: string, query: GameHistoryQuery = {}) => {
+  games: (name: string, query: GameHistoryQuery = {}) => {
     const params = new URLSearchParams();
     if (query.season) params.set("season", query.season);
     else if (query.season === null) params.set("season", "all");
     if (query.q) params.set("q", query.q);
     if (query.playerId) params.set("player", query.playerId);
+    if (query.winnerId) params.set("winner", query.winnerId);
+    if (query.winnerCommanderId) params.set("winnerCommander", query.winnerCommanderId);
+    if (query.commanderId) params.set("commander", query.commanderId);
     if (query.minTurn !== undefined && query.minTurn !== null) params.set("minTurn", String(query.minTurn));
     if (query.maxTurn !== undefined && query.maxTurn !== null) params.set("maxTurn", String(query.maxTurn));
+    if (query.minOneSidedness !== undefined && query.minOneSidedness !== null) {
+      params.set("minOneSidedness", String(query.minOneSidedness));
+    }
+    if (query.maxOneSidedness !== undefined && query.maxOneSidedness !== null) {
+      params.set("maxOneSidedness", String(query.maxOneSidedness));
+    }
     if (query.sort) params.set("sort", query.sort);
     const text = params.toString();
-    return `${API.pod(slug)}/games${text ? `?${text}` : ""}`;
+    return `${API.pod(name)}/games${text ? `?${text}` : ""}`;
   },
   /** The pod's games as a CSV file, for whoever may record. */
-  exportCsv: (slug: string) => `${API.pod(slug)}/export.csv`,
-  game: (slug: string, gameId: string) => `${API.pod(slug)}/games/${encodeURIComponent(gameId)}`,
+  exportCsv: (name: string) => `${API.pod(name)}/export.csv`,
+  game: (name: string, gameId: string) => `${API.pod(name)}/games/${encodeURIComponent(gameId)}`,
   commanderSearch: (query: string) => `/api/commanders/search?q=${encodeURIComponent(query)}`,
-  /** `claim(slug, playerId)` answers GET (`ClaimStatusResponse`) and POST (claim the name) with `CLAIM_TOKEN_HEADER`. */
-  claim: (slug: string, playerId: string) => `${API.player(slug, playerId)}/claim`,
+  /**
+   * `claim(name, playerId)` answers GET (`ClaimStatusResponse`) and POST (claim the name for the signed-in
+   * visitor) with `CLAIM_TOKEN_HEADER`, the token of a personal link. POST also accepts a pod's key in
+   * `OWNER_KEY_HEADER` in its place: whoever holds the invite link may claim an open name.
+   */
+  claim: (name: string, playerId: string) => `${API.player(name, playerId)}/claim`,
+  /** POST makes a new invite link for the pod (`InviteLinkResponse`) and stops the old one. Owner only. */
+  inviteLink: (name: string) => `${API.pod(name)}/invite-link`,
+  /**
+   * POST asks to delete the pod and archives it (`PodResponse`); DELETE cancels
+   * the deletion and answers the pod as it stands now. Owner only.
+   */
+  podDeletion: (name: string) => `${API.pod(name)}/deletion`,
   /**
    * POST makes a new personal link for a name (`ClaimLinkResponse`) and replaces any earlier link.
    * DELETE unlinks a claimed name and stops its outstanding link. Owner only.
    */
-  claimLink: (slug: string, playerId: string) => `${API.player(slug, playerId)}/claim-link`,
+  claimLink: (name: string, playerId: string) => `${API.player(name, playerId)}/claim-link`,
   /**
    * POST links a name to an account by that account's ID (`LinkPlayerByAccountIdRequest`),
    * in place of a personal link. Owner only. It answers `PlayerResponse`.
    */
-  linkAccountId: (slug: string, playerId: string) => `${API.player(slug, playerId)}/link`,
+  linkAccountId: (name: string, playerId: string) => `${API.player(name, playerId)}/link`,
   /** POST adds the signed-in visitor as an owner of the pod. Needs the owner key. */
-  attachOwner: (slug: string) => `${API.pod(slug)}/owner`,
+  attachOwner: (name: string) => `${API.pod(name)}/owner`,
   /**
-   * GET lists members; `member(slug, userId)` answers PUT (`MemberRoleRequest`) and DELETE.
+   * GET lists members; `member(name, userId)` answers PUT (`MemberRoleRequest`) and DELETE.
    * POST (`AddMemberRequest`) adds an account by its email and answers 201 with `MemberResponse`. Owner only.
    */
-  members: (slug: string) => `${API.pod(slug)}/members`,
-  member: (slug: string, userId: string) => `${API.members(slug)}/${encodeURIComponent(userId)}`,
+  members: (name: string) => `${API.pod(name)}/members`,
+  member: (name: string, userId: string) => `${API.members(name)}/${encodeURIComponent(userId)}`,
   /**
    * The signed-in visitor's profile: GET answers `MeResponse`, and PATCH
    * (`UpdateMeRequest`) saves the account's player card and answers `MeCardResponse`.
@@ -1291,19 +1444,28 @@ export const API = {
     return `/api/account-id?${params.toString()}`;
   },
   /** The pod's trophies (`PodTrophiesResponse`). */
-  trophies: (slug: string) => `${API.pod(slug)}/trophies`,
-  /** The pod leaderboard (`LeaderboardResponse`); `scope` is "all" or "season". */
-  leaderboard: (scope?: "all" | "season") => `/api/leaderboard${scope ? `?scope=${scope}` : ""}`,
+  trophies: (name: string) => `${API.pod(name)}/trophies`,
+  /**
+   * The pod leaderboard (`LeaderboardResponse`); `scope` is "all" or "season".
+   * A seasonal board counts the season a `seasonId` names, or the one running now.
+   */
+  leaderboard: (scope?: "all" | "season", seasonId?: string | null) => {
+    const params = new URLSearchParams();
+    if (scope) params.set("scope", scope);
+    if (scope === "season" && seasonId) params.set("season", seasonId);
+    const text = params.toString();
+    return `/api/leaderboard${text ? `?${text}` : ""}`;
+  },
   /** The site's administration (`AdminResponse`), for an administrator only. */
   admin: () => "/api/admin",
   /** `administrators()` answers POST (`AddAdministratorRequest`) with 201 and `AdministratorResponse`. */
   administrators: () => `${API.admin()}/administrators`,
   /** `administrator(userId)` answers DELETE, which removes the administrator. */
   administrator: (userId: string) => `${API.administrators()}/${encodeURIComponent(userId)}`,
-  /** Every pod for the administrator's search (`AdminPodsResponse`); `q` matches a pod's name or its address. */
+  /** Every pod for the administrator's search (`AdminPodsResponse`); `q` matches part of a pod's name, ignoring case. */
   adminPods: (query?: string) => `/api/admin/pods${query ? `?q=${encodeURIComponent(query)}` : ""}`,
-  /** `adminPod(slug)` answers PATCH (`SetPodHiddenRequest`) with `AdminPodResponse`. */
-  adminPod: (slug: string) => `/api/admin/pods/${encodeURIComponent(slug)}`,
+  /** `adminPod(name)` answers PATCH (`SetPodHiddenRequest`) with `AdminPodResponse`. */
+  adminPod: (name: string) => `/api/admin/pods/${encodeURIComponent(name)}`,
   /** What the whole site shares (`SiteResponse`). Public. */
   site: () => "/api/site",
   /** The site's settings for an administrator: `adminSite()` answers GET and PATCH (`UpdateSiteRequest`) with `AdminSiteResponse`. */

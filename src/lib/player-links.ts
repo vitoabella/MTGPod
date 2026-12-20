@@ -29,11 +29,11 @@ export function publicProfilePathForPlayer(
 /** Where a player's name leads from a real pod: the account's profile, or the pod's player page. */
 export function playerHrefInPod(
   players: readonly PlayerSummary[],
-  slug: string,
+  podName: string,
   playerId: string,
 ): string {
   return publicProfilePathForPlayer(players.find((player) => player.id === playerId)) ??
-    playerPagePath(slug, playerId);
+    playerPagePath(podName, playerId);
 }
 
 /** The demo pod's copy of a player's public profile, at the matching address under `/demo`. */

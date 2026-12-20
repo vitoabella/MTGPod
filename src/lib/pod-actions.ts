@@ -14,18 +14,17 @@ export const INVITE_LINK_LABEL = "Invite link";
 export const INVITE_LINK_COPIED_CARD = "Copied";
 
 /** What the strip keeps saying under its actions after a link was copied. */
-export const INVITE_LINK_COPIED_NOTICE =
-  "Link copied. It works like a password: keep it to yourself.";
+export const INVITE_LINK_COPIED_NOTICE = "Link copied. Send it to the people you play with.";
 
 /** What the strip knows about the caller. */
 export type PodActionCaller = {
   /** True for the owner key or for an account with the owner role. */
   isOwner: boolean;
-  /** True for anyone who may record games: the owner key, an owner or a recorder. */
+  /** True for anyone who may record games: either of the pod's keys, an owner or a recorder. */
   canRecord: boolean;
   /**
-   * True while this browser holds the pod's owner key. The link can only be
-   * copied from the browser that holds it.
+   * True while this browser holds one of the pod's keys. The invite link can
+   * only be rebuilt from a browser that holds a key.
    */
   holdsOwnerKey: boolean;
 };

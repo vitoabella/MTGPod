@@ -15,6 +15,7 @@ const PRIYA: PlayerSummary = {
   id: "priya",
   name: "Priya",
   commander: null,
+ decks: [],
   claimed: true,
   tagline: "Counters are a love language.",
   accent: "green",

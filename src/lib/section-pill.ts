@@ -33,22 +33,6 @@ export const PLAYER_PAGE_SECTIONS = [
 ] as const satisfies readonly PageSection[];
 
 /**
- * The sections of the pod settings, in the order they stand. The last two
- * exist only while this browser holds the pod's owner key, so the outline
- * leaves out any heading that is not on the page.
- */
-export const POD_SETTINGS_SECTIONS = [
-  { id: "details-heading", label: "Pod details" },
-  { id: "look-heading", label: "The look" },
-  { id: "players-heading", label: "Players" },
-  { id: "claims-heading", label: "Claimed names" },
-  { id: "account-heading", label: "Keep this pod safe" },
-  { id: "members-heading", label: "Members" },
-  { id: "owner-link-heading", label: "Owner link" },
-  { id: "device-heading", label: "This browser" },
-] as const satisfies readonly PageSection[];
-
-/**
  * The sections of the Admin page, in the order they stand on it. The outline
  * leaves out any heading that is not on the page.
  */

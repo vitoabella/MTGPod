@@ -142,7 +142,7 @@ async function createPod(
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      name: "Tuesday Pod",
+      name: "Tuesday_Pod#Pod",
       tagline: null,
       isPrivate: false,
       players: [
@@ -156,20 +156,20 @@ async function createPod(
   return asJson<CreatePodResponse>(response);
 }
 
-async function roster(app: ReturnType<typeof createApp>, slug: string): Promise<PlayerListResponse> {
-  const response = await app.request(`/api/pods/${slug}/players`);
+async function roster(app: ReturnType<typeof createApp>, podName: string): Promise<PlayerListResponse> {
+  const response = await app.request(`/api/pods/${encodeURIComponent(podName)}/players`);
   expect(response.status).toBe(200);
   return asJson<PlayerListResponse>(response);
 }
 
 async function claimName(
   app: ReturnType<typeof createApp>,
-  slug: string,
+  podName: string,
   playerId: string,
   ownerToken: string,
   accountId: string,
 ): Promise<void> {
-  const response = await app.request(`/api/pods/${slug}/players/${playerId}/link`, {
+  const response = await app.request(`/api/pods/${encodeURIComponent(podName)}/players/${playerId}/link`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...owner(ownerToken) },
     body: JSON.stringify({ accountId }),
@@ -179,13 +179,13 @@ async function claimName(
 
 async function saveGame(
   app: ReturnType<typeof createApp>,
-  slug: string,
+  podName: string,
   ownerToken: string,
   players: PlayerListResponse["players"],
   winnerId: string,
   playedOn = "2026-11-02",
 ): Promise<void> {
-  const response = await app.request(`/api/pods/${slug}/games`, {
+  const response = await app.request(`/api/pods/${encodeURIComponent(podName)}/games`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...owner(ownerToken) },
     body: JSON.stringify({
@@ -200,6 +200,7 @@ async function saveGame(
       oneSidedness: 3,
       notes: null,
       turnCount: 9,
+      bracket: 3,
     }),
   });
   expect(response.status).toBe(201);
@@ -217,30 +218,30 @@ describe("a public profile", () => {
   it("counts an account's games over several pods, and pod by pod", async () => {
     const { app } = setup();
 
-    const first = await createPod(app, { name: "Tuesday Pod" });
-    const second = await createPod(app, { name: "Thursday Pod", isPrivate: true });
+    const first = await createPod(app, { name: "Tuesday_Pod#Pod" });
+    const second = await createPod(app, { name: "Thursday_Pod#Pod", isPrivate: true });
 
     for (const created of [first, second]) {
-      const ana = (await roster(app, created.pod.slug)).players.find((player) => player.name === "Ana");
+      const ana = (await roster(app, created.pod.name)).players.find((player) => player.name === "Ana");
       if (!ana) throw new Error("missing Ana");
-      await claimName(app, created.pod.slug, ana.id, created.ownerToken, "Alice#the_Archivist");
+      await claimName(app, created.pod.name, ana.id, created.ownerToken, "Alice#the_Archivist");
     }
 
     // Two games in the first pod (Ana wins one) and three in the private second
     // (Ana wins two), each with the whole roster at the table.
-    const firstPlayers = (await roster(app, first.pod.slug)).players;
-    const secondPlayers = (await roster(app, second.pod.slug)).players;
+    const firstPlayers = (await roster(app, first.pod.name)).players;
+    const secondPlayers = (await roster(app, second.pod.name)).players;
     const firstAna = firstPlayers.find((player) => player.name === "Ana");
     const secondAna = secondPlayers.find((player) => player.name === "Ana");
     const firstBen = firstPlayers.find((player) => player.name === "Ben");
     const secondBen = secondPlayers.find((player) => player.name === "Ben");
     if (!firstAna || !secondAna || !firstBen || !secondBen) throw new Error("missing the roster");
 
-    await saveGame(app, first.pod.slug, first.ownerToken, firstPlayers, firstAna.id, "2026-11-02");
-    await saveGame(app, first.pod.slug, first.ownerToken, firstPlayers, firstBen.id, "2026-11-09");
-    await saveGame(app, second.pod.slug, second.ownerToken, secondPlayers, secondAna.id, "2026-11-16");
-    await saveGame(app, second.pod.slug, second.ownerToken, secondPlayers, secondAna.id, "2026-11-23");
-    await saveGame(app, second.pod.slug, second.ownerToken, secondPlayers, secondBen.id, "2026-11-30");
+    await saveGame(app, first.pod.name, first.ownerToken, firstPlayers, firstAna.id, "2026-11-02");
+    await saveGame(app, first.pod.name, first.ownerToken, firstPlayers, firstBen.id, "2026-11-09");
+    await saveGame(app, second.pod.name, second.ownerToken, secondPlayers, secondAna.id, "2026-11-16");
+    await saveGame(app, second.pod.name, second.ownerToken, secondPlayers, secondAna.id, "2026-11-23");
+    await saveGame(app, second.pod.name, second.ownerToken, secondPlayers, secondBen.id, "2026-11-30");
 
     // A saved card stands for the account on its profile.
     const card = await app.request("/api/me", {
@@ -265,7 +266,7 @@ describe("a public profile", () => {
     expect(profile.totals).toEqual({ games: 5, wins: 3, rate: 3 / 5 });
 
     // Newest pod first, each carrying the name and the record in that pod.
-    expect(profile.pods.map((entry) => entry.pod.name)).toEqual(["Thursday Pod", "Tuesday Pod"]);
+    expect(profile.pods.map((entry) => entry.pod.name)).toEqual(["Thursday_Pod#Pod", "Tuesday_Pod#Pod"]);
     expect(profile.pods[0]?.pod.isPrivate).toBe(true);
     expect(profile.pods[0]?.record).toEqual({ games: 3, wins: 2, rate: 2 / 3 });
     expect(profile.pods[1]?.record).toEqual({ games: 2, wins: 1, rate: 1 / 2 });
@@ -284,8 +285,8 @@ describe("a public profile", () => {
 
     // The trophy count is every player trophy the account's names earned.
     const trophyResponses = await Promise.all(
-      [first.pod.slug, second.pod.slug].map(async (slug) => {
-        const answer = await app.request(`/api/pods/${slug}/trophies`);
+      [first.pod.name, second.pod.name].map(async (podName) => {
+        const answer = await app.request(`/api/pods/${encodeURIComponent(podName)}/trophies`);
         expect(answer.status).toBe(200);
         return asJson<PodTrophiesResponse>(answer);
       }),
@@ -303,9 +304,9 @@ describe("a public profile", () => {
   it("matches the address ignoring case, and answers a name nobody has", async () => {
     const { app } = setup();
     const created = await createPod(app);
-    const ana = (await roster(app, created.pod.slug)).players.find((player) => player.name === "Ana");
+    const ana = (await roster(app, created.pod.name)).players.find((player) => player.name === "Ana");
     if (!ana) throw new Error("missing Ana");
-    await claimName(app, created.pod.slug, ana.id, created.ownerToken, "Alice#the_Archivist");
+    await claimName(app, created.pod.name, ana.id, created.ownerToken, "Alice#the_Archivist");
 
     const lower = await app.request("/api/u/alice/the_archivist");
     expect(lower.status).toBe(200);
@@ -354,14 +355,14 @@ describe("the extended stats on a public profile", () => {
   /** A pod where Ana is Alice's name and Ben is Bob's, with a game each of them won. */
   async function sharedPod(app: App): Promise<void> {
     const created = await createPod(app);
-    const players = (await roster(app, created.pod.slug)).players;
+    const players = (await roster(app, created.pod.name)).players;
     const ana = players.find((player) => player.name === "Ana");
     const ben = players.find((player) => player.name === "Ben");
     if (!ana || !ben) throw new Error("missing the roster");
-    await claimName(app, created.pod.slug, ana.id, created.ownerToken, "Alice#the_Archivist");
-    await claimName(app, created.pod.slug, ben.id, created.ownerToken, "Bob#goblin");
-    await saveGame(app, created.pod.slug, created.ownerToken, players, ana.id);
-    await saveGame(app, created.pod.slug, created.ownerToken, players, ben.id, "2026-11-09");
+    await claimName(app, created.pod.name, ana.id, created.ownerToken, "Alice#the_Archivist");
+    await claimName(app, created.pod.name, ben.id, created.ownerToken, "Bob#goblin");
+    await saveGame(app, created.pod.name, created.ownerToken, players, ana.id);
+    await saveGame(app, created.pod.name, created.ownerToken, players, ben.id, "2026-11-09");
   }
 
   /** The account's settings as the page sends them: all together, with the default for any the test leaves out. A test may also send what is not a setting, to see it refused. */

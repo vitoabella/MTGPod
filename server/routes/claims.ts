@@ -7,15 +7,14 @@ import {
   type ClaimStatusResponse,
   type PlayerResponse,
 } from "../../shared/api";
+import { claimLinkOpen } from "../../shared/claim-link";
 import { claimTokenMatches, generateClaimToken, hashClaimToken } from "../claim-token";
 import type { StoredPlayer } from "../store";
 import { validateLinkAccountIdInput } from "../validation";
 import {
-  accountCardsFor,
-  accountProgressFor,
-  buildPlayerSummary,
   commanderCards,
   commanderIdsInPlayers,
+  playerSummary,
 } from "../views";
 import {
   callerFor,
@@ -24,8 +23,10 @@ import {
   invalid,
   invalidClaimLink,
   isUuid,
+  notAllowed,
   notFound,
-  podForSlug,
+  notOwner,
+  podForName,
   readJson,
   requirePodOwner,
   signInRequired,
@@ -39,10 +40,12 @@ function claimTokenFrom(c: Context): string | null {
   return token.length === 0 ? null : token;
 }
 
-function hasValidClaimToken(player: StoredPlayer, token: string | null): boolean {
+/** True when the token is the name's personal link and the link is still within its minutes. */
+function hasValidClaimToken(player: StoredPlayer, token: string | null, now: Date): boolean {
   return (
     token !== null &&
     player.claimTokenHash !== null &&
+    claimLinkOpen(player.claimTokenCreatedAt, now) &&
     claimTokenMatches(token, player.claimTokenHash)
   );
 }
@@ -53,14 +56,11 @@ export function createClaimRoutes(deps: RouteDeps) {
 
   async function summaryOf(player: StoredPlayer) {
     const cards = await commanderCards(deps.commanders, commanderIdsInPlayers([player]));
-    const savedCards = await accountCardsFor(deps.store, [player]);
-    const progress = await accountProgressFor(deps.store, deps.accounts, [player]);
-    const firstPlayedOn = await deps.store.firstPlayedOnByPlayer(player.podId);
-    return buildPlayerSummary(player, cards, savedCards, progress, firstPlayedOn);
+    return playerSummary(deps.store, deps.accounts, deps.commanders, player.podId, player, cards);
   }
 
-  app.get("/pods/:slug/players/:playerId/claim", async (c) => {
-    const pod = await podForSlug(store, c.req.param("slug"));
+  app.get("/pods/:name/players/:playerId/claim", async (c) => {
+    const pod = await podForName(store, c.req.param("name"));
     if (!pod) return notFound(c);
 
     const playerId = c.req.param("playerId");
@@ -68,7 +68,7 @@ export function createClaimRoutes(deps: RouteDeps) {
     const player = await store.findPlayer(pod.id, playerId);
     if (!player) return notFound(c);
 
-    if (!hasValidClaimToken(player, claimTokenFrom(c))) return invalidClaimLink(c);
+    if (!hasValidClaimToken(player, claimTokenFrom(c), now())) return invalidClaimLink(c);
 
     const caller = await callerFor(c, pod, deps);
     const body: ClaimStatusResponse = {
@@ -79,8 +79,16 @@ export function createClaimRoutes(deps: RouteDeps) {
     return c.json(body);
   });
 
-  app.post("/pods/:slug/players/:playerId/claim", async (c) => {
-    const pod = await podForSlug(store, c.req.param("slug"));
+  /**
+   * Claims the name for the signed-in visitor. A personal link's token names
+   * the one account its maker meant; a pod's key, sent in the owner header in
+   * its place, lets anyone the creator invited claim a name that is still
+   * open. The creator's own name, marked when the pod was made, is left for
+   * the creator: only the owner key or an owner account may claim it, unless
+   * a personal link hands it to someone else.
+   */
+  app.post("/pods/:name/players/:playerId/claim", async (c) => {
+    const pod = await podForName(store, c.req.param("name"));
     if (!pod) return notFound(c);
 
     const playerId = c.req.param("playerId");
@@ -90,7 +98,16 @@ export function createClaimRoutes(deps: RouteDeps) {
 
     const caller = await callerFor(c, pod, deps);
     if (!caller.user) return signInRequired(c);
-    if (!hasValidClaimToken(player, claimTokenFrom(c))) return invalidClaimLink(c);
+    const byPersonalLink = hasValidClaimToken(player, claimTokenFrom(c), now());
+    if (!byPersonalLink) {
+      if (!caller.keyValid && caller.role === null) {
+        // No personal link, and neither a key of the pod nor a place in it.
+        return caller.keyPresent ? notOwner(c) : invalidClaimLink(c);
+      }
+      if (player.isCreator && !(caller.ownerKeyValid || caller.role === "owner")) {
+        return notAllowed(c, "This name is the pod creator's own. Only the creator can claim it.");
+      }
+    }
 
     if (player.accountId !== null) {
       if (player.accountId === caller.user.id) {
@@ -119,8 +136,8 @@ export function createClaimRoutes(deps: RouteDeps) {
    * becomes claimed by that account, and the account joins the pod as a member.
    * Owner only.
    */
-  app.post("/pods/:slug/players/:playerId/link", async (c) => {
-    const pod = await podForSlug(store, c.req.param("slug"));
+  app.post("/pods/:name/players/:playerId/link", async (c) => {
+    const pod = await podForName(store, c.req.param("name"));
     if (!pod) return notFound(c);
     const denied = requirePodOwner(c, await callerFor(c, pod, deps));
     if (denied) return denied;
@@ -161,8 +178,8 @@ export function createClaimRoutes(deps: RouteDeps) {
     return c.json(body);
   });
 
-  app.post("/pods/:slug/players/:playerId/claim-link", async (c) => {
-    const pod = await podForSlug(store, c.req.param("slug"));
+  app.post("/pods/:name/players/:playerId/claim-link", async (c) => {
+    const pod = await podForName(store, c.req.param("name"));
     if (!pod) return notFound(c);
     const denied = requirePodOwner(c, await callerFor(c, pod, deps));
     if (denied) return denied;
@@ -186,8 +203,8 @@ export function createClaimRoutes(deps: RouteDeps) {
     return c.json(body);
   });
 
-  app.delete("/pods/:slug/players/:playerId/claim-link", async (c) => {
-    const pod = await podForSlug(store, c.req.param("slug"));
+  app.delete("/pods/:name/players/:playerId/claim-link", async (c) => {
+    const pod = await podForName(store, c.req.param("name"));
     if (!pod) return notFound(c);
     const denied = requirePodOwner(c, await callerFor(c, pod, deps));
     if (denied) return denied;

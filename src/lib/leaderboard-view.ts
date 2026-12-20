@@ -12,7 +12,7 @@ import { seasonTitleForId } from "@/lib/season-look";
 export type LeaderboardScope = "all" | "season";
 
 /** The board of pods, its page and its link in the top bar are all called this. */
-export const PODS_BOARD_NAME = "Pods";
+export const PODS_BOARD_NAME = "The Best Pods";
 
 /** The API lists a pod from its fifth recorded game. */
 export const LEADERBOARD_MIN_GAMES = 5;
@@ -87,7 +87,7 @@ export function tierRanks(pods: readonly LeaderboardEntry[]): Map<string, number
         place = index + 1;
         previous = entry.points;
       }
-      ranks.set(entry.pod.slug, place);
+      ranks.set(entry.pod.name, place);
     });
   }
   return ranks;
@@ -96,20 +96,20 @@ export function tierRanks(pods: readonly LeaderboardEntry[]): Map<string, number
 /** A pod's place in its tier: its place there and how many pods the tier holds. */
 export function placeInTier(
   pods: readonly LeaderboardEntry[],
-  slug: string,
+  podName: string,
 ): { rank: number; of: number } | null {
-  const entry = pods.find((candidate) => candidate.pod.slug === slug);
+  const entry = pods.find((candidate) => candidate.pod.name === podName);
   if (!entry) return null;
-  return { rank: tierRanks(pods).get(slug) ?? 1, of: podsInTier(pods, podTierFor(entry.points).tier).length };
+  return { rank: tierRanks(pods).get(podName) ?? 1, of: podsInTier(pods, podTierFor(entry.points).tier).length };
 }
 
 /**
  * The pod that leads an account's board: the first of the account's pods, in
  * the order My profile lists them, that is on the board. Null when none is.
  */
-export function yourRankedPod(pods: readonly LeaderboardEntry[], yourSlugs: readonly string[]): LeaderboardEntry | null {
-  for (const slug of yourSlugs) {
-    const entry = pods.find((candidate) => candidate.pod.slug === slug);
+export function yourRankedPod(pods: readonly LeaderboardEntry[], yourNames: readonly string[]): LeaderboardEntry | null {
+  for (const podName of yourNames) {
+    const entry = pods.find((candidate) => candidate.pod.name === podName);
     if (entry) return entry;
   }
   return null;
@@ -121,13 +121,13 @@ export function yourRankedPod(pods: readonly LeaderboardEntry[], yourSlugs: read
  * owner is not told they are "not on the board yet", and all the others.
  */
 export function podsOffTheBoard(
-  memberships: readonly { pod: { slug: string; name: string }; hiddenFromBoard: boolean }[],
+  memberships: readonly { pod: { name: string }; hiddenFromBoard: boolean }[],
   onBoard: ReadonlySet<string>,
 ): { hidden: string[]; notYet: string[] } {
   const hidden: string[] = [];
   const notYet: string[] = [];
   for (const membership of memberships) {
-    if (onBoard.has(membership.pod.slug)) continue;
+    if (onBoard.has(membership.pod.name)) continue;
     (membership.hiddenFromBoard ? hidden : notYet).push(membership.pod.name);
   }
   return { hidden, notYet };

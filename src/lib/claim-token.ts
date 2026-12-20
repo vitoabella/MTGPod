@@ -4,15 +4,19 @@
  * the fragment is removed from the address bar, and the token is sent only in
  * the `x-claim-token` header.
  */
+import { normalizePodName, podNameFromPath, podNamePath } from "@shared/pod-name";
+
 import type { StorageLike } from "@/lib/owner-key";
 
 const STORAGE_PREFIX = "mtgpod.claim.";
 const HASH_PREFIX = "#claim=";
-const PLAYER_PATH = /^\/p\/([^/]+)\/players\/([^/]+)\/?$/;
-const CLAIM_PATH = /^\/p\/([^/]+)\/players\/([^/]+)\/claim\/?$/;
+/** A player's page in a pod, `/<pod name>/players/<player id>`, and the claim page under it. */
+const CLAIM_PATH = /^\/([^/]+)\/players\/([^/]+)\/claim\/?$/;
+const PLAYER_PATH = /^\/([^/]+)\/players\/([^/]+)\/?$/;
 
-export function claimStorageKey(slug: string, playerId: string): string {
-  return `${STORAGE_PREFIX}${slug}.${playerId}`;
+/** The storage key of a personal link's token. The pod is named in lower case, as the owner key is. */
+export function claimStorageKey(name: string, playerId: string): string {
+  return `${STORAGE_PREFIX}${normalizePodName(name)}.${playerId}`;
 }
 
 function browserSessionStorage(): StorageLike | null {
@@ -32,32 +36,36 @@ function decode(part: string): string | null {
   }
 }
 
-export function playerPagePath(slug: string, playerId: string): string {
-  return `/p/${encodeURIComponent(slug)}/players/${encodeURIComponent(playerId)}`;
+export function playerPagePath(name: string, playerId: string): string {
+  return `${podNamePath(name)}/players/${encodeURIComponent(playerId)}`;
 }
 
-export function claimPagePath(slug: string, playerId: string): string {
-  return `${playerPagePath(slug, playerId)}/claim`;
+export function claimPagePath(name: string, playerId: string): string {
+  return `${playerPagePath(name, playerId)}/claim`;
 }
 
-/** The pod and player a personal-link address points at, and whether it is the claim page. */
+/**
+ * The pod and player a personal-link address points at, and whether it is the
+ * claim page. The pod's name is the first segment of the address; an address
+ * whose first segment is not a pod name points at no personal link.
+ */
 export function claimTargetFromPath(pathname: string): {
-  slug: string;
+  name: string;
   playerId: string;
   onClaimPage: boolean;
 } | null {
   const claimMatch = CLAIM_PATH.exec(pathname);
   if (claimMatch?.[1] && claimMatch[2]) {
-    const slug = decode(claimMatch[1]);
+    const name = podNameFromPath(`/${claimMatch[1]}`);
     const playerId = decode(claimMatch[2]);
-    return slug && playerId ? { slug, playerId, onClaimPage: true } : null;
+    return name && playerId ? { name, playerId, onClaimPage: true } : null;
   }
 
   const playerMatch = PLAYER_PATH.exec(pathname);
   if (playerMatch?.[1] && playerMatch[2]) {
-    const slug = decode(playerMatch[1]);
+    const name = podNameFromPath(`/${playerMatch[1]}`);
     const playerId = decode(playerMatch[2]);
-    return slug && playerId ? { slug, playerId, onClaimPage: false } : null;
+    return name && playerId ? { name, playerId, onClaimPage: false } : null;
   }
   return null;
 }
@@ -78,13 +86,13 @@ export function readClaimToken(hash: string): string | null {
 
 /** The stored token for one pod's player, or null. */
 export function readClaimTokenForPage(
-  slug: string,
+  name: string,
   playerId: string,
   storage: StorageLike | null = browserSessionStorage(),
 ): string | null {
   if (!storage) return null;
   try {
-    const value = storage.getItem(claimStorageKey(slug, playerId));
+    const value = storage.getItem(claimStorageKey(name, playerId));
     return value && value.trim() ? value : null;
   } catch {
     return null;
@@ -92,14 +100,14 @@ export function readClaimTokenForPage(
 }
 
 export function saveClaimToken(
-  slug: string,
+  name: string,
   playerId: string,
   token: string,
   storage: StorageLike | null = browserSessionStorage(),
 ): boolean {
   if (!storage) return false;
   try {
-    storage.setItem(claimStorageKey(slug, playerId), token);
+    storage.setItem(claimStorageKey(name, playerId), token);
     return true;
   } catch {
     return false;
@@ -107,26 +115,43 @@ export function saveClaimToken(
 }
 
 export function forgetClaimToken(
-  slug: string,
+  name: string,
   playerId: string,
   storage: StorageLike | null = browserSessionStorage(),
 ): void {
   if (!storage) return;
   try {
-    storage.removeItem(claimStorageKey(slug, playerId));
+    storage.removeItem(claimStorageKey(name, playerId));
   } catch {
     // Nothing to do: the token was never readable.
   }
 }
 
+/**
+ * Carries a player's personal-link token to a pod's new name, for when the
+ * owner renames the pod. Nothing happens when the two names are the same,
+ * ignoring case, or when this tab holds no token for the player.
+ */
+export function moveClaimToken(
+  fromName: string,
+  toName: string,
+  playerId: string,
+  storage: StorageLike | null = browserSessionStorage(),
+): void {
+  if (normalizePodName(fromName) === normalizePodName(toName)) return;
+  const token = readClaimTokenForPage(fromName, playerId, storage);
+  if (token === null) return;
+  if (saveClaimToken(toName, playerId, token, storage)) forgetClaimToken(fromName, playerId, storage);
+}
+
 /** The personal link shown once by the pod settings page. */
-export function personalClaimLink(slug: string, playerId: string, token: string, origin?: string): string {
+export function personalClaimLink(name: string, playerId: string, token: string, origin?: string): string {
   const base = origin ?? (typeof window === "undefined" ? "" : window.location.origin);
-  return `${base}${playerPagePath(slug, playerId)}${HASH_PREFIX}${encodeURIComponent(token)}`;
+  return `${base}${playerPagePath(name, playerId)}${HASH_PREFIX}${encodeURIComponent(token)}`;
 }
 
 type AdoptOptions = {
-  slug: string;
+  name: string;
   playerId: string;
   hash: string;
   pathname: string;
@@ -137,7 +162,7 @@ type AdoptOptions = {
 
 /** Store the token from a claim fragment and remove the fragment from the address. */
 export function adoptClaimToken({
-  slug,
+  name,
   playerId,
   hash,
   pathname,
@@ -149,7 +174,7 @@ export function adoptClaimToken({
   if (!token) return false;
   // Keep the fragment when this browser refuses to store the token: losing both
   // copies would lose the link.
-  if (!saveClaimToken(slug, playerId, token, storage)) return false;
+  if (!saveClaimToken(name, playerId, token, storage)) return false;
   const replace =
     replaceState ?? (typeof window === "undefined" ? undefined : window.history.replaceState.bind(window.history));
   replace?.(null, "", `${pathname}${search}`);
@@ -162,7 +187,7 @@ export function adoptClaimToken({
  * page; a link already on the claim page just loses its fragment.
  */
 export function adoptClaimTokenFromLocation(): {
-  slug: string;
+  name: string;
   playerId: string;
   redirectTo: string | null;
 } | null {
@@ -171,7 +196,7 @@ export function adoptClaimTokenFromLocation(): {
   if (!target) return null;
 
   const adopted = adoptClaimToken({
-    slug: target.slug,
+    name: target.name,
     playerId: target.playerId,
     hash: window.location.hash,
     pathname: window.location.pathname,
@@ -181,8 +206,8 @@ export function adoptClaimTokenFromLocation(): {
   if (!adopted) return null;
 
   return {
-    slug: target.slug,
+    name: target.name,
     playerId: target.playerId,
-    redirectTo: target.onClaimPage ? null : claimPagePath(target.slug, target.playerId),
+    redirectTo: target.onClaimPage ? null : claimPagePath(target.name, target.playerId),
   };
 }

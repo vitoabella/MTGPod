@@ -162,7 +162,7 @@ async function createPod(
   overrides: Record<string, unknown> = {},
 ): Promise<CreatePodResponse> {
   const response = await post(app, "/api/pods", {
-    name: "History Pod",
+    name: "History_Pod#Pod",
     tagline: null,
     isPrivate: false,
     players: [
@@ -176,8 +176,8 @@ async function createPod(
   return asJson<CreatePodResponse>(response);
 }
 
-async function roster(app: ReturnType<typeof createApp>, slug: string): Promise<PlayerListResponse> {
-  const response = await request(app, `/api/pods/${slug}/players`);
+async function roster(app: ReturnType<typeof createApp>, podName: string): Promise<PlayerListResponse> {
+  const response = await request(app, `/api/pods/${encodeURIComponent(podName)}/players`);
   expect(response.status).toBe(200);
   return asJson<PlayerListResponse>(response);
 }
@@ -195,11 +195,11 @@ function seats(
 
 async function saveGame(
   app: ReturnType<typeof createApp>,
-  slug: string,
+  podName: string,
   token: string,
   body: unknown,
 ): Promise<SaveGameResponse> {
-  const response = await post(app, `/api/pods/${slug}/games`, body, owner(token));
+  const response = await post(app, `/api/pods/${encodeURIComponent(podName)}/games`, body, owner(token));
   expect(response.status).toBe(201);
   return asJson<SaveGameResponse>(response);
 }
@@ -217,9 +217,9 @@ type Seed = {
 async function seed(): Promise<Seed> {
   const { app, store } = setup();
   const created = await createPod(app);
-  const players = (await roster(app, created.pod.slug)).players;
+  const players = (await roster(app, created.pod.name)).players;
 
-  const a = await saveGame(app, created.pod.slug, created.ownerToken, {
+  const a = await saveGame(app, created.pod.name, created.ownerToken, {
     playedOn: "2026-11-02",
     winnerId: players[0]?.id,
     table: seats(players, [
@@ -234,7 +234,7 @@ async function seed(): Promise<Seed> {
     bracket: 3,
   });
 
-  const b = await saveGame(app, created.pod.slug, created.ownerToken, {
+  const b = await saveGame(app, created.pod.name, created.ownerToken, {
     playedOn: "2026-05-10",
     winnerId: players[1]?.id,
     table: seats(players, [
@@ -245,9 +245,10 @@ async function seed(): Promise<Seed> {
     oneSidedness: 1,
     notes: "mulligan story",
     turnCount: 15,
+    bracket: 2.4,
   });
 
-  const c = await saveGame(app, created.pod.slug, created.ownerToken, {
+  const c = await saveGame(app, created.pod.name, created.ownerToken, {
     playedOn: "2026-09-20",
     winnerId: players[2]?.id,
     table: seats(players, [
@@ -264,18 +265,18 @@ async function seed(): Promise<Seed> {
   return { app, store, created, players, a, b, c };
 }
 
-function historyUrl(slug: string, params: Record<string, string> = {}) {
+function historyUrl(podName: string, params: Record<string, string> = {}) {
   const query = new URLSearchParams(params).toString();
-  return `/api/pods/${slug}/games${query ? `?${query}` : ""}`;
+  return `/api/pods/${encodeURIComponent(podName)}/games${query ? `?${query}` : ""}`;
 }
 
 async function history(
   app: ReturnType<typeof createApp>,
-  slug: string,
+  podName: string,
   params: Record<string, string> = {},
   headers: Record<string, string> = {},
 ): Promise<GameRecord[]> {
-  const response = await request(app, historyUrl(slug, params), { headers });
+  const response = await request(app, historyUrl(podName, params), { headers });
   expect(response.status).toBe(200);
   return (await asJson<GameListResponse>(response)).games;
 }
@@ -351,31 +352,31 @@ const HEADER = [
 describe("game history", () => {
   it("defaults to the current season and keeps the recorded order", async () => {
     const { app, created, a, c } = await seed();
-    expect(ids(await history(app, created.pod.slug))).toEqual([c.game.id, a.game.id]);
+    expect(ids(await history(app, created.pod.name))).toEqual([c.game.id, a.game.id]);
   });
 
   it("reads all seasons and a named season", async () => {
     const { app, created, a, b, c } = await seed();
 
-    expect(ids(await history(app, created.pod.slug, { season: "all" }))).toEqual([
+    expect(ids(await history(app, created.pod.name, { season: "all" }))).toEqual([
       c.game.id,
       b.game.id,
       a.game.id,
     ]);
-    expect(ids(await history(app, created.pod.slug, { season: "2026-05" }))).toEqual([b.game.id]);
-    expect(ids(await history(app, created.pod.slug, { season: "2026-09" }))).toEqual([
+    expect(ids(await history(app, created.pod.name, { season: "2026-05" }))).toEqual([b.game.id]);
+    expect(ids(await history(app, created.pod.name, { season: "2026-09" }))).toEqual([
       c.game.id,
       a.game.id,
     ]);
 
-    const invalid = await request(app, historyUrl(created.pod.slug, { season: "2026-07" }));
+    const invalid = await request(app, historyUrl(created.pod.name, { season: "2026-07" }));
     expect(invalid.status).toBe(400);
     expect((await asJson<ApiError>(invalid)).fields).toHaveProperty("season");
   });
 
   it("searches names, commanders, stories and notes, but not flavor words", async () => {
     const { app, created, a, b, c } = await seed();
-    const search = (q: string) => history(app, created.pod.slug, { season: "all", q });
+    const search = (q: string) => history(app, created.pod.name, { season: "all", q });
 
     expect(ids(await search("atraxa"))).toEqual([c.game.id, a.game.id]);
     expect(ids(await search("KRENKO"))).toEqual([b.game.id, a.game.id]);
@@ -390,7 +391,7 @@ describe("game history", () => {
 
     const tooLong = await request(
       app,
-      historyUrl(created.pod.slug, { q: "x".repeat(LIMITS.gameSearch + 1) }),
+      historyUrl(created.pod.name, { q: "x".repeat(LIMITS.gameSearch + 1) }),
     );
     expect(tooLong.status).toBe(400);
     expect((await asJson<ApiError>(tooLong)).fields).toHaveProperty("q");
@@ -399,7 +400,7 @@ describe("game history", () => {
   it("filters by player and turn counts, and ignores the old flavor parameter", async () => {
     const { app, created, players, a, b, c } = await seed();
     const all = (params: Record<string, string>) =>
-      history(app, created.pod.slug, { season: "all", ...params });
+      history(app, created.pod.name, { season: "all", ...params });
 
     expect(ids(await all({ player: players[1]?.id ?? "" }))).toEqual([b.game.id, a.game.id]);
     expect(ids(await all({ player: "00000000-0000-4000-8000-000000000000" }))).toEqual([]);
@@ -417,16 +418,60 @@ describe("game history", () => {
       { maxTurn: "many" },
     ];
     for (const params of invalidCases) {
-      const response = await request(app, historyUrl(created.pod.slug, params));
+      const response = await request(app, historyUrl(created.pod.name, params));
       expect(response.status).toBe(400);
       expect((await asJson<ApiError>(response)).fields).toBeDefined();
     }
   });
 
+  it("filters by the winner, the commanders and the one-sidedness range", async () => {
+    const { app, created, players, a, b, c } = await seed();
+    const all = (params: Record<string, string>) =>
+      history(app, created.pod.name, { season: "all", ...params });
+
+    expect(ids(await all({ winner: players[0]?.id ?? "" }))).toEqual([a.game.id]);
+    expect(ids(await all({ winner: players[1]?.id ?? "" }))).toEqual([b.game.id]);
+    expect(ids(await all({ winner: "00000000-0000-4000-8000-000000000000" }))).toEqual([]);
+
+    // Atraxa won Ana's game; Krenko won Ben's, and sat at the table in Ana's too.
+    expect(ids(await all({ winnerCommander: atraxa.id }))).toEqual([a.game.id]);
+    expect(ids(await all({ winnerCommander: krenko.id }))).toEqual([b.game.id]);
+    expect(ids(await all({ commander: atraxa.id }))).toEqual([c.game.id, a.game.id]);
+    expect(ids(await all({ commander: krenko.id }))).toEqual([b.game.id, a.game.id]);
+    expect(ids(await all({ winner: players[0]?.id ?? "", commander: krenko.id }))).toEqual([a.game.id]);
+
+    expect(ids(await all({ minOneSidedness: "2" }))).toEqual([c.game.id, a.game.id]);
+    expect(ids(await all({ maxOneSidedness: "2" }))).toEqual([b.game.id, a.game.id]);
+    expect(ids(await all({ minOneSidedness: "3" }))).toEqual([c.game.id]);
+    expect(ids(await all({ minOneSidedness: "1", maxOneSidedness: "1" }))).toEqual([b.game.id]);
+
+    const outOfRange: Record<string, string>[] = [
+      { minOneSidedness: "0" },
+      { maxOneSidedness: "6" },
+      { minOneSidedness: "1.5" },
+    ];
+    for (const params of outOfRange) {
+      const response = await request(app, historyUrl(created.pod.name, params));
+      expect(response.status).toBe(400);
+      expect((await asJson<ApiError>(response)).fields).toBeDefined();
+    }
+  });
+
+  it("lists every commander the pod has played for the filters, whatever season is shown", async () => {
+    const { app, created } = await seed();
+
+    // Only Ben's game was played in May–August, but the filters still offer Atraxa.
+    const response = await request(app, historyUrl(created.pod.name, { season: "2026-05" }));
+    expect(response.status).toBe(200);
+    const body = await asJson<GameListResponse>(response);
+    expect(body.games).toHaveLength(1);
+    expect(body.commanders.map((card) => card.id)).toEqual([atraxa.id, krenko.id]);
+  });
+
   it("sorts every way", async () => {
     const { app, created, a, b, c } = await seed();
     const sorted = async (sort: string) =>
-      ids(await history(app, created.pod.slug, { season: "all", sort }));
+      ids(await history(app, created.pod.name, { season: "all", sort }));
 
     expect(await sorted("newest")).toEqual([a.game.id, c.game.id, b.game.id]);
     expect(await sorted("oldest")).toEqual([b.game.id, c.game.id, a.game.id]);
@@ -435,7 +480,7 @@ describe("game history", () => {
     expect(await sorted("closest")).toEqual([b.game.id, a.game.id, c.game.id]);
     expect(await sorted("wildest")).toEqual([c.game.id, a.game.id, b.game.id]);
 
-    const invalid = await request(app, historyUrl(created.pod.slug, { sort: "random" }));
+    const invalid = await request(app, historyUrl(created.pod.name, { sort: "random" }));
     expect(invalid.status).toBe(400);
     expect((await asJson<ApiError>(invalid)).fields).toHaveProperty("sort");
   });
@@ -443,8 +488,8 @@ describe("game history", () => {
   it("keeps a private pod's games for its owner and members", async () => {
     const { app } = setup();
     const created = await createPod(app, { isPrivate: true });
-    const players = (await roster(app, created.pod.slug)).players;
-    await saveGame(app, created.pod.slug, created.ownerToken, {
+    const players = (await roster(app, created.pod.name)).players;
+    await saveGame(app, created.pod.name, created.ownerToken, {
       playedOn: "2026-11-02",
       winnerId: players[0]?.id,
       table: seats(players, [
@@ -452,16 +497,17 @@ describe("game history", () => {
         { player: 1, commander: null },
       ]),
       howWon: null,
-      oneSidedness: null,
+      oneSidedness: 3,
       notes: null,
       turnCount: 8,
+      bracket: 3,
     });
 
-    const stranger = await request(app, historyUrl(created.pod.slug, { season: "all" }));
+    const stranger = await request(app, historyUrl(created.pod.name, { season: "all" }));
     expect(stranger.status).toBe(403);
     expect((await asJson<ApiError>(stranger)).code).toBe("private_games");
 
-    const ownerView = await request(app, historyUrl(created.pod.slug, { season: "all" }), {
+    const ownerView = await request(app, historyUrl(created.pod.name, { season: "all" }), {
       headers: owner(created.ownerToken),
     });
     expect(ownerView.status).toBe(200);
@@ -471,19 +517,19 @@ describe("game history", () => {
     if (!ben) throw new Error("missing Ben");
     const link = await post(
       app,
-      `/api/pods/${created.pod.slug}/players/${ben.id}/claim-link`,
+      `/api/pods/${encodeURIComponent(created.pod.name)}/players/${ben.id}/claim-link`,
       {},
       owner(created.ownerToken),
     );
     const token = (await asJson<{ claimToken: string }>(link)).claimToken;
     await post(
       app,
-      `/api/pods/${created.pod.slug}/players/${ben.id}/claim`,
+      `/api/pods/${encodeURIComponent(created.pod.name)}/players/${ben.id}/claim`,
       {},
       { ...asUser("bob"), "x-claim-token": token },
     );
 
-    const memberView = await request(app, historyUrl(created.pod.slug, { season: "all" }), {
+    const memberView = await request(app, historyUrl(created.pod.name, { season: "all" }), {
       headers: asUser("bob"),
     });
     expect(memberView.status).toBe(200);
@@ -493,7 +539,7 @@ describe("game history", () => {
 describe("the CSV export", () => {
   it("writes the header, every season, oldest first and the asked columns", async () => {
     const { app, store, created, a, b, c } = await seed();
-    const pod = await store.findPodBySlug(created.pod.slug);
+    const pod = await store.findPodByName(created.pod.name);
     if (!pod) throw new Error("missing pod");
 
     // A high step, to show the trophy name with its step.
@@ -509,14 +555,14 @@ describe("the CSV export", () => {
       fromArchive: false,
     });
 
-    const response = await request(app, `/api/pods/${created.pod.slug}/export.csv`, {
+    const response = await request(app, `/api/pods/${encodeURIComponent(created.pod.name)}/export.csv`, {
       headers: owner(created.ownerToken),
     });
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toContain("text/csv");
     expect(response.headers.get("content-type")).toContain("charset=utf-8");
     expect(response.headers.get("content-disposition")).toContain("attachment");
-    expect(response.headers.get("content-disposition")).toContain(`${created.pod.slug}-games.csv`);
+    expect(response.headers.get("content-disposition")).toContain(`${created.pod.name}-games.csv`);
 
     const bytes = new Uint8Array(await response.arrayBuffer());
     expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
@@ -531,8 +577,8 @@ describe("the CSV export", () => {
     expect(bRow?.[0]).toBe(b.game.id);
     expect(bRow?.[2]).toBe("May–Aug 2026");
     expect(bRow?.[3]).toBe("15");
-    // A game recorded without a bracket leaves the column empty.
-    expect(bRow?.[4]).toBe("");
+    // A bracket between the whole ones is written with its tenth.
+    expect(bRow?.[4]).toBe("2.4");
     expect(bRow?.[5]).toBe("Ben");
     expect(bRow?.[6]).toBe("Ana | Ben");
     expect(bRow?.[7]).toBe("Ben: Krenko, Mob Boss");
@@ -572,6 +618,7 @@ describe("the CSV export", () => {
         commanderCardId: null,
         accountId: null,
         claimedAt: null,
+        isCreator: false,
         points: 0,
         claimTokenHash: null,
         claimTokenCreatedAt: null,
@@ -586,6 +633,7 @@ describe("the CSV export", () => {
         commanderCardId: null,
         accountId: null,
         claimedAt: null,
+        isCreator: false,
         points: 0,
         claimTokenHash: null,
         claimTokenCreatedAt: null,
@@ -641,9 +689,9 @@ describe("the CSV export", () => {
         { name: "Cyd", commanderCardId: null },
       ],
     });
-    const players = (await roster(app, created.pod.slug)).players;
+    const players = (await roster(app, created.pod.name)).players;
 
-    await saveGame(app, created.pod.slug, created.ownerToken, {
+    await saveGame(app, created.pod.name, created.ownerToken, {
       playedOn: "2026-11-02",
       winnerId: players[0]?.id,
       table: seats(players, [
@@ -652,11 +700,12 @@ describe("the CSV export", () => {
         { player: 2, commander: null },
       ]),
       howWon: "@mention",
-      oneSidedness: null,
+      oneSidedness: 3,
       notes: "+plus",
       turnCount: 8,
+      bracket: 3,
     });
-    await saveGame(app, created.pod.slug, created.ownerToken, {
+    await saveGame(app, created.pod.name, created.ownerToken, {
       playedOn: "2026-11-03",
       winnerId: players[1]?.id,
       table: seats(players, [
@@ -664,12 +713,13 @@ describe("the CSV export", () => {
         { player: 1, commander: null },
       ]),
       howWon: "=formula",
-      oneSidedness: null,
+      oneSidedness: 3,
       notes: '-minus, "quoted"\nsecond line',
       turnCount: 9,
+      bracket: 3,
     });
 
-    const response = await request(app, `/api/pods/${created.pod.slug}/export.csv`, {
+    const response = await request(app, `/api/pods/${encodeURIComponent(created.pod.name)}/export.csv`, {
       headers: owner(created.ownerToken),
     });
     expect(response.status).toBe(200);
@@ -694,7 +744,7 @@ describe("the CSV export", () => {
   it("lets the owner key, owners and recorders export, and refuses others", async () => {
     const { app } = setup();
     const created = await createPod(app);
-    const exportUrl = `/api/pods/${created.pod.slug}/export.csv`;
+    const exportUrl = `/api/pods/${encodeURIComponent(created.pod.name)}/export.csv`;
 
     const byKey = await request(app, exportUrl, { headers: owner(created.ownerToken) });
     expect(byKey.status).toBe(200);
@@ -707,7 +757,7 @@ describe("the CSV export", () => {
     expect(wrongKey.status).toBe(403);
     expect((await asJson<ApiError>(wrongKey)).code).toBe("not_owner");
 
-    const membersUrl = `/api/pods/${created.pod.slug}/members`;
+    const membersUrl = `/api/pods/${encodeURIComponent(created.pod.name)}/members`;
     await post(app, membersUrl, { email: USERS.bob.email, role: "recorder" }, owner(created.ownerToken));
     await post(app, membersUrl, { email: USERS.cara.email, role: "member" }, owner(created.ownerToken));
 

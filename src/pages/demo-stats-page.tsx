@@ -3,20 +3,19 @@ import { Link } from "react-router";
 
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { PodStatisticsView } from "@/components/statistics-view";
-import { NAV_LINK, SiteFooter, SiteHeader } from "@/components/site-header";
+import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
 import { DEMO_GAMES, DEMO_PLAYERS, DEMO_POD } from "@/lib/demo";
 import { demoPlayerHref } from "@/lib/player-links";
 import { podSkinOf, podSkinStyle } from "@/lib/pod-skin";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { computePodStatistics } from "@shared/stats";
-import { STANDINGS_NAME } from "@/lib/standings-view";
 
 const DEMO_SKIN = podSkinOf(DEMO_POD);
 
 /** The demo pod's statistics page: the same screen over its own sample games. */
 export function DemoStatsPage() {
-  useDocumentTitle("Thursday Night Pod statistics · demo · MTGPod");
+  useDocumentTitle(`${DEMO_POD.name} statistics · demo · MTGPod`);
 
   const statistics = useMemo(
     () => computePodStatistics({ players: DEMO_PLAYERS, games: DEMO_GAMES, includeNights: true }),
@@ -27,19 +26,6 @@ export function DemoStatsPage() {
     <div className="flex min-h-dvh flex-col bg-background text-foreground" style={podSkinStyle(DEMO_SKIN)}>
       <SiteHeader
         account={false}
-        nav={
-          <>
-            <Link to="/demo#standings" className={NAV_LINK}>
-              {STANDINGS_NAME}
-            </Link>
-            <Link to="/demo#games" className={NAV_LINK}>
-              Games
-            </Link>
-            <Link to="/demo#trophies" className={NAV_LINK}>
-              Trophies
-            </Link>
-          </>
-        }
         action={
           <Button variant="pixel-outline" size="lg" className="h-11 px-3 md:h-10" asChild>
             <Link to="/demo">Open the pod</Link>
@@ -69,7 +55,7 @@ export function DemoStatsPage() {
 
       <SiteFooter>
         <p>
-          Sample data: {DEMO_GAMES.length} made-up games for Thursday Night Pod. Nothing here is saved, and every figure
+          Sample data: {DEMO_GAMES.length} made-up games for {DEMO_POD.name}. Nothing here is saved, and every figure
           comes from the same rules a real pod uses.
         </p>
       </SiteFooter>

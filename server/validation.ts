@@ -31,6 +31,7 @@ import {
   hashtagProblem,
 } from "../shared/account-name";
 import { cleanBracket, isBracket } from "../shared/bracket";
+import { podNameForStorage, typedPodNameProblem } from "../shared/pod-name";
 import { isIsoDate } from "../shared/season";
 import { SITE_CHOICE_LISTS, SWITCHABLE_TROPHIES, type SiteSwitches } from "../shared/site";
 import { timeZoneFrom } from "../shared/time-zone";
@@ -52,6 +53,8 @@ export type PodDraft = {
   tagline: string | null;
   isPrivate: boolean;
   players: PlayerDraft[];
+  /** The place in `players` of the name the creator claims as their own, or null for none. */
+  claimedPlayerIndex: number | null;
 };
 
 export type GameDraft = {
@@ -59,11 +62,12 @@ export type GameDraft = {
   winnerId: string;
   table: { playerId: string; commanderCardId: string | null; turnOneSolRing: boolean }[];
   howWon: string | null;
-  oneSidedness: number | null;
+  /** How one-sided the game was, from ONE_SIDEDNESS_MIN to ONE_SIDEDNESS_MAX. */
+  oneSidedness: number;
   notes: string | null;
   turnCount: number;
-  /** The bracket the table played at, or null when it was left out. */
-  bracket: number | null;
+  /** The bracket the table played at, from LIMITS.bracketMin to LIMITS.bracketMax in tenths. */
+  bracket: number;
 };
 
 export type CreatePlayerDraft = {
@@ -244,17 +248,27 @@ function validatePlayerList(value: unknown): { players: PlayerDraft[]; fields: F
   return { players, fields };
 }
 
+/** The pod's name in a request body: trimmed, with its spaces kept as underscores, or a problem under `name`. */
+function podNameField(value: unknown, fields: FieldErrors): string | null {
+  const typed = text(value);
+  if (typed === null || typed.length === 0) {
+    fields.name = "Give the pod a name.";
+    return null;
+  }
+  // The rules are the shared ones in shared/pod-name.ts, the same helper the web app uses.
+  const problem = typedPodNameProblem(typed);
+  if (problem) {
+    fields.name = problem;
+    return null;
+  }
+  return podNameForStorage(typed);
+}
+
 export function validatePodInput(body: unknown): Validation<PodDraft> {
   if (!isRecord(body)) return { ok: false, fields: { body: "Send a JSON object." } };
 
   const fields: FieldErrors = {};
-
-  const name = text(body.name);
-  if (name === null || name.length === 0) {
-    fields.name = "Give the pod a name.";
-  } else if (name.length > LIMITS.podName) {
-    fields.name = `Use at most ${LIMITS.podName} characters.`;
-  }
+  const name = podNameField(body.name, fields);
 
   let tagline: string | null = null;
   if (body.tagline !== undefined && body.tagline !== null) {
@@ -274,11 +288,22 @@ export function validatePodInput(body: unknown): Validation<PodDraft> {
   const playerList = validatePlayerList(body.players);
   Object.assign(fields, playerList.fields);
 
+  // The creator may claim one roster name as their own: its place in the list, or nothing.
+  let claimedPlayerIndex: number | null = null;
+  if (body.claimedPlayerIndex !== undefined && body.claimedPlayerIndex !== null) {
+    const index = body.claimedPlayerIndex;
+    if (typeof index !== "number" || !Number.isInteger(index) || index < 0 || index >= playerList.players.length) {
+      fields.claimedPlayerIndex = "Name one of the pod's players by its place in the list, or send null.";
+    } else {
+      claimedPlayerIndex = index;
+    }
+  }
+
   if (Object.keys(fields).length > 0 || name === null || typeof isPrivate !== "boolean") {
     return { ok: false, fields };
   }
 
-  return { ok: true, value: { name, tagline, isPrivate, players: playerList.players } };
+  return { ok: true, value: { name, tagline, isPrivate, players: playerList.players, claimedPlayerIndex } };
 }
 
 export function validateGameInput(
@@ -352,19 +377,19 @@ export function validateGameInput(
   const howWon = optionalText(body.howWon, "howWon", LIMITS.howWon, fields);
   const notes = optionalText(body.notes, "notes", LIMITS.notes, fields);
 
-  let oneSidedness: number | null = null;
-  if (body.oneSidedness !== undefined && body.oneSidedness !== null) {
-    const value = body.oneSidedness;
-    if (
-      typeof value === "number" &&
-      Number.isInteger(value) &&
-      value >= ONE_SIDEDNESS_MIN &&
-      value <= ONE_SIDEDNESS_MAX
-    ) {
-      oneSidedness = value;
-    } else {
-      fields.oneSidedness = `Use a whole number from ${ONE_SIDEDNESS_MIN} to ${ONE_SIDEDNESS_MAX}, or null.`;
-    }
+  // How one-sided the game was and the bracket are both asked of every game
+  // recorded now; only games saved before they were asked stand without them.
+  let oneSidedness = 0;
+  const score = body.oneSidedness;
+  if (
+    typeof score === "number" &&
+    Number.isInteger(score) &&
+    score >= ONE_SIDEDNESS_MIN &&
+    score <= ONE_SIDEDNESS_MAX
+  ) {
+    oneSidedness = score;
+  } else {
+    fields.oneSidedness = `Use a whole number from ${ONE_SIDEDNESS_MIN} to ${ONE_SIDEDNESS_MAX}.`;
   }
 
   let turnCount: number | null = null;
@@ -380,14 +405,11 @@ export function validateGameInput(
     fields.turnCount = `Use a whole number from ${LIMITS.turnCountMin} to ${LIMITS.turnCountMax}.`;
   }
 
-  // The bracket is optional: leaving it out or sending null keeps it empty.
-  let bracket: number | null = null;
-  if (body.bracket !== undefined && body.bracket !== null) {
-    if (isBracket(body.bracket)) {
-      bracket = cleanBracket(body.bracket);
-    } else {
-      fields.bracket = `Use a number from ${LIMITS.bracketMin} to ${LIMITS.bracketMax} in steps of ${LIMITS.bracketStep}, or null.`;
-    }
+  let bracket = 0;
+  if (isBracket(body.bracket)) {
+    bracket = cleanBracket(body.bracket);
+  } else {
+    fields.bracket = `Use a number from ${LIMITS.bracketMin} to ${LIMITS.bracketMax} in steps of ${LIMITS.bracketStep}.`;
   }
 
   if (Object.keys(fields).length > 0 || playedOn === null || turnCount === null) {
@@ -507,6 +529,57 @@ export function validateUpdatePlayerInput(body: unknown): Validation<UpdatePlaye
   return { ok: true, value };
 }
 
+export type SaveDeckDraft = {
+  commanderCardId: string;
+  nickname: string | null;
+};
+
+/**
+ * A SaveDeckRequest: a commander the pod knows, and the nickname the player
+ * gave the deck, if any. A nickname that is blank once trimmed is kept as
+ * none, so two spellings of "no nickname" do not make two decks.
+ */
+export function validateSaveDeckInput(body: unknown): Validation<SaveDeckDraft> {
+  if (!isRecord(body)) return { ok: false, fields: { body: "Send a JSON object." } };
+
+  const fields: FieldErrors = {};
+  const commanderCardId = commanderId(body.commanderCardId, "commanderCardId", fields);
+  const nickname = deckNickname(body.nickname, fields);
+
+  // A deck is built around a commander: unlike a roster name's usual commander, it cannot be left without one.
+  if (commanderCardId === null && fields.commanderCardId === undefined) {
+    fields.commanderCardId = "Choose the deck's commander.";
+  }
+  if (Object.keys(fields).length > 0 || commanderCardId === null) return { ok: false, fields };
+  return { ok: true, value: { commanderCardId, nickname } };
+}
+
+/** An UpdateDeckRequest: the deck's nickname, or null to leave it nameless. */
+export function validateUpdateDeckInput(body: unknown): Validation<{ nickname: string | null }> {
+  if (!isRecord(body)) return { ok: false, fields: { body: "Send a JSON object." } };
+
+  const fields: FieldErrors = {};
+  const nickname = deckNickname(body.nickname, fields);
+
+  if (Object.keys(fields).length > 0) return { ok: false, fields };
+  return { ok: true, value: { nickname } };
+}
+
+/** The nickname of a deck as it is kept: trimmed, or null when none was given. */
+function deckNickname(value: unknown, fields: FieldErrors): string | null {
+  if (value === undefined || value === null) return null;
+  const typed = text(value);
+  if (typed === null) {
+    fields.nickname = "Use text or null.";
+    return null;
+  }
+  if (typed.length > LIMITS.deckNickname) {
+    fields.nickname = `Use at most ${LIMITS.deckNickname} characters.`;
+    return null;
+  }
+  return typed.length === 0 ? null : typed;
+}
+
 export function validatePodUpdateInput(body: unknown): Validation<PodUpdateDraft> {
   if (!isRecord(body)) return { ok: false, fields: { body: "Send a JSON object." } };
 
@@ -514,14 +587,8 @@ export function validatePodUpdateInput(body: unknown): Validation<PodUpdateDraft
   const value: PodUpdateDraft = {};
 
   if (body.name !== undefined) {
-    const name = text(body.name);
-    if (name === null || name.length === 0) {
-      fields.name = "Give the pod a name.";
-    } else if (name.length > LIMITS.podName) {
-      fields.name = `Use at most ${LIMITS.podName} characters.`;
-    } else {
-      value.name = name;
-    }
+    const name = podNameField(body.name, fields);
+    if (name !== null) value.name = name;
   }
 
   if (body.tagline !== undefined) {

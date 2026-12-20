@@ -37,15 +37,10 @@ function snapshot() {
   return state;
 }
 
-/**
- * Asks for the account's profile, once. A caller while the request is in
- * flight shares it, and a later caller gets the answer already kept. After a
- * refusal the next call tries again.
- */
-export function loadAccountSummary(): Promise<MeResponse | null> {
-  if (state.status === "ready") return Promise.resolve(state.profile);
+/** Asks the API for the account's profile and keeps the answer, while any request already on its way is shared. */
+function requestAccountSummary(): Promise<MeResponse | null> {
   if (inFlight) return inFlight;
-
+  // The profile kept so far stays on screen until the new one arrives.
   publish({ status: "loading", profile: state.profile });
   inFlight = api
     .getMe()
@@ -61,6 +56,26 @@ export function loadAccountSummary(): Promise<MeResponse | null> {
       inFlight = null;
     });
   return inFlight;
+}
+
+/**
+ * Asks for the account's profile, once. A caller while the request is in
+ * flight shares it, and a later caller gets the answer already kept. After a
+ * refusal the next call tries again.
+ */
+export function loadAccountSummary(): Promise<MeResponse | null> {
+  if (state.status === "ready") return Promise.resolve(state.profile);
+  return requestAccountSummary();
+}
+
+/**
+ * Asks for the account's profile again, for when something has changed it:
+ * a pod the account has just made, or a name it has just claimed. A corner
+ * that never asked, because nobody is signed in, asks nothing now either.
+ */
+export function refreshAccountSummary(): Promise<MeResponse | null> {
+  if (state.status === "idle") return Promise.resolve(null);
+  return requestAccountSummary();
 }
 
 /** Keeps the header's avatar in step after My profile saves a new card. */

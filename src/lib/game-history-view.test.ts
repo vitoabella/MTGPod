@@ -31,8 +31,13 @@ function filled(): HistoryChoices {
     season: { kind: "all" },
     query: "poison counters",
     playerId: "p-priya",
+    winnerId: "p-sam",
+    winnerCommanderId: "card-krenko",
+    commanderId: "card-atraxa",
     minTurn: 3,
     maxTurn: 9,
+    minOneSidedness: 2,
+    maxOneSidedness: 4,
     sort: "wildest",
   };
 }
@@ -69,6 +74,35 @@ describe("history choices in the address", () => {
     expect(choices.maxTurn).toBeNull();
   });
 
+  it("reads the winner, the commanders and the one-sidedness range, and ignores a score outside 1 to 5", () => {
+    const choices = readHistoryChoices(
+      new URLSearchParams("winner=p-sam&winnerCommander=card-krenko&commander=card-atraxa&minOneSidedness=2&maxOneSidedness=4"),
+      SEASONS,
+    );
+    expect(choices).toMatchObject({
+      winnerId: "p-sam",
+      winnerCommanderId: "card-krenko",
+      commanderId: "card-atraxa",
+      minOneSidedness: 2,
+      maxOneSidedness: 4,
+    });
+    expect(
+      readHistoryChoices(new URLSearchParams("minOneSidedness=0&maxOneSidedness=6&winner="), SEASONS),
+    ).toMatchObject({ minOneSidedness: null, maxOneSidedness: null, winnerId: null });
+  });
+
+  it("keeps the winner, the commanders and the one-sidedness range in the address", () => {
+    const written = writeHistoryChoices(new URLSearchParams(), {
+      ...DEFAULT_HISTORY_CHOICES,
+      winnerId: "p-sam",
+      commanderId: "card-krenko",
+      maxOneSidedness: 3,
+    });
+    expect(written.toString()).toBe("winner=p-sam&commander=card-krenko&maxOneSidedness=3");
+    // Clearing a choice takes its parameter out again.
+    expect(writeHistoryChoices(written, DEFAULT_HISTORY_CHOICES).toString()).toBe("");
+  });
+
   it("drops an old link's flavor parameter from the address", () => {
     const written = writeHistoryChoices(new URLSearchParams("flavor=One-sided%20win"), DEFAULT_HISTORY_CHOICES);
     expect(written.toString()).toBe("");
@@ -84,6 +118,10 @@ describe("history choices in the address", () => {
     expect(hasHistoryChoices({ ...DEFAULT_HISTORY_CHOICES, query: "  " })).toBe(false);
     expect(hasHistoryChoices({ ...DEFAULT_HISTORY_CHOICES, query: "sol ring" })).toBe(true);
     expect(hasHistoryChoices({ ...DEFAULT_HISTORY_CHOICES, playerId: "sam" })).toBe(true);
+    expect(hasHistoryChoices({ ...DEFAULT_HISTORY_CHOICES, winnerId: "sam" })).toBe(true);
+    expect(hasHistoryChoices({ ...DEFAULT_HISTORY_CHOICES, winnerCommanderId: "krenko" })).toBe(true);
+    expect(hasHistoryChoices({ ...DEFAULT_HISTORY_CHOICES, commanderId: "krenko" })).toBe(true);
+    expect(hasHistoryChoices({ ...DEFAULT_HISTORY_CHOICES, maxOneSidedness: 3 })).toBe(true);
     expect(hasHistoryChoices({ ...DEFAULT_HISTORY_CHOICES, sort: "oldest" })).toBe(true);
   });
 
@@ -158,8 +196,13 @@ describe("turning choices into requests", () => {
       seasonId: null,
       query: "poison counters",
       playerId: "p-priya",
+      winnerId: "p-sam",
+      winnerCommanderId: "card-krenko",
+      commanderId: "card-atraxa",
       minTurn: 3,
       maxTurn: 9,
+      minOneSidedness: 2,
+      maxOneSidedness: 4,
     });
     expect(toGameFilter({ ...DEFAULT_HISTORY_CHOICES }, "2026-09").seasonId).toBe("2026-09");
   });
@@ -169,8 +212,13 @@ describe("turning choices into requests", () => {
       season: null,
       q: "poison counters",
       playerId: "p-priya",
+      winnerId: "p-sam",
+      winnerCommanderId: "card-krenko",
+      commanderId: "card-atraxa",
       minTurn: 3,
       maxTurn: 9,
+      minOneSidedness: 2,
+      maxOneSidedness: 4,
       sort: "wildest",
     });
 
@@ -178,8 +226,13 @@ describe("turning choices into requests", () => {
       season: "2026-05",
       q: undefined,
       playerId: undefined,
+      winnerId: undefined,
+      winnerCommanderId: undefined,
+      commanderId: undefined,
       minTurn: undefined,
       maxTurn: undefined,
+      minOneSidedness: undefined,
+      maxOneSidedness: undefined,
       sort: "newest",
     });
   });
@@ -189,6 +242,7 @@ const SAM: PlayerSummary = {
   id: "sam",
   name: "Sam",
   commander: null,
+ decks: [],
   claimed: false,
   tagline: null,
   accent: null,
@@ -200,6 +254,7 @@ const ALEX: PlayerSummary = {
   id: "alex",
   name: "Alex",
   commander: null,
+ decks: [],
   claimed: false,
   tagline: null,
   accent: null,

@@ -1,18 +1,24 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 
-import type { CommanderCard, PlayerListResponse, PlayerResponse, PlayerStatsResponse } from "../../shared/api";
+import type { PlayerListResponse, PlayerResponse, PlayerStatsResponse } from "../../shared/api";
+import { LIMITS } from "../../shared/api";
 import { computePlayerOverview } from "../../shared/stats";
 import {
-  accountCardsFor,
-  accountProgressFor,
   buildGameRecord,
-  buildPlayerSummary,
   commanderCards,
   commanderIdsInGames,
   commanderIdsInPlayers,
+  playerSummary,
+  rosterSummaries,
 } from "../views";
-import { PlayerNameConflictError } from "../store";
-import { validateCreatePlayerInput, validateUpdatePlayerInput, isRecord } from "../validation";
+import { DeckConflictError, PlayerNameConflictError, type StoredPlayer } from "../store";
+import {
+  isRecord,
+  validateCreatePlayerInput,
+  validateSaveDeckInput,
+  validateUpdateDeckInput,
+  validateUpdatePlayerInput,
+} from "../validation";
 import {
   callerFor,
   commanderFailure,
@@ -20,34 +26,49 @@ import {
   invalid,
   isUuid,
   notFound,
-  podForSlug,
+  podForName,
   readJson,
   requireRecord,
   unofferedFields,
+  type Caller,
   type RouteDeps,
 } from "./support";
 
 export function createPlayerRoutes(deps: RouteDeps) {
   const app = new Hono();
-  const { store, commanders } = deps;
+  const { store, commanders, now } = deps;
 
-  app.get("/pods/:slug/players", async (c) => {
-    const pod = await podForSlug(store, c.req.param("slug"));
+  /** One roster name with everything it carries, for an answer that changes it. */
+  async function summaryOf(player: StoredPlayer) {
+    const cards = await commanderCards(deps.commanders, commanderIdsInPlayers([player]));
+    return playerSummary(store, deps.accounts, deps.commanders, player.podId, player, cards);
+  }
+
+  /**
+   * The decks of a name may be kept by whoever may record, as its usual
+   * commander is, and by the account that claimed the name, as its own line
+   * and accent are. Anyone else is refused as a recording stranger would be.
+   */
+  function requireDeckKeeper(c: Context, caller: Caller, playerId: string): Response | null {
+    const mayRecord = caller.keyValid || caller.role === "owner" || caller.role === "recorder";
+    const claimedSelf = caller.user !== null && caller.playerId === playerId;
+    return mayRecord || claimedSelf ? null : requireRecord(c, caller);
+  }
+
+  app.get("/pods/:name/players", async (c) => {
+    const pod = await podForName(store, c.req.param("name"));
     if (!pod) return notFound(c);
 
     const roster = await store.listPlayers(pod.id);
     const cards = await commanderCards(deps.commanders, commanderIdsInPlayers(roster));
-    const savedCards = await accountCardsFor(store, roster);
-    const progress = await accountProgressFor(store, deps.accounts, roster);
-    const firstPlayedOn = await store.firstPlayedOnByPlayer(pod.id);
     const body: PlayerListResponse = {
-      players: roster.map((player) => buildPlayerSummary(player, cards, savedCards, progress, firstPlayedOn)),
+      players: await rosterSummaries(store, deps.accounts, deps.commanders, pod.id, roster, cards),
     };
     return c.json(body);
   });
 
-  app.get("/pods/:slug/players/:playerId/stats", async (c) => {
-    const pod = await podForSlug(store, c.req.param("slug"));
+  app.get("/pods/:name/players/:playerId/stats", async (c) => {
+    const pod = await podForName(store, c.req.param("name"));
     if (!pod) return notFound(c);
 
     const playerId = c.req.param("playerId");
@@ -61,11 +82,8 @@ export function createPlayerRoutes(deps: RouteDeps) {
       ...commanderIdsInPlayers(roster),
       ...commanderIdsInGames(games),
     ]);
-    const savedCards = await accountCardsFor(store, roster);
-    const progress = await accountProgressFor(store, deps.accounts, roster);
-    const firstPlayedOn = await store.firstPlayedOnByPlayer(pod.id);
 
-    const players = roster.map((entry) => buildPlayerSummary(entry, cards, savedCards, progress, firstPlayedOn));
+    const players = await rosterSummaries(store, deps.accounts, deps.commanders, pod.id, roster, cards);
     const records = games.map((game) => buildGameRecord(game, cards));
     const summary = players.find((entry) => entry.id === player.id);
     if (!summary) return notFound(c);
@@ -77,8 +95,8 @@ export function createPlayerRoutes(deps: RouteDeps) {
     return c.json(body);
   });
 
-  app.post("/pods/:slug/players", async (c) => {
-    const pod = await podForSlug(store, c.req.param("slug"));
+  app.post("/pods/:name/players", async (c) => {
+    const pod = await podForName(store, c.req.param("name"));
     if (!pod) return notFound(c);
     const denied = requireRecord(c, await callerFor(c, pod, deps));
     if (denied) return denied;
@@ -86,10 +104,10 @@ export function createPlayerRoutes(deps: RouteDeps) {
     const draft = validateCreatePlayerInput(await readJson(c));
     if (!draft.ok) return invalid(c, draft.fields);
 
-    let resolved: Map<string, CommanderCard> = new Map();
+    // The commander is looked up now, so a card Scryfall does not know is refused by name.
     if (draft.value.commanderCardId !== null) {
       try {
-        resolved = await commanders.resolve([draft.value.commanderCardId]);
+        await commanders.resolve([draft.value.commanderCardId]);
       } catch (error) {
         const answer = commanderFailure(c, error, () => "commanderCardId");
         if (answer) return answer;
@@ -107,12 +125,12 @@ export function createPlayerRoutes(deps: RouteDeps) {
       throw error;
     }
 
-    const body: PlayerResponse = { player: buildPlayerSummary(player, resolved) };
+    const body: PlayerResponse = { player: await summaryOf(player) };
     return c.json(body, 201);
   });
 
-  app.patch("/pods/:slug/players/:playerId", async (c) => {
-    const pod = await podForSlug(store, c.req.param("slug"));
+  app.patch("/pods/:name/players/:playerId", async (c) => {
+    const pod = await podForName(store, c.req.param("name"));
     if (!pod) return notFound(c);
 
     const playerId = c.req.param("playerId");
@@ -165,16 +183,12 @@ export function createPlayerRoutes(deps: RouteDeps) {
     }
     if (!player) return notFound(c);
 
-    const cards = await commanderCards(deps.commanders, commanderIdsInPlayers([player]));
-    const savedCards = await accountCardsFor(store, [player]);
-    const progress = await accountProgressFor(store, deps.accounts, [player]);
-    const firstPlayedOn = await store.firstPlayedOnByPlayer(pod.id);
-    const body: PlayerResponse = { player: buildPlayerSummary(player, cards, savedCards, progress, firstPlayedOn) };
+    const body: PlayerResponse = { player: await summaryOf(player) };
     return c.json(body);
   });
 
-  app.delete("/pods/:slug/players/:playerId", async (c) => {
-    const pod = await podForSlug(store, c.req.param("slug"));
+  app.delete("/pods/:name/players/:playerId", async (c) => {
+    const pod = await podForName(store, c.req.param("name"));
     if (!pod) return notFound(c);
     const denied = requireRecord(c, await callerFor(c, pod, deps));
     if (denied) return denied;
@@ -189,6 +203,99 @@ export function createPlayerRoutes(deps: RouteDeps) {
     }
 
     const removed = await store.deletePlayer(pod.id, playerId);
+    if (!removed) return notFound(c);
+
+    return c.body(null, 204);
+  });
+
+  app.post("/pods/:name/players/:playerId/decks", async (c) => {
+    const pod = await podForName(store, c.req.param("name"));
+    if (!pod) return notFound(c);
+
+    const playerId = c.req.param("playerId");
+    if (!isUuid(playerId)) return notFound(c);
+    const player = await store.findPlayer(pod.id, playerId);
+    if (!player) return notFound(c);
+
+    const denied = requireDeckKeeper(c, await callerFor(c, pod, deps), playerId);
+    if (denied) return denied;
+
+    const draft = validateSaveDeckInput(await readJson(c));
+    if (!draft.ok) return invalid(c, draft.fields);
+
+    const kept = (await store.listPlayerDecks(pod.id)).filter((deck) => deck.playerId === playerId);
+    if (kept.length >= LIMITS.decksPerPlayer) {
+      return invalid(c, {
+        body: `${player.name} already keeps ${LIMITS.decksPerPlayer} decks, the most one name can. Remove one before adding another.`,
+      });
+    }
+
+    try {
+      await commanders.resolve([draft.value.commanderCardId]);
+    } catch (error) {
+      const answer = commanderFailure(c, error, () => "commanderCardId");
+      if (answer) return answer;
+      throw error;
+    }
+
+    try {
+      await store.addPlayerDeck({ playerId, ...draft.value });
+    } catch (error) {
+      if (error instanceof DeckConflictError) {
+        return conflict(c, `${player.name} already has a deck with that commander and nickname.`);
+      }
+      throw error;
+    }
+
+    const body: PlayerResponse = { player: await summaryOf(player) };
+    return c.json(body, 201);
+  });
+
+  app.patch("/pods/:name/players/:playerId/decks/:deckId", async (c) => {
+    const pod = await podForName(store, c.req.param("name"));
+    if (!pod) return notFound(c);
+
+    const playerId = c.req.param("playerId");
+    const deckId = c.req.param("deckId");
+    if (!isUuid(playerId) || !isUuid(deckId)) return notFound(c);
+    const player = await store.findPlayer(pod.id, playerId);
+    if (!player) return notFound(c);
+
+    const denied = requireDeckKeeper(c, await callerFor(c, pod, deps), playerId);
+    if (denied) return denied;
+
+    const draft = validateUpdateDeckInput(await readJson(c));
+    if (!draft.ok) return invalid(c, draft.fields);
+
+    let deck;
+    try {
+      deck = await store.renamePlayerDeck(pod.id, deckId, draft.value.nickname, now());
+    } catch (error) {
+      if (error instanceof DeckConflictError) {
+        return conflict(c, `${player.name} already has a deck with that commander and nickname.`);
+      }
+      throw error;
+    }
+    if (!deck) return notFound(c);
+
+    const body: PlayerResponse = { player: await summaryOf(player) };
+    return c.json(body);
+  });
+
+  app.delete("/pods/:name/players/:playerId/decks/:deckId", async (c) => {
+    const pod = await podForName(store, c.req.param("name"));
+    if (!pod) return notFound(c);
+
+    const playerId = c.req.param("playerId");
+    const deckId = c.req.param("deckId");
+    if (!isUuid(playerId) || !isUuid(deckId)) return notFound(c);
+    const player = await store.findPlayer(pod.id, playerId);
+    if (!player) return notFound(c);
+
+    const denied = requireDeckKeeper(c, await callerFor(c, pod, deps), playerId);
+    if (denied) return denied;
+
+    const removed = await store.deletePlayerDeck(pod.id, deckId);
     if (!removed) return notFound(c);
 
     return c.body(null, 204);

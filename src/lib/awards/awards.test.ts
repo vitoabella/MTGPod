@@ -28,7 +28,7 @@ const CATEGORIES: TrophyCategory[] = [
 ];
 
 function player(id: string, name: string): PlayerSummary {
-  return { id, name, commander: null, claimed: false, tagline: null, accent: null, card: null, progress: null };
+  return { id, name, commander: null, decks: [], claimed: false, tagline: null, accent: null, card: null, progress: null };
 }
 
 function award(overrides: Partial<TrophyAwardEvent> = {}): TrophyAwardEvent {

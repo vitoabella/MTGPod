@@ -22,7 +22,6 @@ export type BoardMovementKind = "climb" | "promotion" | "debut";
 
 /** A pod that the moving pod overtook. */
 export type OvertakenPod = {
-  slug: string;
   name: string;
   points: number;
 };
@@ -31,9 +30,7 @@ export type BoardMovement = {
   scope: BoardScope;
   /** The season a seasonal board covers, or null for all time. */
   seasonId: string | null;
-  /** The pod that moved. */
-  slug: string;
-  /** The pod's name, as the board prints it. */
+  /** The pod that moved: its name, which is also how the board and its links tell it apart. */
   name: string;
   kind: BoardMovementKind;
   /** Where the pod stood before the save. Null when it was not on the board. */
@@ -55,8 +52,8 @@ function cleanPoints(value: unknown): number | null {
 }
 
 /** Where a pod stands on a board, or null when the board does not list it. */
-export function standingOf(board: LeaderboardResponse | null | undefined, slug: string): BoardStanding | null {
-  const entry = board?.pods.find((candidate) => candidate.pod.slug === slug);
+export function standingOf(board: LeaderboardResponse | null | undefined, name: string): BoardStanding | null {
+  const entry = board?.pods.find((candidate) => candidate.pod.name === name);
   if (!entry) return null;
   return { rank: entry.rank, points: entry.points, tier: podTierFor(entry.points).tier };
 }
@@ -70,13 +67,13 @@ export function standingOf(board: LeaderboardResponse | null | undefined, slug: 
 export function boardMovement(
   before: LeaderboardResponse | null,
   after: LeaderboardResponse | null,
-  slug: string,
+  name: string,
 ): BoardMovement | null {
   if (!before || !after) return null;
-  const to = standingOf(after, slug);
+  const to = standingOf(after, name);
   if (!to) return null;
 
-  const from = standingOf(before, slug);
+  const from = standingOf(before, name);
   const gained = to.points - (from?.points ?? 0);
   if (gained <= 0) return null;
 
@@ -84,8 +81,7 @@ export function boardMovement(
     return {
       scope: after.scope,
       seasonId: after.seasonId,
-      slug,
-      name: after.pods.find((entry) => entry.pod.slug === slug)?.pod.name ?? slug,
+      name,
       kind: "debut",
       from: null,
       to,
@@ -96,18 +92,17 @@ export function boardMovement(
   if (to.rank >= from.rank) return null;
 
   const passed = after.pods.flatMap((entry) => {
-    if (entry.pod.slug === slug || entry.rank <= to.rank || entry.rank > from.rank) return [];
+    if (entry.pod.name === name || entry.rank <= to.rank || entry.rank > from.rank) return [];
     // A pod that was not above the mover before was never passed.
-    const was = standingOf(before, entry.pod.slug);
+    const was = standingOf(before, entry.pod.name);
     if (!was || was.rank >= from.rank) return [];
-    return [{ slug: entry.pod.slug, name: entry.pod.name, points: entry.points }];
+    return [{ name: entry.pod.name, points: entry.points }];
   });
 
   return {
     scope: after.scope,
     seasonId: after.seasonId,
-    slug,
-    name: after.pods.find((entry) => entry.pod.slug === slug)?.pod.name ?? slug,
+    name,
     kind: to.tier > from.tier ? "promotion" : "climb",
     from,
     to,
@@ -163,24 +158,23 @@ function readStanding(value: unknown): BoardStanding | null {
 export function readBoardMovement(state: unknown): BoardMovement | null {
   if (!isRecord(state) || !isRecord(state.movement)) return null;
   const value = state.movement;
-  const slug = typeof value.slug === "string" && value.slug.length > 0 ? value.slug : null;
   const name = typeof value.name === "string" && value.name.length > 0 ? value.name : null;
   const scope = value.scope === "all" || value.scope === "season" ? value.scope : null;
   const to = readStanding(value.to);
   const from = value.from === null ? null : readStanding(value.from);
   const gained = cleanPoints(value.gained);
   const kind = value.kind === "climb" || value.kind === "promotion" || value.kind === "debut" ? value.kind : null;
-  if (!slug || !name || !scope || !to || !gained || !kind) return null;
+  if (!name || !scope || !to || !gained || !kind) return null;
   if (kind === "debut" ? from !== null : from === null) return null;
   const seasonId = typeof value.seasonId === "string" ? value.seasonId : null;
   const passed = Array.isArray(value.passed)
     ? value.passed.flatMap((entry) =>
-        isRecord(entry) && typeof entry.slug === "string" && typeof entry.name === "string" && cleanPoints(entry.points) !== null
-          ? [{ slug: entry.slug, name: entry.name, points: cleanPoints(entry.points) ?? 0 }]
+        isRecord(entry) && typeof entry.name === "string" && cleanPoints(entry.points) !== null
+          ? [{ name: entry.name, points: cleanPoints(entry.points) ?? 0 }]
           : [],
       )
     : [];
-  return { scope, seasonId, slug, name, kind, from, to, gained, passed };
+  return { scope, seasonId, name, kind, from, to, gained, passed };
 }
 
 /** What the board says about a pod that has just moved: "Up 3 places", "Promoted to Tier 7" or "On the board". */

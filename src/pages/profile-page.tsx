@@ -1,10 +1,10 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router";
 
-import { AccentPicker } from "@/components/pod-skin-picker";
 import { AccountPodRow, AccountTotals } from "@/components/account-profile";
 import { PlayerCard, cardScaleFor } from "@/components/player-card";
 import { PlayerCardEditor } from "@/components/player-card-editor";
+import { PlayerDecksEditor } from "@/components/player-decks-editor";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { SectionHeading } from "@/components/section-heading";
 import { ErrorPanel, LoadingPanel } from "@/components/status-panels";
@@ -17,25 +17,13 @@ import { authHref } from "@/lib/auth-validation";
 import { useSession } from "@/lib/auth-client";
 import { playerPagePath } from "@/lib/claim-token";
 import { publicProfilePathForPlayer } from "@/lib/player-links";
-import { roleDescription, roleLabel } from "@/lib/membership";
+import { roleLabel } from "@/lib/membership";
 import { profilePlayerCard } from "@/lib/player-card-view";
-import { accentStyle, podSkinOf } from "@/lib/pod-skin";
+import { accentStyle } from "@/lib/pod-skin";
 import { podPath } from "@/lib/pod-view";
 import { PROFILE_RECORD_ANCHOR, PROFILE_RECORD_PATH, recordLine } from "@/lib/profile-view";
-import {
-  hasPlayerNameErrors,
-  mapPlayerNameErrors,
-  playerNameChanged,
-  playerNameFromPlayer,
-  playerNameRequest,
-  validatePlayerName,
-  type PlayerNameErrors,
-  type PlayerNameValues,
-} from "@/lib/player-page-view";
-import { playTap } from "@/lib/sound";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { useReducedMotion } from "@/lib/use-reduced-motion";
-import { cn } from "@/lib/utils";
 import type {
   AccountIdentity,
   MeResponse,
@@ -44,14 +32,8 @@ import type {
   PodMembership,
   SessionUser,
 } from "@shared/api";
-import { LIMITS } from "@shared/api";
 
 type ProfileStatus = "loading" | "ready" | "signedOut" | "error";
-
-const LABEL = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft";
-const FIELD =
-  "h-11 w-full border-2 border-border bg-background px-2 text-base text-foreground placeholder:text-ink-faint focus-visible:border-foreground md:h-10";
-const FIELD_ERROR = "border-2 border-destructive px-2 py-1.5 text-[13px] leading-snug text-destructive";
 
 /** The accent the player card is previewed in: the look the design starts with. */
 const PREVIEW_ACCENT = "gold";
@@ -66,8 +48,6 @@ export function ProfilePage() {
   const [reload, setReload] = useState(0);
   /** True while the card's editor is open. The card stands alone until it is pressed. */
   const [editing, setEditing] = useState(false);
-  /** The pod whose "Edit name" form is open. One is open at a time. */
-  const [editingSlug, setEditingSlug] = useState<string | null>(null);
 
   useDocumentTitle("My profile · MTGPod");
 
@@ -143,20 +123,20 @@ export function ProfilePage() {
     void refetch();
   }
 
-  /** A saved name replaces the old one in its pod, on the page and in the pod's banner. */
-  function nameSaved(slug: string, player: PlayerSummary) {
+  /** A claimed name whose decks changed, in its pod's row and in that pod's roster. */
+  function decksSaved(podName: string, player: PlayerSummary) {
     setProfile((current) =>
       current
         ? {
             ...current,
             pods: current.pods.map((membership) =>
-              membership.pod.slug === slug
-                ? {
+              membership.pod.name !== podName
+                ? membership
+                : {
                     ...membership,
-                    player,
+                    player: membership.player?.id === player.id ? player : membership.player,
                     players: membership.players.map((entry) => (entry.id === player.id ? player : entry)),
-                  }
-                : membership,
+                  },
             ),
           }
         : current,
@@ -311,14 +291,10 @@ export function ProfilePage() {
             <ul aria-label="Pods this account belongs to" className="mt-4 border-t-2 border-foreground">
               {profile.pods.map((membership) => (
                 <ProfilePodRow
-                  key={membership.pod.slug}
+                  key={membership.pod.name}
                   membership={membership}
                   animate={!reducedMotion}
-                  editing={editingSlug === membership.pod.slug}
-                  onToggleEdit={() =>
-                    setEditingSlug((current) => (current === membership.pod.slug ? null : membership.pod.slug))
-                  }
-                  onNameSaved={nameSaved}
+                  onDecksChange={(player) => decksSaved(membership.pod.name, player)}
                 />
               ))}
             </ul>
@@ -341,11 +317,11 @@ export function ProfilePage() {
             <ul aria-label="Your record in each pod" className="mt-4 border-t-2 border-foreground">
               {profile.pods.map((membership) => (
                 <li
-                  key={membership.pod.slug}
+                  key={membership.pod.name}
                   className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b-2 border-border py-2.5"
                 >
                   <Link
-                    to={podPath(membership.pod.slug)}
+                    to={podPath(membership.pod.name)}
                     className="text-base font-bold uppercase tracking-wide hover:underline hover:underline-offset-4"
                   >
                     {membership.pod.name}
@@ -367,25 +343,21 @@ export function ProfilePage() {
   );
 }
 
-/** One pod on My profile: its banner, the account's place in it, and the form for the name claimed there. */
+/** One pod on My profile: its banner, the account's place in it, its claimed name's decks, and a way to open it. */
 function ProfilePodRow({
   membership,
   animate,
-  editing,
-  onToggleEdit,
-  onNameSaved,
+  onDecksChange,
 }: {
   membership: PodMembership;
   animate: boolean;
-  /** True while this pod's "Edit name" form is open. */
-  editing: boolean;
-  onToggleEdit: () => void;
-  onNameSaved: (slug: string, player: PlayerSummary) => void;
+  /** The claimed name as it stands after one of its decks changed. */
+  onDecksChange: (player: PlayerSummary) => void;
 }) {
   const { pod, player, role } = membership;
-  const podLink = podPath(pod.slug);
+  const podLink = podPath(pod.name);
   const nameHref = player
-    ? (publicProfilePathForPlayer(player) ?? playerPagePath(pod.slug, player.id))
+    ? (publicProfilePathForPlayer(player) ?? playerPagePath(pod.name, player.id))
     : null;
 
   return (
@@ -398,165 +370,20 @@ function ProfilePodRow({
           {role ? roleLabel(role) : "No role"}
         </span>
       }
-      note={
-        <>
-          {role
-            ? roleDescription(role)
-            : "This account claimed a roster name here, without a pod role."}
-          {player ? null : " Ask the pod's owner for a personal link."}
-        </>
-      }
       actions={
-        <>
-          {player ? (
-            <Button
-              variant="pixel-outline"
-              size="lg"
-              className="h-11 px-3 md:h-10"
-              aria-expanded={editing}
-              onClick={onToggleEdit}
-            >
-              {editing ? "Close" : "Edit name"}
-            </Button>
-          ) : null}
-          <Button variant="pixel-outline" size="lg" className="h-11 px-3 md:h-10" asChild>
-            <Link to={podLink}>Open pod</Link>
-          </Button>
-        </>
+        <Button variant="pixel-outline" size="lg" className="h-11 px-3 md:h-10" asChild>
+          <Link to={podLink}>Open pod</Link>
+        </Button>
       }
     >
-      {editing && player ? (
-        <PlayerNameForm
-          membership={membership}
+      {player ? (
+        <PlayerDecksEditor
+          className="mt-4 border-t-2 border-border pt-4"
+          podName={pod.name}
           player={player}
-          onSaved={(saved) => onNameSaved(pod.slug, saved)}
-          onClose={onToggleEdit}
+          onChange={onDecksChange}
         />
       ) : null}
     </AccountPodRow>
-  );
-}
-
-/** The line and the accent of the name this account claimed in one pod. */
-function PlayerNameForm({
-  membership,
-  player,
-  onSaved,
-  onClose,
-}: {
-  membership: PodMembership;
-  /** The name this account claimed in the pod. The form is only mounted for a pod that has one. */
-  player: PlayerSummary;
-  onSaved: (player: PlayerSummary) => void;
-  onClose: () => void;
-}) {
-  const podAccent = podSkinOf(membership.pod).accent;
-  const [values, setValues] = useState<PlayerNameValues>(() => playerNameFromPlayer(player));
-  const [errors, setErrors] = useState<PlayerNameErrors>({});
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const changed = playerNameChanged(values, player);
-
-  function patch(next: Partial<PlayerNameValues>) {
-    setValues((current) => ({ ...current, ...next }));
-    setSaved(false);
-    setErrors((current) => ({ ...current, tagline: undefined, accent: undefined, form: undefined }));
-  }
-
-  async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (saving || !changed) return;
-
-    const found = validatePlayerName(values);
-    if (hasPlayerNameErrors(found)) {
-      setErrors(found);
-      return;
-    }
-
-    setErrors({});
-    setSaving(true);
-    try {
-      const response = await api.updatePlayerPage(membership.pod.slug, player.id, playerNameRequest(values));
-      onSaved(response.player);
-      setValues(playerNameFromPlayer(response.player));
-      setSaved(true);
-      playTap();
-    } catch (error) {
-      if (isApiRequestError(error) && Object.keys(error.fields).length > 0) {
-        setErrors(mapPlayerNameErrors(error.fields));
-      } else {
-        setErrors({ form: messageForError(error) });
-      }
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <form
-      onSubmit={save}
-      noValidate
-      style={accentStyle(podAccent)}
-      className="mt-3 border-2 border-foreground bg-background p-3 md:p-4"
-    >
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h3 className={LABEL}>
-          Your name in {membership.pod.name}
-        </h3>
-        <p className="text-[13px] text-ink-faint">A line and an accent for your player page in this pod.</p>
-      </div>
-
-      <div className="mt-3 space-y-2">
-        <label htmlFor={`profile-name-${player.id}-tagline`} className={LABEL}>
-          A line for the page <span className="font-normal normal-case tracking-normal text-ink-faint">(optional)</span>
-        </label>
-        <input
-          id={`profile-name-${player.id}-tagline`}
-          type="text"
-          value={values.tagline}
-          maxLength={LIMITS.playerTagline}
-          onChange={(event) => patch({ tagline: event.target.value })}
-          aria-invalid={Boolean(errors.tagline)}
-          aria-describedby={errors.tagline ? `profile-name-${player.id}-tagline-error` : undefined}
-          className={cn(FIELD, errors.tagline && "border-destructive")}
-          placeholder="A motto, a running joke, a short line"
-        />
-        {errors.tagline ? (
-          <p id={`profile-name-${player.id}-tagline-error`} className={FIELD_ERROR}>
-            {errors.tagline}
-          </p>
-        ) : null}
-      </div>
-
-      <div className="mt-4">
-        <AccentPicker
-          idPrefix={`profile-name-${player.id}`}
-          value={values.accent}
-          podAccent={podAccent}
-          allowInherit
-          note="The accent colors the wins figure and the section names on your player page in this pod, and your character's clothes in its banner."
-          onChange={(accent) => patch({ accent })}
-        />
-      </div>
-
-      {errors.accent ? <p className={cn(FIELD_ERROR, "mt-2")}>{errors.accent}</p> : null}
-      {errors.form ? (
-        <p role="alert" className={cn(FIELD_ERROR, "mt-2")}>
-          {errors.form}
-        </p>
-      ) : null}
-
-      <div className="mt-4 flex flex-wrap items-center justify-end gap-3 border-t-2 border-border pt-4">
-        <p role="status" className="mr-auto text-[13px] text-ink-faint">
-          {saved ? "Your name is saved." : changed ? "Unsaved changes." : "Everything here is saved."}
-        </p>
-        <Button type="button" variant="pixel-outline" size="lg" className="h-11 px-4 md:h-10" onClick={onClose}>
-          Close
-        </Button>
-        <Button type="submit" variant="pixel-accent" size="lg" className="h-11 px-4 md:h-10" disabled={saving || !changed}>
-          {saving ? "Saving…" : "Save name"}
-        </Button>
-      </div>
-    </form>
   );
 }

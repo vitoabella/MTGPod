@@ -2,7 +2,7 @@
  * Parsing a game-history request and turning games into the CSV export.
  * The filtering and sorting themselves are the pure rules in shared/game-history.ts.
  */
-import { LIMITS, type CommanderCard, type GameAward } from "../shared/api";
+import { LIMITS, ONE_SIDEDNESS_MAX, ONE_SIDEDNESS_MIN, type CommanderCard, type GameAward } from "../shared/api";
 import { GAME_SORTS, type GameFilter, type GameSort } from "../shared/game-history";
 import { currentSeason, seasonById, seasonForDate } from "../shared/season";
 import { trophyById } from "../shared/trophies";
@@ -78,6 +78,15 @@ export function parseGameHistory(params: QuerySource, now: Date): GameHistoryPar
   const rawPlayer = params.get("player");
   const playerId = rawPlayer === undefined || rawPlayer === "" ? null : rawPlayer;
 
+  const rawWinner = params.get("winner");
+  const winnerId = rawWinner === undefined || rawWinner === "" ? null : rawWinner;
+
+  const rawWinnerCommander = params.get("winnerCommander");
+  const winnerCommanderId = rawWinnerCommander === undefined || rawWinnerCommander === "" ? null : rawWinnerCommander;
+
+  const rawCommander = params.get("commander");
+  const commanderId = rawCommander === undefined || rawCommander === "" ? null : rawCommander;
+
   const minTurn = wholeNumber(
     params.get("minTurn"),
     "minTurn",
@@ -90,6 +99,21 @@ export function parseGameHistory(params: QuerySource, now: Date): GameHistoryPar
     "maxTurn",
     LIMITS.turnCountMin,
     LIMITS.turnCountMax,
+    fields,
+  );
+
+  const minOneSidedness = wholeNumber(
+    params.get("minOneSidedness"),
+    "minOneSidedness",
+    ONE_SIDEDNESS_MIN,
+    ONE_SIDEDNESS_MAX,
+    fields,
+  );
+  const maxOneSidedness = wholeNumber(
+    params.get("maxOneSidedness"),
+    "maxOneSidedness",
+    ONE_SIDEDNESS_MIN,
+    ONE_SIDEDNESS_MAX,
     fields,
   );
 
@@ -108,7 +132,18 @@ export function parseGameHistory(params: QuerySource, now: Date): GameHistoryPar
   return {
     ok: true,
     value: {
-      filter: { seasonId, query, playerId, minTurn, maxTurn },
+      filter: {
+        seasonId,
+        query,
+        playerId,
+        winnerId,
+        winnerCommanderId,
+        commanderId,
+        minTurn,
+        maxTurn,
+        minOneSidedness,
+        maxOneSidedness,
+      },
       sort,
       range,
     },

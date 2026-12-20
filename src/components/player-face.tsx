@@ -8,6 +8,8 @@ type PlayerFaceProps = {
   player: Pick<PlayerSummary, "card">;
   /** The accent the portrait wears: the player's own, or the pod's. */
   accent: PodAccent;
+  /** True sets the winner's crown on the character's head. */
+  crowned?: boolean;
   className?: string;
 };
 
@@ -18,11 +20,11 @@ type PlayerFaceProps = {
  * the blank slate, a silhouette with a question mark. The face stands beside
  * the name and is hidden from screen readers.
  */
-export function PlayerFace({ player, accent, className }: PlayerFaceProps) {
+export function PlayerFace({ player, accent, crowned = false, className }: PlayerFaceProps) {
   return (
     <PixelRows
-      rows={playerPortraitRows(player, accent)}
-      cacheKey={playerPictureKey(player, accent)}
+      rows={playerPortraitRows(player, accent, { crowned })}
+      cacheKey={playerPictureKey(player, accent, crowned)}
       className={cn("shrink-0", className)}
     />
   );
