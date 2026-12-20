@@ -11,6 +11,7 @@
     "build": "vite build",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
+    "db:export": "bun drizzle/export-migrations.ts",
     "admin:list": "bun server/admin-command.ts list",
     "admin:grant": "bun server/admin-command.ts grant",
     "admin:revoke": "bun server/admin-command.ts revoke",
@@ -23,6 +24,7 @@
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.121",
+    "@hono/vercel": "^1.0.1",
     "@xyflow/react": "^13.1.0",
     "ag-grid-community": "^37.0.0",
     "ag-grid-react": "^37.0.0",

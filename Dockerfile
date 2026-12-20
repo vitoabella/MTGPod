@@ -18,7 +18,10 @@ ENV PORT=3000
 COPY package.json bun.lock* ./
 RUN bun install --production --frozen-lockfile || bun install --production
 COPY --from=build /app/dist ./dist
+# The server reads the shared rules and the exported migrations beside its own files.
 COPY server ./server
+COPY shared ./shared
+COPY drizzle/migrations.ts ./drizzle/migrations.ts
 USER bun
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \

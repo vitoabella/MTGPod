@@ -7,6 +7,7 @@ import { randomBytes } from "node:crypto";
 import { ACCOUNT_HASHTAG_HEADER } from "../shared/api";
 import { displayNameProblem, hashtagProblem } from "../shared/account-name";
 import { writeAccountName } from "./account-names";
+import { poolSettings } from "./db";
 import * as schema from "./schema";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -14,7 +15,17 @@ if (!databaseUrl) {
   throw new Error("DATABASE_URL is not set. Copy .env.example to .env and fill it in.");
 }
 
-const pool = new Pool({ connectionString: databaseUrl });
+/**
+ * Where the browser reaches the app. BETTER_AUTH_URL says so. On Vercel, which
+ * gives every deployment an address of its own, the deployment's address is
+ * used until a fixed one is set.
+ */
+const deploymentHost = process.env.BETTER_AUTH_URL
+  ? null
+  : (process.env.VERCEL_PROJECT_PRODUCTION_URL ?? process.env.VERCEL_BRANCH_URL ?? process.env.VERCEL_URL ?? null);
+const baseURL = process.env.BETTER_AUTH_URL ?? (deploymentHost ? `https://${deploymentHost}` : "http://localhost:3000");
+
+const pool = new Pool({ connectionString: databaseUrl, ...poolSettings() });
 // The sign-in service owns sessions and user rows; the app's own table holds the
 // hashtag name. One pool serves both, so a sign-up writes through the same
 // connection the account itself is created on.
@@ -29,10 +40,13 @@ function newAccountId(): string {
 // (`bunx auth migrate`) looks for it here.
 export const auth = betterAuth({
   database: pool,
-  baseURL: process.env.BETTER_AUTH_URL ?? "http://localhost:3000",
+  baseURL,
   secret: process.env.BETTER_AUTH_SECRET,
-  // The browser reaches the API through the Vite proxy on a different port.
-  trustedOrigins: [`http://localhost:${process.env.WEB_PORT ?? 5173}`],
+  // The browser reaches the API through the Vite proxy on a different port, and on Vercel through the deployment's own address.
+  trustedOrigins: [
+    `http://localhost:${process.env.WEB_PORT ?? 5173}`,
+    ...(deploymentHost ? [`https://${deploymentHost}`] : []),
+  ],
   emailAndPassword: { enabled: true },
   databaseHooks: {
     user: {

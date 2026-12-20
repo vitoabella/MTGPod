@@ -17,5 +17,5 @@
       "@shared/*": ["./shared/*"]
     }
   },
-  "include": ["server", "shared"]
+  "include": ["api", "server", "shared", "drizzle/*.ts"]
 }
