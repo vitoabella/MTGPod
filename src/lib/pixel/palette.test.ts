@@ -60,6 +60,7 @@ describe("pixel art that keeps to the palette", () => {
     expect(PALETTE_COLORS.size).toBe(64);
   });
 
+  // Every card in every accent: a long sweep, which needs more than the default five seconds in a full run.
   it("builds every character from its card, in every accent, in the palette, and gives the blank slate its question", () => {
     expect(everyCard()).toHaveLength(CARD_BODIES.length * CARD_HAIRS.length * CARD_SKINS.length);
     for (const card of everyCard()) {
@@ -93,7 +94,7 @@ describe("pixel art that keeps to the palette", () => {
         expect(PALETTE_COLORS.has(color), `blank figure in ${accent}: ${color}`).toBe(true);
       }
     }
-  });
+  }, 30_000);
 
   it("draws a character the same way every time, and tells bodies and hair apart", () => {
     const card: PlayerCard = { body: "sturdy", hair: "short", skin: "light", art: "void", colors: [], flavor: null };

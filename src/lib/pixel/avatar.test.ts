@@ -33,6 +33,7 @@ describe("a player card's character", () => {
     for (const parts of PARTS) expect(avatarProblem(parts), `${parts.body} ${parts.hair} ${parts.skin}`).toBeNull();
   });
 
+  // Every build in every accent: a long sweep, which needs more than the default five seconds in a full run.
   it("keeps to the Cabinet 64, whatever it is built from", () => {
     for (const color of avatarColorRange()) expect(PALETTE_COLORS.has(color), color).toBe(true);
     for (const parts of PARTS) {
@@ -42,7 +43,7 @@ describe("a player card's character", () => {
         }
       }
     }
-  });
+  }, 30_000);
 
   it("gives every part its own drawing, so each choice shows", () => {
     const drawing = (parts: AvatarParts, accent: PodAccent = "gold") =>
