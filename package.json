@@ -9,6 +9,7 @@
     "dev:api": "bun --watch server/index.ts",
     "dev:web": "vite",
     "build": "vite build",
+    "build:function": "bun server/build-vercel-function.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:export": "bun drizzle/export-migrations.ts",

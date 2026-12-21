@@ -57,7 +57,7 @@ The project is a React web app with a separate API server and a Postgres databas
 | UI design | Impeccable | Use `/impeccable <command> <target>` for UI work. Keep `PRODUCT.md` and `DESIGN.md` current. |
 | Security | Trivy, OpenGrep, CodeQL | Run `bun run scan`. Project rules are in `opengrep.yml`. CodeQL runs on GitHub. |
 | GitHub | GitHub MCP | Use it for issues and pull requests. |
-| Hosting | Vercel | The live site runs on Vercel's free plan: one function, `api/[[...route]].ts`, answers every `/api` request with the app built in `server/live.ts`, and Vercel serves the built pages. `server/startup.ts` brings the database up to date when the function wakes. The settings are in `vercel.json`, and the steps to deploy are in `docs/deploying.md`. |
+| Hosting | Vercel | The live site runs on Vercel's free plan: one function, built from `server/vercel.ts`, answers every `/api` request with the app built in `server/live.ts`, and Vercel serves the built pages. `server/startup.ts` brings the database up to date when the function wakes. The settings are in `vercel.json`, and the steps to deploy are in `docs/deploying.md`. |
 
 ## Layout
 
@@ -79,7 +79,8 @@ server/              API
   scryfall.ts        The only code that calls Scryfall
   routes/            One file per group of routes
   auth.ts, ai.ts     Better Auth and model access
-api/                 The Vercel function that answers every /api request on the live site
+  vercel.ts          The Vercel function's source; `bun run build:function` combines it into api/[[...route]].js
+api/                 The Vercel function on the live site, written by `bun run build:function` and not kept in the repository
 drizzle/             Migration files. Never edit them by hand; run bun run db:generate.
                      migrations.ts is their exported copy for the live site: run bun run db:export after generating.
 docs/                Longer notes, such as docs/achievements.md, the draft trophy list

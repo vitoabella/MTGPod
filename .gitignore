@@ -4,6 +4,8 @@ node_modules/
 # Build output
 dist/
 dist-ssr/
+# The Vercel function, written by `bun run build:function` (its source is server/vercel.ts)
+/api/
 
 # Local environment and secrets
 .env

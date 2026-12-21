@@ -19,7 +19,7 @@ import { updateDatabase } from "./startup";
  * It is kept apart from the way the app is served, so that each host serves
  * it its own way: server/index.ts listens on a port and also serves the
  * built pages, as on a developer's machine and in the container, and
- * api/[[...route]].ts on Vercel hands each request to it while Vercel serves
+ * server/vercel.ts on Vercel hands each request to it while Vercel serves
  * the pages.
  */
 

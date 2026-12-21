@@ -37,7 +37,7 @@ export default defineConfig(({ mode }) => {
       sourcemap: true,
     },
     test: {
-      include: ["api/**/*.test.ts", "drizzle/**/*.test.ts", "server/**/*.test.ts", "shared/**/*.test.ts", "src/**/*.test.ts"],
+      include: ["drizzle/**/*.test.ts", "server/**/*.test.ts", "shared/**/*.test.ts", "src/**/*.test.ts"],
       environment: "node",
     },
   };
