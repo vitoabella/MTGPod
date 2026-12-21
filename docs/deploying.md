@@ -8,13 +8,15 @@ non-commercial projects, which this is.
 
 - **Vercel serves the pages.** It builds the client (`bun run build`) into
   `dist/` and serves those files itself. The settings are in `vercel.json`.
-- **One function answers the API.** Every request under `/api` reaches the
-  function that `bun run build:function` writes, `api/[[...route]].js`, which
-  hands it to the app built in `server/live.ts`. That file is the function's
-  source, `server/vercel.ts`, and every project file it imports, combined
-  into one file by the build, because Vercel packages a function as separate
-  files and Node.js cannot load their imports without file endings. The app
-  is built once, when the function first wakes, and wakes again when needed.
+- **One function answers the API.** A routing rule in `vercel.json` sends
+  every request under `/api`, at any depth, to `api/index.js`. That file is
+  in the repository, because Vercel builds a function only from a file it
+  receives with the sources. It loads `.vercel-function/function.js`, which
+  `bun run build:function` writes from the function's source,
+  `server/vercel.ts`, and every project file it imports, combined into one
+  file: Vercel packages a function as separate files, and Node.js cannot
+  load their imports without file endings. The app is built once, when the
+  function first wakes, and wakes again when needed.
 - **The app updates the database itself.** There is no command line on Vercel,
   so when the function wakes there, `server/startup.ts` creates the sign-in
   service's tables where they are missing and applies every migration the

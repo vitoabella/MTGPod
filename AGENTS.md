@@ -79,8 +79,8 @@ server/              API
   scryfall.ts        The only code that calls Scryfall
   routes/            One file per group of routes
   auth.ts, ai.ts     Better Auth and model access
-  vercel.ts          The Vercel function's source; `bun run build:function` combines it into api/[[...route]].js
-api/                 The Vercel function on the live site, written by `bun run build:function` and not kept in the repository
+  vercel.ts          The Vercel function's source; `bun run build:function` combines it into .vercel-function/function.js
+api/                 The Vercel function on the live site: index.js loads the combined code that `bun run build:function` writes
 drizzle/             Migration files. Never edit them by hand; run bun run db:generate.
                      migrations.ts is their exported copy for the live site: run bun run db:export after generating.
 docs/                Longer notes, such as docs/achievements.md, the draft trophy list

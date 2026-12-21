@@ -11,7 +11,8 @@ import { app } from "./live";
  *
  * Vercel does not get this file as it is. `bun run build:function`
  * (server/build-vercel-function.ts) combines it and every project file it
- * imports into api/[[...route]].js, because Vercel packages a function as
- * separate files and Node.js cannot load an import without a file ending.
+ * imports into .vercel-function/function.js, which api/index.js loads,
+ * because Vercel packages a function as separate files and Node.js cannot
+ * load an import without a file ending.
  */
 export default { fetch: handle(app) };
