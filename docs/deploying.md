@@ -26,9 +26,9 @@ non-commercial projects, which this is.
 ### 1. Make the database on Neon
 
 1. Sign up at [neon.com](https://neon.com) (signing in with GitHub is fine).
-2. Create a project. Choose the region **AWS Europe (Frankfurt)**, which is the
-   region the function runs in (`regions` in `vercel.json`), so the two sit
-   close together.
+2. Create a project. Choose the region **AWS Asia Pacific (Singapore)**, which
+   is the region the function runs in (`regions` in `vercel.json`), so the two
+   sit close together.
 3. Open the project's connection details. Copy the **pooled** connection
    string, the one whose host ends in `-pooler`. Keep it private: it holds the
    database's password.
