@@ -808,8 +808,8 @@ export function validateSeasonInput(body: unknown): Validation<{ number: number;
   if (!isRecord(body)) return { ok: false, fields: { body: "Send a JSON object, or null to remove the season's setup." } };
 
   const fields: FieldErrors = {};
-  if (typeof body.number !== "number" || !Number.isInteger(body.number) || body.number < 1 || body.number > 9999) {
-    fields.number = "Use a whole number from 1 to 9999.";
+  if (typeof body.number !== "number" || !Number.isInteger(body.number) || body.number < 0 || body.number > 9999) {
+    fields.number = "Use a whole number from 0 to 9999.";
   }
   if (typeof body.accent !== "string" || !(POD_ACCENTS as readonly string[]).includes(body.accent)) {
     fields.accent = "Choose one of the color schemes.";

@@ -42,7 +42,7 @@ Not decided. No mechanism or claim has been chosen that sets MTGPod apart from o
 - The owner can give a signed-in member a role. An owner can record games and manage the pod. A recorder can record, edit and delete games and add players. A member can see the games of a private pod. A pod can have several owners: the owner adds an account by the email it signed up with.
 - A public pod's games are open to everyone who has the pod link.
 - A private pod keeps its game log for its owner and members. Its standings, top commanders and pairings stay public, with player names.
-- Games belong to seasons. A season lasts four months on a fixed calendar that is the same for every pod: January to April, May to August, and September to December. A season turns over at midnight GMT+00, at the same moment for every pod and every visitor, whatever clock their device is set to.
+- Games belong to seasons. Seasons are fixed on a calendar that is the same for every pod, and each has its number. Season 0 is the whole of 2026, the history kept before the site's first season. Season 1 begins on 1 January 2027, and from there each season lasts four months: January to April, May to August, and September to December. A season turns over at midnight GMT+00, at the same moment for every pod and every visitor, whatever clock their device is set to.
 - Commanders are looked up by name, and their data and images come from Scryfall.
 - Mana symbols are shown with the Mana font by Andrew Gioia.
 - The owner chooses the accent color and the background pattern of the pod's page. A player may give each name they have claimed a line and an accent, from My profile.
@@ -88,7 +88,7 @@ Confirmed statistics:
 - The person each player has played with the most, now on the statistics page
 - Each player's own record over every season: games, wins, commanders and tablemates
 - An account's record over every pod it has a name in, counted together and then pod by pod, on My profile
-- The pod's record for the season on show, or over every season: games and game nights, trophies and pod points, the average bracket, how many seasons and since when (or which season of the pod's it is), the player with the most wins and their share of all wins, the pod's place among pods as a percentile from the top, the best win rate, the longest run of wins and the three rarest trophies, which also stand beside the pod's name.
+- The pod's record for the season on show, or over every season: games and game nights, trophies and pod points, the average bracket, how many seasons and since when, the player with the most wins and their share of all wins, the pod's place among pods as a percentile from the top, the best win rate, the longest run of wins and the three rarest trophies, which also stand beside the pod's name.
 - How many ranked pods hold each trophy, shown only once at least five pods are ranked
 - A detailed statistics page at `/<pod name>/stats`, with the demo's own at `/demo/stats`: each season, every commander, head to head for any two chosen players, in the games where both were at the table, how long games run, the brackets played, how many turn 1 Sol Rings each player had, runs of wins, the busiest nights, measured by the turns played at all of their tables, the favorite weekday and who each player has played most with
 

@@ -290,7 +290,7 @@ export function seasonFromQuery(value: string | undefined, now: Date): SeasonRes
   try {
     return { ok: true, season: seasonById(value) };
   } catch {
-    return { ok: false, fields: { season: 'Use a season id such as 2026-01, or "all".' } };
+    return { ok: false, fields: { season: 'Use a season id such as 2027-01, or "all".' } };
   }
 }
 

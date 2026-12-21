@@ -22,12 +22,10 @@ const ROSTER = DEMO_PLAYERS.map((player) => ({ id: player.id }));
 describe("demo pod", () => {
   it("lists its seasons newest first and labels them", () => {
     expect(DEMO_POD.seasonIds).toEqual([
-      "2026-09",
-      "2026-05",
+      "2027-09",
+      "2027-05",
+      "2027-01",
       "2026-01",
-      "2025-09",
-      "2025-05",
-      "2025-01",
     ]);
     expect(DEMO_POD.isPrivate).toBe(false);
   });
@@ -237,8 +235,8 @@ describe("demo pod", () => {
 
     expect(overview).toMatchObject({
       games: 37,
-      seasons: 6,
-      firstSeason: "2025-01",
+      seasons: 4,
+      firstSeason: "2026-01",
       bracketGames: 31,
       trophies: DEMO_TROPHY_DATA.response.awards.length,
       podPoints: DEMO_TROPHY_DATA.response.points.pod,
@@ -250,7 +248,7 @@ describe("demo pod", () => {
     expect(overview.longestRun?.wins).toBeGreaterThanOrEqual(LIMITS.winRunGames);
 
     // The sample rarity gives the demo rare trophies worth showing beside its name.
-    expect(overview.rarestTrophies[0]).toMatchObject({ trophyId: "elder-dragon", podCount: 1 });
+    expect(overview.rarestTrophies[0]).toMatchObject({ trophyId: "wubrg", podCount: 2 });
     expect(overview.rarestTrophies.length).toBeGreaterThan(0);
     expect(overview.rarestTrophies.length).toBeLessThanOrEqual(LIMITS.rarestTrophies);
     expect(overview.rarestTrophies.every((entry) => entry.podCount !== null)).toBe(true);
@@ -263,12 +261,10 @@ describe("demo pod", () => {
       if (seasonId) counts.set(seasonId, (counts.get(seasonId) ?? 0) + 1);
     }
     expect([...counts.entries()].sort()).toEqual([
-      ["2025-01", 1],
-      ["2025-05", 1],
-      ["2025-09", 3],
-      ["2026-01", 1],
-      ["2026-05", 9],
-      ["2026-09", 22],
+      ["2026-01", 5],
+      ["2027-01", 1],
+      ["2027-05", 9],
+      ["2027-09", 22],
     ]);
   });
 

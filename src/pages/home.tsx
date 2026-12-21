@@ -144,10 +144,10 @@ function FrontDoor() {
             {/* With a look for the running season, the panel is framed in its color scheme; without one, as before. */}
             <div className={cn("border-2 p-4", look ? ACCENT_BORDER : "border-foreground")}>
               <h2 className={cn(LABEL, look && ACCENT_TEXT)}>This season</h2>
-              <p className="mt-2 font-display text-3xl leading-none">{seasonTitle(season, site.seasons)}</p>
+              <p className="mt-2 font-display text-3xl leading-none">{seasonTitle(season)}</p>
               <p className="mt-3 text-[15px] leading-relaxed text-ink-soft">
-                Seasons are fixed on the calendar: January–April, May–August and September–December. Each one keeps its
-                own standings and its own games.
+                Seasons are fixed on the calendar: all of 2026 is Season 0, and from 2027 each one lasts four months,
+                January to April, May to August, and September to December. Each one keeps its own standings and its own games.
               </p>
             </div>
 

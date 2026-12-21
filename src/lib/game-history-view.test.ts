@@ -24,7 +24,7 @@ import {
 } from "./game-history-view";
 import { LIMITS, type GameRecord, type PlayerSummary } from "@shared/api";
 
-const SEASONS = ["2026-09", "2026-05", "2026-01"];
+const SEASONS = ["2027-09", "2027-05", "2027-01"];
 
 function filled(): HistoryChoices {
   return {
@@ -48,19 +48,19 @@ describe("history choices in the address", () => {
   });
 
   it("round-trips every choice and keeps the season parameter", () => {
-    const params = new URLSearchParams("season=2026-09&keep=this");
+    const params = new URLSearchParams("season=2027-09&keep=this");
     const written = writeHistoryChoices(params, filled());
-    expect(written.get("season")).toBe("2026-09");
+    expect(written.get("season")).toBe("2027-09");
     expect(written.get("keep")).toBe("this");
     expect(readHistoryChoices(written, SEASONS)).toEqual(filled());
   });
 
   it("drops default choices from the address", () => {
     const written = writeHistoryChoices(
-      new URLSearchParams("season=2026-05&q=old&player=p&scope=all"),
+      new URLSearchParams("season=2027-05&q=old&player=p&scope=all"),
       DEFAULT_HISTORY_CHOICES,
     );
-    expect(written.toString()).toBe("season=2026-05");
+    expect(written.toString()).toBe("season=2027-05");
   });
 
   it("ignores an old flavor parameter, unknown sorts and out-of-range turns", () => {
@@ -127,7 +127,7 @@ describe("history choices in the address", () => {
 
   it("does not count the season on show as a filter", () => {
     expect(hasHistoryChoices({ ...DEFAULT_HISTORY_CHOICES, season: { kind: "all" } })).toBe(false);
-    expect(hasHistoryChoices({ ...DEFAULT_HISTORY_CHOICES, season: { kind: "one", id: "2026-01" } })).toBe(false);
+    expect(hasHistoryChoices({ ...DEFAULT_HISTORY_CHOICES, season: { kind: "one", id: "2027-01" } })).toBe(false);
   });
 });
 
@@ -136,7 +136,7 @@ describe("the history's own season", () => {
     expect(historySeasonFromScope(null, SEASONS)).toEqual({ kind: "page" });
     expect(historySeasonFromScope("", SEASONS)).toEqual({ kind: "page" });
     expect(historySeasonFromScope("all", SEASONS)).toEqual({ kind: "all" });
-    expect(historySeasonFromScope("2026-01", SEASONS)).toEqual({ kind: "one", id: "2026-01" });
+    expect(historySeasonFromScope("2027-01", SEASONS)).toEqual({ kind: "one", id: "2027-01" });
   });
 
   it("ignores a season the pod does not have", () => {
@@ -144,47 +144,47 @@ describe("the history's own season", () => {
   });
 
   it("spells the season for the address and reads it back", () => {
-    for (const season of [{ kind: "page" }, { kind: "all" }, { kind: "one", id: "2026-05" }] as const) {
+    for (const season of [{ kind: "page" }, { kind: "all" }, { kind: "one", id: "2027-05" }] as const) {
       expect(historySeasonFromScope(historySeasonScope(season), SEASONS)).toEqual(season);
     }
-    const written = writeHistoryChoices(new URLSearchParams("season=2026-09"), {
+    const written = writeHistoryChoices(new URLSearchParams("season=2027-09"), {
       ...DEFAULT_HISTORY_CHOICES,
-      season: { kind: "one", id: "2026-01" },
+      season: { kind: "one", id: "2027-01" },
     });
-    expect(written.toString()).toBe("season=2026-09&scope=2026-01");
-    expect(readHistoryChoices(written, SEASONS).season).toEqual({ kind: "one", id: "2026-01" });
+    expect(written.toString()).toBe("season=2027-09&scope=2027-01");
+    expect(readHistoryChoices(written, SEASONS).season).toEqual({ kind: "one", id: "2027-01" });
   });
 
   it("names the season the history reads, beside the page's season", () => {
-    const page = { label: "Sep–Dec 2026" };
-    expect(historySeasonId(DEFAULT_HISTORY_CHOICES, "2026-09")).toBe("2026-09");
+    const page = { label: "Sep–Dec 2027" };
+    expect(historySeasonId(DEFAULT_HISTORY_CHOICES, "2027-09")).toBe("2027-09");
     // A page on All time has no single season, so the history that follows it shows every season.
     expect(historySeasonId(DEFAULT_HISTORY_CHOICES, "all")).toBeNull();
-    expect(historySeasonId({ ...DEFAULT_HISTORY_CHOICES, season: { kind: "all" } }, "2026-09")).toBeNull();
+    expect(historySeasonId({ ...DEFAULT_HISTORY_CHOICES, season: { kind: "all" } }, "2027-09")).toBeNull();
     expect(
-      historySeasonId({ ...DEFAULT_HISTORY_CHOICES, season: { kind: "one", id: "2026-01" } }, "2026-09"),
-    ).toBe("2026-01");
-    expect(historySeasonLabel(DEFAULT_HISTORY_CHOICES, page)).toBe("Sep–Dec 2026");
+      historySeasonId({ ...DEFAULT_HISTORY_CHOICES, season: { kind: "one", id: "2027-01" } }, "2027-09"),
+    ).toBe("2027-01");
+    expect(historySeasonLabel(DEFAULT_HISTORY_CHOICES, page)).toBe("Sep–Dec 2027");
     expect(historySeasonLabel({ ...DEFAULT_HISTORY_CHOICES, season: { kind: "all" } }, page)).toBe("Every season");
     expect(
-      historySeasonLabel({ ...DEFAULT_HISTORY_CHOICES, season: { kind: "one", id: "2026-05" } }, page),
-    ).toBe("May–Aug 2026");
+      historySeasonLabel({ ...DEFAULT_HISTORY_CHOICES, season: { kind: "one", id: "2027-05" } }, page),
+    ).toBe("May–Aug 2027");
   });
 });
 
 describe("the season in the address", () => {
   it("accepts only a season the pod has, and always All time", () => {
-    const params = new URLSearchParams("season=2026-05");
-    expect(readSeasonParam(params, ["2026-09", "2026-05"])).toBe("2026-05");
-    expect(readSeasonParam(params, ["2026-09"])).toBeNull();
-    expect(readSeasonParam(new URLSearchParams(), ["2026-09"])).toBeNull();
-    expect(readSeasonParam(new URLSearchParams("season=all"), ["2026-09"])).toBe("all");
+    const params = new URLSearchParams("season=2027-05");
+    expect(readSeasonParam(params, ["2027-09", "2027-05"])).toBe("2027-05");
+    expect(readSeasonParam(params, ["2027-09"])).toBeNull();
+    expect(readSeasonParam(new URLSearchParams(), ["2027-09"])).toBeNull();
+    expect(readSeasonParam(new URLSearchParams("season=all"), ["2027-09"])).toBe("all");
     expect(readSeasonParam(new URLSearchParams("season=all"), [])).toBe("all");
   });
 
   it("writes and removes one without disturbing history choices", () => {
     const params = new URLSearchParams("scope=all&q=sol");
-    expect(writeSeasonParam(params, "2026-05").toString()).toBe("scope=all&q=sol&season=2026-05");
+    expect(writeSeasonParam(params, "2027-05").toString()).toBe("scope=all&q=sol&season=2027-05");
     expect(writeSeasonParam(params, "all").toString()).toBe("scope=all&q=sol&season=all");
     expect(writeSeasonParam(params, null).toString()).toBe("scope=all&q=sol");
   });
@@ -192,7 +192,7 @@ describe("the season in the address", () => {
 
 describe("turning choices into requests", () => {
   it("makes the filter for the shared matching rules", () => {
-    expect(toGameFilter(filled(), "2026-09")).toEqual({
+    expect(toGameFilter(filled(), "2027-09")).toEqual({
       seasonId: null,
       query: "poison counters",
       playerId: "p-priya",
@@ -204,11 +204,11 @@ describe("turning choices into requests", () => {
       minOneSidedness: 2,
       maxOneSidedness: 4,
     });
-    expect(toGameFilter({ ...DEFAULT_HISTORY_CHOICES }, "2026-09").seasonId).toBe("2026-09");
+    expect(toGameFilter({ ...DEFAULT_HISTORY_CHOICES }, "2027-09").seasonId).toBe("2027-09");
   });
 
   it("builds the API query with omitted blank optionals", () => {
-    expect(toGameHistoryQuery(filled(), "2026-09")).toEqual({
+    expect(toGameHistoryQuery(filled(), "2027-09")).toEqual({
       season: null,
       q: "poison counters",
       playerId: "p-priya",
@@ -222,8 +222,8 @@ describe("turning choices into requests", () => {
       sort: "wildest",
     });
 
-    expect(toGameHistoryQuery({ ...DEFAULT_HISTORY_CHOICES, query: "   " }, "2026-05")).toEqual({
-      season: "2026-05",
+    expect(toGameHistoryQuery({ ...DEFAULT_HISTORY_CHOICES, query: "   " }, "2027-05")).toEqual({
+      season: "2027-05",
       q: undefined,
       playerId: undefined,
       winnerId: undefined,
@@ -287,7 +287,7 @@ function historyGame(index: number, playedOn: string, extra: Partial<GameRecord>
 
 describe("paging a long history", () => {
   const games = Array.from({ length: 37 }, (_, index) =>
-    historyGame(index, `2026-12-${String(28 - (index % 28)).padStart(2, "0")}`),
+    historyGame(index, `2027-12-${String(28 - (index % 28)).padStart(2, "0")}`),
   );
 
   it("shows five at a time", () => {
@@ -307,22 +307,22 @@ describe("paging a long history", () => {
 
 describe("month headings", () => {
   const games = [
-    historyGame(1, "2026-12-14"),
-    historyGame(2, "2026-12-03"),
-    historyGame(3, "2026-11-26"),
-    historyGame(4, "2026-11-05"),
+    historyGame(1, "2027-12-14"),
+    historyGame(2, "2027-12-03"),
+    historyGame(3, "2027-11-26"),
+    historyGame(4, "2027-11-05"),
   ];
 
   it("groups a dated list by month, in order", () => {
     const groups = groupGamesByMonth(games);
-    expect(groups.map((group) => group.label)).toEqual(["December 2026", "November 2026"]);
+    expect(groups.map((group) => group.label)).toEqual(["December 2027", "November 2027"]);
     expect(groups[0]?.games).toHaveLength(2);
     expect(groups[1]?.games[0]?.id).toBe("g-3");
   });
 
   it("labels months in full", () => {
-    expect(monthLabelOf("2026-12")).toBe("December 2026");
-    expect(monthLabelOf("2025-01")).toBe("January 2025");
+    expect(monthLabelOf("2027-12")).toBe("December 2027");
+    expect(monthLabelOf("2026-01")).toBe("January 2026");
   });
 
   it("only separates months when the list is in date order", () => {
@@ -334,7 +334,7 @@ describe("month headings", () => {
 });
 
 describe("a row that opens because of the search", () => {
-  const detailed = historyGame(1, "2026-12-14", {
+  const detailed = historyGame(1, "2027-12-14", {
     howWon: "Poison counters",
     notes: "The last game of the night.",
     bracket: 4,
@@ -357,8 +357,8 @@ describe("a row that opens because of the search", () => {
   });
 
   it("no longer matches a flavor tag, old or marked", () => {
-    const tagged = historyGame(2, "2026-12-15", { flavor: ["Turn 1 Sol Ring"] });
-    const marked = historyGame(3, "2026-12-16", {
+    const tagged = historyGame(2, "2027-12-15", { flavor: ["Turn 1 Sol Ring"] });
+    const marked = historyGame(3, "2027-12-16", {
       table: [
         { playerId: "sam", commander: null, turnOneSolRing: true },
         { playerId: "alex", commander: null, turnOneSolRing: false },

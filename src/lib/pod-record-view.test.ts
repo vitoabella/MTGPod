@@ -86,9 +86,9 @@ describe("a new pod's record", () => {
 
 describe("a pod with few games", () => {
   const games = [
-    game("g1", "2025-01-09", "sam", 3),
-    game("g2", "2025-01-09", "sam", 4),
-    game("g3", "2025-01-16", "alex", null),
+    game("g1", "2026-01-09", "sam", 3),
+    game("g2", "2026-01-09", "sam", 4),
+    game("g3", "2026-01-16", "alex", null),
   ];
   const overview = computePodOverview({ players: PLAYERS, games, trophies: NO_TROPHIES });
 
@@ -99,7 +99,7 @@ describe("a pod with few games", () => {
   });
 
   it("names the pod's first season and the most wins share", () => {
-    expect(firstSeasonLine(overview.firstSeason)).toBe("Since January 2025");
+    expect(firstSeasonLine(overview.firstSeason)).toBe("Since January 2026");
     expect(overview.mostWins && mostWinsLine(overview.mostWins)).toBe("67% of all wins");
   });
 
@@ -114,7 +114,7 @@ describe("a pod with few games", () => {
 
 describe("a pod with enough games", () => {
   const games = Array.from({ length: 10 }, (_, index) =>
-    game(`g${index}`, `2026-09-${String(index + 1).padStart(2, "0")}`, "sam", 3),
+    game(`g${index}`, `2027-09-${String(index + 1).padStart(2, "0")}`, "sam", 3),
   );
   const overview = computePodOverview({ players: PLAYERS, games, trophies: NO_TROPHIES });
 
@@ -127,7 +127,7 @@ describe("a pod with enough games", () => {
   });
 
   it("names the first season", () => {
-    expect(firstSeasonLine(overview.firstSeason)).toBe("Since September 2026");
+    expect(firstSeasonLine(overview.firstSeason)).toBe("Since September 2027");
   });
 });
 
@@ -141,8 +141,8 @@ describe("bracket names and rarity words", () => {
   });
 
   it("says the pod's oldest month in full", () => {
-    expect(firstSeasonLine("2025-05")).toBe("Since May 2025");
-    expect(firstSeasonLine("2026-09")).toBe("Since September 2026");
+    expect(firstSeasonLine("2026-01")).toBe("Since January 2026");
+    expect(firstSeasonLine("2027-09")).toBe("Since September 2027");
     expect(firstSeasonLine("not-a-season")).toBeNull();
   });
 

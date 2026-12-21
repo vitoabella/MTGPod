@@ -31,7 +31,7 @@ import { createRequestRecord } from "./record";
 import { createMemorySiteStore } from "./site-store";
 import { createMemoryStore } from "./store-memory";
 
-const NOW = new Date(2026, 11, 16, 12, 0, 0);
+const NOW = new Date(2027, 11, 16, 12, 0, 0);
 
 const USERS = {
   vito: { id: "user-vito", email: "vito@example.com", name: "Vito" },
@@ -270,15 +270,15 @@ describe("the site's figures", () => {
     await store.claimPlayer(first.pod.id, anaOfFirst.id, USERS.vito.id, NOW);
     await store.claimPlayer(second.pod.id, anaOfSecond.id, USERS.vito.id, NOW);
 
-    for (const playedOn of ["2026-06-04", "2026-07-07", "2026-08-11", "2026-10-01", "2026-12-02", "2026-12-10"]) {
+    for (const playedOn of ["2027-06-04", "2027-07-07", "2027-08-11", "2027-10-01", "2027-12-02", "2027-12-10"]) {
       await store.createGame(first.pod.id, gameAt(playedOn, [anaOfFirst.id, ben.id]), null);
     }
-    await store.createGame(second.pod.id, gameAt("2026-05-20", [anaOfSecond.id, cyd.id]), null);
+    await store.createGame(second.pod.id, gameAt("2027-05-20", [anaOfSecond.id, cyd.id]), null);
 
     const response = await app.request("/api/admin", { headers: as("vito") });
 
     expect(response.status).toBe(200);
-    // Today is 16 December 2026, so the recent games are those of 2 December and 10 December.
+    // Today is 16 December 2027, so the recent games are those of 2 December and 10 December.
     const body = (await response.json()) as AdminResponse;
     expect(body.statistics).toEqual({
       pods: { all: 2, onBoard: 1, private: 1, hidden: 0 },
@@ -337,7 +337,7 @@ describe("pods, for the administrator", () => {
       for (const day of [3, 9, 14, 21, 27]) {
         await world.store.createGame(
           pod.pod.id,
-          gameAt(`2026-10-${String(day).padStart(2, "0")}`, [pod.players[0]!.id, pod.players[1]!.id]),
+          gameAt(`2027-10-${String(day).padStart(2, "0")}`, [pod.players[0]!.id, pod.players[1]!.id]),
           null,
         );
       }
@@ -361,7 +361,7 @@ describe("pods, for the administrator", () => {
       games: 5,
       // Games written straight to the store earn no trophies; only a saved game does.
       trophies: 0,
-      lastPlayedOn: "2026-10-27",
+      lastPlayedOn: "2027-10-27",
     });
     expect(byName.pods[0]).not.toHaveProperty("slug");
 
@@ -669,17 +669,17 @@ describe("the choices pods and accounts make", () => {
     const pod = await podThroughApi(app);
 
     await site.setSwitches({ ...NO_SITE_SWITCHES, trophies: ["the-99"] }, NOW);
-    const first = await saveGame(app, pod, "2026-10-03");
+    const first = await saveGame(app, pod, "2027-10-03");
     expect(first.awards.map((award) => award.trophyId)).not.toContain("the-99");
 
     // Ten games would earn The 99. With the trophy switched off they do not.
     for (const day of [4, 5, 6, 7, 8, 9, 10, 11, 12]) {
-      const saved = await saveGame(app, pod, `2026-10-${String(day).padStart(2, "0")}`);
+      const saved = await saveGame(app, pod, `2027-10-${String(day).padStart(2, "0")}`);
       expect(saved.awards.map((award) => award.trophyId)).not.toContain("the-99");
     }
 
     await site.setSwitches(NO_SITE_SWITCHES, NOW);
-    const awarded = await saveGame(app, pod, "2026-10-13");
+    const awarded = await saveGame(app, pod, "2027-10-13");
     expect(awarded.awards.map((award) => award.trophyId)).toContain("the-99");
 
     // Switched off again, the trophy stays on the pod's shelves with its points.
@@ -895,58 +895,65 @@ describe("seasons", () => {
       body: JSON.stringify(body),
     });
 
-  it("sets up a season with a number and a look, and hands it to every page", async () => {
+  it("sets up a season's look under the calendar's number, and hands it to every page", async () => {
     const { app, site } = setup();
     await site.addAdministrator(USERS.vito.id, NOW);
 
-    const saved = await put(app, "2026-09", { number: 3, accent: "green", scene: "forest" }, as("vito"));
+    const saved = await put(app, "2027-09", { number: 3, accent: "green", scene: "forest" }, as("vito"));
 
     expect(saved.status).toBe(200);
     const season = ((await saved.json()) as AdminSeasonResponse).season;
-    expect(season).toMatchObject({ id: "2026-09", number: 3, accent: "green", scene: "forest" });
+    expect(season).toMatchObject({ id: "2027-09", number: 3, accent: "green", scene: "forest" });
 
-    await put(app, "2026-05", { number: 2, accent: "blue", scene: "island" }, as("vito"));
+    await put(app, "2027-05", { number: 2, accent: "blue", scene: "island" }, as("vito"));
     // A season that is set up again is changed, not added twice.
-    const changed = await put(app, "2026-09", { number: 4, accent: "red", scene: "mountain" }, as("vito"));
-    expect(((await changed.json()) as AdminSeasonResponse).season).toMatchObject({ number: 4, scene: "mountain" });
+    const changed = await put(app, "2027-09", { number: 3, accent: "red", scene: "mountain" }, as("vito"));
+    expect(((await changed.json()) as AdminSeasonResponse).season).toMatchObject({ number: 3, scene: "mountain" });
 
     const shared = (await (await app.request("/api/site")).json()) as SiteResponse;
     expect(shared.seasons.map((look) => [look.id, look.number])).toEqual([
-      ["2026-05", 2],
-      ["2026-09", 4],
+      ["2027-05", 2],
+      ["2027-09", 3],
     ]);
   });
 
-  it("gives a number to one season only, and refuses a season that is not on the calendar or a bad setup", async () => {
+  it("keeps each season to the calendar's number, sets up Season 0 like any other, and refuses a season that is not on the calendar or a bad setup", async () => {
     const { app, site } = setup();
     await site.addAdministrator(USERS.vito.id, NOW);
-    await put(app, "2026-09", { number: 3, accent: "green", scene: "forest" }, as("vito"));
+    await put(app, "2027-09", { number: 3, accent: "green", scene: "forest" }, as("vito"));
 
+    // Season 1 cannot be given Season 3's number: a season is named the same way everywhere.
     const taken = await put(app, "2027-01", { number: 3, accent: "gold", scene: "city" }, as("vito"));
-    expect(taken.status).toBe(409);
-    expect((await errorBody(taken)).error).toContain("Season 3 is already Sep–Dec 2026");
+    expect(taken.status).toBe(400);
+    expect((await errorBody(taken)).fields?.number).toContain("the calendar, 1");
 
     // March is inside a season, but no season starts in it.
-    expect((await put(app, "2026-03", { number: 1, accent: "gold", scene: "city" }, as("vito"))).status).toBe(400);
-    const bad = await put(app, "2027-01", { number: 0, accent: "pink", scene: "moon" }, as("vito"));
+    expect((await put(app, "2027-03", { number: 1, accent: "gold", scene: "city" }, as("vito"))).status).toBe(400);
+    const bad = await put(app, "2027-01", { number: 1, accent: "pink", scene: "moon" }, as("vito"));
     expect(bad.status).toBe(400);
-    expect(Object.keys((await errorBody(bad)).fields ?? {}).sort()).toEqual(["accent", "number", "scene"]);
-    expect((await site.seasons()).map((season) => season.id)).toEqual(["2026-09"]);
+    expect(Object.keys((await errorBody(bad)).fields ?? {}).sort()).toEqual(["accent", "scene"]);
+    expect((await site.seasons()).map((season) => season.id)).toEqual(["2027-09"]);
+
+    // Season 0, all of 2026, is set up like any other season.
+    const zero = await put(app, "2026-01", { number: 0, accent: "gold", scene: "city" }, as("vito"));
+    expect(zero.status).toBe(200);
+    expect(((await zero.json()) as AdminSeasonResponse).season).toMatchObject({ id: "2026-01", number: 0, accent: "gold", scene: "city" });
+    expect((await site.seasons()).map((season) => season.id)).toEqual(["2026-01", "2027-09"]);
   });
 
   it("removes a season's setup with null, and stands behind the gate", async () => {
     const { app, site } = setup();
     await site.addAdministrator(USERS.vito.id, NOW);
-    await put(app, "2026-09", { number: 3, accent: "green", scene: "forest" }, as("vito"));
+    await put(app, "2027-09", { number: 3, accent: "green", scene: "forest" }, as("vito"));
 
-    const removed = await put(app, "2026-09", null, as("vito"));
+    const removed = await put(app, "2027-09", null, as("vito"));
     expect(removed.status).toBe(200);
     expect(((await removed.json()) as AdminSeasonResponse).season).toBeNull();
-    expect((await put(app, "2026-09", null, as("vito"))).status).toBe(404);
+    expect((await put(app, "2027-09", null, as("vito"))).status).toBe(404);
     expect(await site.seasons()).toEqual([]);
 
-    expect((await put(app, "2026-09", { number: 3, accent: "green", scene: "forest" }, {})).status).toBe(401);
-    expect((await put(app, "2026-09", { number: 3, accent: "green", scene: "forest" }, as("sam"))).status).toBe(403);
+    expect((await put(app, "2027-09", { number: 3, accent: "green", scene: "forest" }, {})).status).toBe(401);
+    expect((await put(app, "2027-09", { number: 3, accent: "green", scene: "forest" }, as("sam"))).status).toBe(403);
   });
 });
 
@@ -966,14 +973,14 @@ describe("a name's first game", () => {
     });
     const [ana, ben] = created.players;
     if (!ana || !ben) throw new Error("The roster was not built.");
-    await store.createGame(created.pod.id, gameAt("2026-10-20", [ana.id, ben.id]), null);
-    await store.createGame(created.pod.id, gameAt("2026-09-03", [ana.id, ben.id]), null);
+    await store.createGame(created.pod.id, gameAt("2027-10-20", [ana.id, ben.id]), null);
+    await store.createGame(created.pod.id, gameAt("2027-09-03", [ana.id, ben.id]), null);
 
     const roster = (await (await app.request(`/api/pods/${encodeURIComponent(created.pod.name)}/players`)).json()) as PlayerListResponse;
 
     expect(roster.players.map((player) => [player.name, player.firstPlayedOn])).toEqual([
-      ["Ana", "2026-09-03"],
-      ["Ben", "2026-09-03"],
+      ["Ana", "2027-09-03"],
+      ["Ben", "2027-09-03"],
       ["Cyd", null],
     ]);
   });

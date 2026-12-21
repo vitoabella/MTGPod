@@ -61,7 +61,7 @@ function board(scope: "all" | "season", points: Record<string, number> = {}, omi
           name,
           tagline,
           isPrivate,
-          seasonIds: ["2026-09"],
+          seasonIds: ["2027-09"],
           skin: { accent: "gold", pattern: "grid" },
           banner: { scene: "void" },
           timeZone: "UTC",
@@ -84,7 +84,7 @@ function board(scope: "all" | "season", points: Record<string, number> = {}, omi
     }
     row.rank = rank;
   });
-  return { scope, seasonId: scope === "season" ? "2026-09" : null, pods: rows };
+  return { scope, seasonId: scope === "season" ? "2027-09" : null, pods: rows };
 }
 
 const SEASON_BEFORE = board("season", { "Thursday_Night#Pod": 1950 });
@@ -141,7 +141,7 @@ export default function DevBoardGalleryPage() {
     choice === "all" ? null : choice === "mine" ? yourTier : present.has(choice) ? choice : yourTier;
   const tier: PodTier | null = activeTier === null ? null : podTierByNumber(activeTier);
   const visible = activeTier === null ? pods : podsInTier(pods, activeTier);
-  const seasonText = leaderboardScopeLabel(scope, scope === "season" ? "2026-09" : null);
+  const seasonText = leaderboardScopeLabel(scope, scope === "season" ? "2027-09" : null);
 
   return (
     <div className="min-h-dvh bg-background text-foreground">

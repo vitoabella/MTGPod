@@ -56,8 +56,8 @@ function game(
 ): GameRecord {
   return {
     id,
-    playedOn: options.playedOn ?? "2026-12-01",
-    createdAt: options.createdAt ?? "2026-12-02T00:00:00.000Z",
+    playedOn: options.playedOn ?? "2027-12-01",
+    createdAt: options.createdAt ?? "2027-12-02T00:00:00.000Z",
     winnerId,
     table: tableIds.map((playerId) => ({
       playerId,
@@ -235,10 +235,10 @@ describe("topPartners", () => {
 
 describe("computePlayerOverview", () => {
   const games = [
-    datedGame("g1", "2026-07-04", "alex", ["alex", "sam", "priya"], { alex: EDGAR, sam: KRENKO }),
-    datedGame("g2", "2026-12-01", "alex", ["alex", "sam"], { alex: EDGAR }),
-    datedGame("g3", "2026-12-08", "sam", ["sam", "alex", "maya"], { alex: KRENKO, sam: KRENKO }),
-    datedGame("g4", "2026-12-10", "priya", ["priya", "maya"]),
+    datedGame("g1", "2027-07-04", "alex", ["alex", "sam", "priya"], { alex: EDGAR, sam: KRENKO }),
+    datedGame("g2", "2027-12-01", "alex", ["alex", "sam"], { alex: EDGAR }),
+    datedGame("g3", "2027-12-08", "sam", ["sam", "alex", "maya"], { alex: KRENKO, sam: KRENKO }),
+    datedGame("g4", "2027-12-10", "priya", ["priya", "maya"]),
   ];
 
   it("counts the player's games and wins and ignores games they did not sit down for", () => {
@@ -252,8 +252,8 @@ describe("computePlayerOverview", () => {
     const seasons = computePlayerOverview(alex, players, games).seasons;
 
     expect(seasons).toEqual([
-      { seasonId: "2026-09", games: 2, wins: 1 },
-      { seasonId: "2026-05", games: 1, wins: 1 },
+      { seasonId: "2027-09", games: 2, wins: 1 },
+      { seasonId: "2027-05", games: 1, wins: 1 },
     ]);
   });
 
@@ -268,7 +268,7 @@ describe("computePlayerOverview", () => {
 
   it("leaves out seats that recorded no commander", () => {
     const commanders = computePlayerOverview(alex, players, [
-      datedGame("g1", "2026-12-01", "alex", ["alex", "sam"]),
+      datedGame("g1", "2027-12-01", "alex", ["alex", "sam"]),
     ]).commanders;
 
     expect(commanders).toEqual([]);
@@ -316,7 +316,7 @@ describe("combineRecords", () => {
   });
 
   it("takes the record part of a player's overview", () => {
-    const overview = computePlayerOverview(alex, players, [datedGame("g1", "2026-12-01", "alex", ["alex", "sam"])]);
+    const overview = computePlayerOverview(alex, players, [datedGame("g1", "2027-12-01", "alex", ["alex", "sam"])]);
     expect(recordOf(overview)).toEqual({ games: 1, wins: 1, rate: 1 });
   });
 });
@@ -331,7 +331,7 @@ const award = (trophyId: string, tier = 0, points = 100): TrophyState => ({
   playerId: null,
   tier,
   points,
-  earnedAt: "2026-12-02T00:00:00.000Z",
+  earnedAt: "2027-12-02T00:00:00.000Z",
   fromArchive: false,
 });
 
@@ -344,12 +344,12 @@ const NO_TROPHIES = {
 describe("computeWinRuns", () => {
   it("counts the games a player played in a row, skipping the ones they missed", () => {
     const games = [
-      datedGame("g1", "2026-12-01", "alex", ["alex", "sam"]),
-      datedGame("g2", "2026-12-08", "alex", ["alex", "priya"]),
+      datedGame("g1", "2027-12-01", "alex", ["alex", "sam"]),
+      datedGame("g2", "2027-12-08", "alex", ["alex", "priya"]),
       // Alex missed this one, so the run carries on.
-      datedGame("g3", "2026-12-15", "sam", ["sam", "priya"]),
-      datedGame("g4", "2026-12-22", "alex", ["alex", "sam"]),
-      datedGame("g5", "2026-12-29", "sam", ["sam", "alex"]),
+      datedGame("g3", "2027-12-15", "sam", ["sam", "priya"]),
+      datedGame("g4", "2027-12-22", "alex", ["alex", "sam"]),
+      datedGame("g5", "2027-12-29", "sam", ["sam", "alex"]),
     ];
 
     expect(computeWinRuns(players, games)).toEqual([{ playerId: "alex", wins: 3 }]);
@@ -357,11 +357,11 @@ describe("computeWinRuns", () => {
 
   it("orders the longest first and leaves out single wins", () => {
     const games = [
-      datedGame("g1", "2026-12-01", "sam", ["sam", "alex"]),
-      datedGame("g2", "2026-12-02", "sam", ["sam", "alex"]),
-      datedGame("g3", "2026-12-03", "sam", ["sam", "alex"]),
-      datedGame("g4", "2026-12-04", "alex", ["alex", "sam"]),
-      datedGame("g5", "2026-12-05", "alex", ["alex", "sam"]),
+      datedGame("g1", "2027-12-01", "sam", ["sam", "alex"]),
+      datedGame("g2", "2027-12-02", "sam", ["sam", "alex"]),
+      datedGame("g3", "2027-12-03", "sam", ["sam", "alex"]),
+      datedGame("g4", "2027-12-04", "alex", ["alex", "sam"]),
+      datedGame("g5", "2027-12-05", "alex", ["alex", "sam"]),
     ];
 
     expect(computeWinRuns(players, games)).toEqual([
@@ -393,10 +393,10 @@ describe("computePodOverview", () => {
 
   it("counts games, nights, seasons and the average bracket over every season", () => {
     const games = [
-      game("g1", "alex", ["alex", "sam"], {}, { playedOn: "2025-02-06", bracket: 2 }),
-      game("g2", "sam", ["sam", "alex"], {}, { playedOn: "2026-05-10", bracket: 4 }),
-      game("g3", "alex", ["alex", "sam"], {}, { playedOn: "2026-05-10", bracket: null }),
-      game("g4", "alex", ["alex", "sam"], {}, { playedOn: "2026-12-01", bracket: 5 }),
+      game("g1", "alex", ["alex", "sam"], {}, { playedOn: "2026-02-06", bracket: 2 }),
+      game("g2", "sam", ["sam", "alex"], {}, { playedOn: "2027-05-10", bracket: 4 }),
+      game("g3", "alex", ["alex", "sam"], {}, { playedOn: "2027-05-10", bracket: null }),
+      game("g4", "alex", ["alex", "sam"], {}, { playedOn: "2027-12-01", bracket: 5 }),
     ];
 
     const overview = computePodOverview({ players, games, trophies: NO_TROPHIES });
@@ -409,7 +409,7 @@ describe("computePodOverview", () => {
       averageBracket: 11 / 3,
       bracketGames: 3,
       seasons: 3,
-      firstSeason: "2025-01",
+      firstSeason: "2026-01",
       mostWins: { playerId: "alex", wins: 3, share: 3 / 4 },
       topWinRate: null,
       longestRun: null,
@@ -452,11 +452,11 @@ describe("computePodOverview", () => {
     const tiedOnScore = [
       // Sam wins 2 of 2, Alex wins 2 of 6, Maya wins 2 of 4.
       game("g1", "sam", ["sam", "alex"]),
-      game("g2", "sam", ["sam", "alex"], {}, { createdAt: "2026-12-03T00:00:00.000Z" }),
-      game("g3", "maya", ["maya", "alex"], {}, { createdAt: "2026-12-04T00:00:00.000Z" }),
-      game("g4", "maya", ["maya", "alex"], {}, { createdAt: "2026-12-05T00:00:00.000Z" }),
-      game("g5", "alex", ["maya", "alex"], {}, { createdAt: "2026-12-06T00:00:00.000Z" }),
-      game("g6", "alex", ["maya", "alex"], {}, { createdAt: "2026-12-07T00:00:00.000Z" }),
+      game("g2", "sam", ["sam", "alex"], {}, { createdAt: "2027-12-03T00:00:00.000Z" }),
+      game("g3", "maya", ["maya", "alex"], {}, { createdAt: "2027-12-04T00:00:00.000Z" }),
+      game("g4", "maya", ["maya", "alex"], {}, { createdAt: "2027-12-05T00:00:00.000Z" }),
+      game("g5", "alex", ["maya", "alex"], {}, { createdAt: "2027-12-06T00:00:00.000Z" }),
+      game("g6", "alex", ["maya", "alex"], {}, { createdAt: "2027-12-07T00:00:00.000Z" }),
     ];
     // All three have two wins; Sam's came from the fewest games, so Sam scores highest.
     expect(computePodOverview({ players, games: tiedOnScore, trophies: NO_TROPHIES }).mostWins).toMatchObject({
@@ -477,8 +477,8 @@ describe("computePodOverview", () => {
     for (let index = 0; index < 9; index += 1) {
       games.push(
         game(`a${index}`, "alex", ["alex", "sam"], {}, {
-          playedOn: `2026-12-0${index + 1}`,
-          createdAt: `2026-12-0${index + 1}T20:00:00.000Z`,
+          playedOn: `2027-12-0${index + 1}`,
+          createdAt: `2027-12-0${index + 1}T20:00:00.000Z`,
         }),
       );
     }
@@ -487,8 +487,8 @@ describe("computePodOverview", () => {
 
     games.push(
       game("a9", "sam", ["alex", "sam"], {}, {
-        playedOn: "2026-12-10",
-        createdAt: "2026-12-10T20:00:00.000Z",
+        playedOn: "2027-12-10",
+        createdAt: "2027-12-10T20:00:00.000Z",
       }),
     );
     const overview = computePodOverview({ players, games, trophies: NO_TROPHIES });
@@ -500,7 +500,7 @@ describe("computePodOverview", () => {
   it("keeps a run of two wins out of the pod record", () => {
     const games = [
       game("g1", "alex", ["alex", "sam"]),
-      game("g2", "alex", ["alex", "sam"], {}, { createdAt: "2026-12-03T00:00:00.000Z" }),
+      game("g2", "alex", ["alex", "sam"], {}, { createdAt: "2027-12-03T00:00:00.000Z" }),
     ];
 
     expect(computePodOverview({ players, games, trophies: NO_TROPHIES }).longestRun).toBeNull();
@@ -602,16 +602,16 @@ describe("trophiesEarnedIn", () => {
   const trophies = {
     awards: [
       award("rule-0", 0, 100),
-      { ...award("first-win", 0, 100), owner: "player" as const, playerId: "sam", earnedAt: "2026-06-15T00:00:00.000Z" },
-      { ...award("saga", 0, 200), earnedAt: "2026-05-01T00:00:00.000Z" },
-      { ...award("grinder", 0, 300), earnedAt: "2026-09-01T00:00:00.000Z" },
+      { ...award("first-win", 0, 100), owner: "player" as const, playerId: "sam", earnedAt: "2027-06-15T00:00:00.000Z" },
+      { ...award("saga", 0, 200), earnedAt: "2027-05-01T00:00:00.000Z" },
+      { ...award("grinder", 0, 300), earnedAt: "2027-09-01T00:00:00.000Z" },
     ],
     points: { pod: 700, players: { sam: 100 } },
     rarity: { rankedPods: 14, podsByTrophy: { "rule-0": 14 } },
   };
 
   it("keeps the trophies first earned inside the season, with the points they count for now", () => {
-    const season = seasonById("2026-05");
+    const season = seasonById("2027-05");
 
     expect(trophiesEarnedIn(trophies, season)).toEqual({
       // The season opens on 1 May and closes before 1 September at midnight GMT+00.
@@ -622,7 +622,7 @@ describe("trophiesEarnedIn", () => {
   });
 
   it("leaves a season without a trophy empty, and never touches the whole history's figures", () => {
-    const empty = trophiesEarnedIn(trophies, seasonById("2026-01"));
+    const empty = trophiesEarnedIn(trophies, seasonById("2027-01"));
 
     expect(empty).toEqual({
       awards: [],
@@ -646,8 +646,8 @@ describe("computePodStatistics", () => {
       ["alex", "sam", "priya"],
       { alex: EDGAR, sam: KRENKO },
       {
-        playedOn: "2026-05-10",
-        createdAt: "2026-05-10T20:00:00.000Z",
+        playedOn: "2027-05-10",
+        createdAt: "2027-05-10T20:00:00.000Z",
         turnCount: 10,
         bracket: 2,
         solRing: ["alex"],
@@ -659,8 +659,8 @@ describe("computePodStatistics", () => {
       ["sam", "alex"],
       { sam: KRENKO, alex: EDGAR },
       {
-        playedOn: "2026-12-01",
-        createdAt: "2026-12-01T20:00:00.000Z",
+        playedOn: "2027-12-01",
+        createdAt: "2027-12-01T20:00:00.000Z",
         turnCount: 8,
         bracket: 4,
         solRing: ["sam"],
@@ -672,8 +672,8 @@ describe("computePodStatistics", () => {
       ["alex", "sam", "priya"],
       { priya: ATRAXA, alex: EDGAR },
       {
-        playedOn: "2026-12-08",
-        createdAt: "2026-12-08T20:00:00.000Z",
+        playedOn: "2027-12-08",
+        createdAt: "2027-12-08T20:00:00.000Z",
         turnCount: 12,
         bracket: null,
         solRing: ["alex"],
@@ -686,7 +686,7 @@ describe("computePodStatistics", () => {
 
     expect(allowed.seasons).toEqual([
       {
-        seasonId: "2026-09",
+        seasonId: "2027-09",
         games: 2,
         gameNights: 2,
         winners: 2,
@@ -694,7 +694,7 @@ describe("computePodStatistics", () => {
         averageBracket: 4,
       },
       {
-        seasonId: "2026-05",
+        seasonId: "2027-05",
         games: 1,
         gameNights: 1,
         winners: 1,
@@ -710,10 +710,10 @@ describe("computePodStatistics", () => {
 
   it("counts a game between two brackets toward the nearer one, and averages its tenths", () => {
     const between = [
-      game("b1", "alex", ["alex", "sam"], {}, { playedOn: "2026-12-01", bracket: 2.4 }),
-      game("b2", "sam", ["sam", "alex"], {}, { playedOn: "2026-12-02", bracket: 2.6 }),
-      game("b3", "alex", ["alex", "sam"], {}, { playedOn: "2026-12-03", bracket: 3.5 }),
-      game("b4", "sam", ["sam", "alex"], {}, { playedOn: "2026-12-04", bracket: 1 }),
+      game("b1", "alex", ["alex", "sam"], {}, { playedOn: "2027-12-01", bracket: 2.4 }),
+      game("b2", "sam", ["sam", "alex"], {}, { playedOn: "2027-12-02", bracket: 2.6 }),
+      game("b3", "alex", ["alex", "sam"], {}, { playedOn: "2027-12-03", bracket: 3.5 }),
+      game("b4", "sam", ["sam", "alex"], {}, { playedOn: "2027-12-04", bracket: 1 }),
     ];
     const stats = computePodStatistics({ players, games: between, includeNights: true });
 
@@ -770,47 +770,47 @@ describe("computePodStatistics", () => {
 
     expect(stats.nights).toEqual({
       busiest: [
-        { playedOn: "2026-12-08", games: 1, turns: 36 },
-        { playedOn: "2026-05-10", games: 1, turns: 30 },
-        { playedOn: "2026-12-01", games: 1, turns: 16 },
+        { playedOn: "2027-12-08", games: 1, turns: 36 },
+        { playedOn: "2027-05-10", games: 1, turns: 30 },
+        { playedOn: "2027-12-01", games: 1, turns: 16 },
       ],
-      favoriteWeekday: { weekday: 2, nights: 2 },
+      favoriteWeekday: { weekday: 3, nights: 2 },
     });
   });
 
   it("measures a night by the turns played at all of its tables", () => {
     const night = [
-      game("n1", "alex", ["alex", "sam"], {}, { playedOn: "2026-12-04", turnCount: 8 }),
-      game("n2", "sam", ["sam", "alex", "priya"], {}, { playedOn: "2026-12-04", turnCount: 8 }),
-      game("n3", "alex", ["alex", "sam", "priya", "maya"], {}, { playedOn: "2026-12-04", turnCount: 8 }),
+      game("n1", "alex", ["alex", "sam"], {}, { playedOn: "2027-12-04", turnCount: 8 }),
+      game("n2", "sam", ["sam", "alex", "priya"], {}, { playedOn: "2027-12-04", turnCount: 8 }),
+      game("n3", "alex", ["alex", "sam", "priya", "maya"], {}, { playedOn: "2027-12-04", turnCount: 8 }),
       // A game with no recorded turn counts as no turns: the night stays at 72.
-      game("n4", "maya", ["maya", "priya"], {}, { playedOn: "2026-12-04", turnCount: null }),
+      game("n4", "maya", ["maya", "priya"], {}, { playedOn: "2027-12-04", turnCount: null }),
       // A quieter night with one long game.
-      game("n5", "sam", ["sam", "alex", "priya"], {}, { playedOn: "2026-12-11", turnCount: 20 }),
+      game("n5", "sam", ["sam", "alex", "priya"], {}, { playedOn: "2027-12-11", turnCount: 20 }),
       // A night whose only game has no turn keeps its game count and shows no turns.
-      game("n6", "priya", ["priya", "maya"], {}, { playedOn: "2026-12-18", turnCount: null }),
+      game("n6", "priya", ["priya", "maya"], {}, { playedOn: "2027-12-18", turnCount: null }),
     ];
 
     const stats = computePodStatistics({ players, games: night, includeNights: true });
 
     // 2×8 + 3×8 + 4×8 = 72, and the game without a turn adds nothing.
     expect(stats.nights?.busiest).toEqual([
-      { playedOn: "2026-12-04", games: 4, turns: 72 },
-      { playedOn: "2026-12-11", games: 1, turns: 60 },
-      { playedOn: "2026-12-18", games: 1, turns: 0 },
+      { playedOn: "2027-12-04", games: 4, turns: 72 },
+      { playedOn: "2027-12-11", games: 1, turns: 60 },
+      { playedOn: "2027-12-18", games: 1, turns: 0 },
     ]);
   });
 
   it("counts a pair's wins in games of three and four players", () => {
     const tables = [
       // Three players: Alex wins with Sam at the table.
-      game("p1", "alex", ["alex", "sam", "priya"], {}, { playedOn: "2026-12-01" }),
+      game("p1", "alex", ["alex", "sam", "priya"], {}, { playedOn: "2027-12-01" }),
       // Three players: a third player wins, so neither of the pair does.
-      game("p2", "priya", ["alex", "sam", "priya"], {}, { playedOn: "2026-12-02" }),
+      game("p2", "priya", ["alex", "sam", "priya"], {}, { playedOn: "2027-12-02" }),
       // Four players: Sam wins with Alex at the table.
-      game("p3", "sam", ["alex", "sam", "priya", "maya"], {}, { playedOn: "2026-12-03" }),
+      game("p3", "sam", ["alex", "sam", "priya", "maya"], {}, { playedOn: "2027-12-03" }),
       // Four players: a fourth player wins, so neither of the pair does.
-      game("p4", "maya", ["alex", "sam", "priya", "maya"], {}, { playedOn: "2026-12-04" }),
+      game("p4", "maya", ["alex", "sam", "priya", "maya"], {}, { playedOn: "2027-12-04" }),
     ];
 
     const stats = computePodStatistics({ players, games: tables, includeNights: true });
@@ -841,10 +841,10 @@ describe("computePodStatistics", () => {
 
   it("lists the runs of wins, longest first", () => {
     const streak = [
-      game("g1", "sam", ["sam", "alex"], {}, { playedOn: "2026-12-01" }),
-      game("g2", "sam", ["sam", "alex"], {}, { playedOn: "2026-12-02" }),
-      game("g3", "sam", ["sam", "alex"], {}, { playedOn: "2026-12-03" }),
-      game("g4", "alex", ["alex", "priya"], {}, { playedOn: "2026-12-04" }),
+      game("g1", "sam", ["sam", "alex"], {}, { playedOn: "2027-12-01" }),
+      game("g2", "sam", ["sam", "alex"], {}, { playedOn: "2027-12-02" }),
+      game("g3", "sam", ["sam", "alex"], {}, { playedOn: "2027-12-03" }),
+      game("g4", "alex", ["alex", "priya"], {}, { playedOn: "2027-12-04" }),
     ];
 
     expect(computePodStatistics({ players, games: streak, includeNights: true }).runs).toEqual([

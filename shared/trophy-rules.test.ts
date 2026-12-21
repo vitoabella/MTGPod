@@ -40,8 +40,8 @@ function makeGame(overrides: Partial<TrophyRuleGame> = {}): TrophyRuleGame {
   clock += 1;
   return {
     id: `g${clock}`,
-    playedOn: "2026-01-05",
-    createdAt: new Date(Date.UTC(2026, 0, 1, 12, 0, clock)).toISOString(),
+    playedOn: "2027-01-05",
+    createdAt: new Date(Date.UTC(2027, 0, 1, 12, 0, clock)).toISOString(),
     winnerId: "p1",
     table: [seat("p1"), seat("p2"), seat("p3")],
     flavor: [],
@@ -94,10 +94,9 @@ describe("pod trophies", () => {
 
   it("Elder Dragon counts seasons, not games", () => {
     reset();
+    // One day in each of ten seasons, Season 0 first.
     const seasonDates = [
       "2026-01-05",
-      "2026-05-05",
-      "2026-09-05",
       "2027-01-05",
       "2027-05-05",
       "2027-09-05",
@@ -105,6 +104,8 @@ describe("pod trophies", () => {
       "2028-05-05",
       "2028-09-05",
       "2029-01-05",
+      "2029-05-05",
+      "2029-09-05",
     ];
     const four = seasonDates.slice(0, 4).map((playedOn) => makeGame({ playedOn }));
     expect(podTier("elder-dragon", four)).toBe(-1);
@@ -113,7 +114,7 @@ describe("pod trophies", () => {
     expect(podTier("elder-dragon", five)).toBe(0);
 
     // Many games in one season still count as one season.
-    const manyInOne = countGames(30).map((game) => ({ ...game, playedOn: "2026-01-05" }));
+    const manyInOne = countGames(30).map((game) => ({ ...game, playedOn: "2027-01-05" }));
     expect(podTier("elder-dragon", manyInOne)).toBe(-1);
 
     const ten = seasonDates.map((playedOn) => makeGame({ playedOn }));
@@ -187,9 +188,9 @@ describe("pod trophies", () => {
   it("Anyone Can Win needs a roster of at least 3 and a season where everyone wins", () => {
     reset();
     const threeWinners = [
-      makeGame({ playedOn: "2026-01-04", winnerId: "p1" }),
-      makeGame({ playedOn: "2026-01-05", winnerId: "p2" }),
-      makeGame({ playedOn: "2026-01-06", winnerId: "p3" }),
+      makeGame({ playedOn: "2027-01-04", winnerId: "p1" }),
+      makeGame({ playedOn: "2027-01-05", winnerId: "p2" }),
+      makeGame({ playedOn: "2027-01-06", winnerId: "p3" }),
     ];
     expect(podTier("anyone-can-win", threeWinners, ROSTER.slice(0, 3))).toBe(0);
 
@@ -201,9 +202,9 @@ describe("pod trophies", () => {
 
     // Wins spread across two seasons do not add up.
     const split = [
-      makeGame({ playedOn: "2026-01-04", winnerId: "p1" }),
-      makeGame({ playedOn: "2026-01-05", winnerId: "p2" }),
-      makeGame({ playedOn: "2026-05-05", winnerId: "p3" }),
+      makeGame({ playedOn: "2027-01-04", winnerId: "p1" }),
+      makeGame({ playedOn: "2027-01-05", winnerId: "p2" }),
+      makeGame({ playedOn: "2027-05-05", winnerId: "p3" }),
     ];
     expect(podTier("anyone-can-win", split, ROSTER.slice(0, 3))).toBe(-1);
   });
@@ -228,29 +229,29 @@ describe("pod trophies", () => {
   it("Hat Trick needs one day with 3 games and 3 or 5 different winners", () => {
     reset();
     const twoWinners = [
-      makeGame({ playedOn: "2026-01-05", winnerId: "p1" }),
-      makeGame({ playedOn: "2026-01-05", winnerId: "p2" }),
-      makeGame({ playedOn: "2026-01-05", winnerId: "p1" }),
+      makeGame({ playedOn: "2027-01-05", winnerId: "p1" }),
+      makeGame({ playedOn: "2027-01-05", winnerId: "p2" }),
+      makeGame({ playedOn: "2027-01-05", winnerId: "p1" }),
     ];
     expect(podTier("hat-trick", twoWinners)).toBe(-1);
 
     const threeWinners = [
-      makeGame({ playedOn: "2026-01-05", winnerId: "p1" }),
-      makeGame({ playedOn: "2026-01-05", winnerId: "p2" }),
-      makeGame({ playedOn: "2026-01-05", winnerId: "p3" }),
+      makeGame({ playedOn: "2027-01-05", winnerId: "p1" }),
+      makeGame({ playedOn: "2027-01-05", winnerId: "p2" }),
+      makeGame({ playedOn: "2027-01-05", winnerId: "p3" }),
     ];
     expect(podTier("hat-trick", threeWinners)).toBe(0);
 
     // Three games on a day, but the winners are spread across other days.
     const spread = [
-      makeGame({ playedOn: "2026-01-05", winnerId: "p1" }),
-      makeGame({ playedOn: "2026-01-06", winnerId: "p2" }),
-      makeGame({ playedOn: "2026-01-07", winnerId: "p3" }),
+      makeGame({ playedOn: "2027-01-05", winnerId: "p1" }),
+      makeGame({ playedOn: "2027-01-06", winnerId: "p2" }),
+      makeGame({ playedOn: "2027-01-07", winnerId: "p3" }),
     ];
     expect(podTier("hat-trick", spread)).toBe(-1);
 
     const fiveWinners = ["p1", "p2", "p3", "p4", "p5"].map((winnerId) =>
-      makeGame({ playedOn: "2026-01-05", winnerId }),
+      makeGame({ playedOn: "2027-01-05", winnerId }),
     );
     expect(podTier("hat-trick", fiveWinners)).toBe(1);
   });
@@ -399,7 +400,7 @@ describe("player trophies", () => {
   it("Boogeyman needs every other roster player beaten in one season", () => {
     reset();
     const roster = ROSTER.slice(0, 4);
-    const beatOne = (opponent: string, playedOn = "2026-01-05") =>
+    const beatOne = (opponent: string, playedOn = "2027-01-05") =>
       makeGame({
         playedOn,
         winnerId: "p1",
@@ -413,7 +414,7 @@ describe("player trophies", () => {
     expect(playerTier("boogeyman", "p1", missingOne, roster)).toBe(-1);
 
     // Split across two seasons, it does not add up.
-    const split = [beatOne("p2", "2026-01-05"), beatOne("p3", "2026-05-05"), beatOne("p4", "2026-09-05")];
+    const split = [beatOne("p2", "2027-01-05"), beatOne("p3", "2027-05-05"), beatOne("p4", "2027-09-05")];
     expect(playerTier("boogeyman", "p1", split, roster)).toBe(-1);
 
     // A roster below 4 never qualifies.
@@ -424,7 +425,7 @@ describe("player trophies", () => {
     reset();
     const roster = ROSTER.slice(0, 3);
     const seasonGame = makeGame({
-      playedOn: "2026-01-05",
+      playedOn: "2027-01-05",
       winnerId: "p1",
       table: [seat("p1"), seat("p2"), seat("p3")],
     });
@@ -433,14 +434,14 @@ describe("player trophies", () => {
     // p4 played that season, so the winning table is not the whole season.
     const withP4 = [
       seasonGame,
-      makeGame({ playedOn: "2026-01-06", winnerId: "p4", table: [seat("p1"), seat("p4")] }),
+      makeGame({ playedOn: "2027-01-06", winnerId: "p4", table: [seat("p1"), seat("p4")] }),
     ];
     expect(playerTier("archenemy", "p1", withP4, ROSTER.slice(0, 4))).toBe(-1);
 
     // p4 only played another season, so the Archenemy game still counts.
     const otherSeason = [
       seasonGame,
-      makeGame({ playedOn: "2026-05-06", winnerId: "p4", table: [seat("p1"), seat("p4")] }),
+      makeGame({ playedOn: "2027-05-06", winnerId: "p4", table: [seat("p1"), seat("p4")] }),
     ];
     expect(playerTier("archenemy", "p1", otherSeason, ROSTER.slice(0, 4))).toBe(0);
 
@@ -531,7 +532,7 @@ describe("evaluation and the completing game", () => {
     const games = countGames(12).map((game, index) => ({
       ...game,
       id: `game-${index + 1}`,
-      playedOn: `2026-01-${String(index + 1).padStart(2, "0")}`,
+      playedOn: `2027-01-${String(index + 1).padStart(2, "0")}`,
     }));
 
     expect(gameThatCompletedTier("the-99", null, ROSTER, [...games].reverse(), 0)).toBe("game-10");
@@ -544,20 +545,20 @@ describe("evaluation and the completing game", () => {
     reset();
     const lateRecorded = makeGame({
       id: "late",
-      playedOn: "2026-01-02",
-      createdAt: "2026-01-02T20:00:00.000Z",
+      playedOn: "2027-01-02",
+      createdAt: "2027-01-02T20:00:00.000Z",
       winnerId: "p2",
     });
     const earlyRecorded = makeGame({
       id: "early",
-      playedOn: "2026-01-02",
-      createdAt: "2026-01-02T10:00:00.000Z",
+      playedOn: "2027-01-02",
+      createdAt: "2027-01-02T10:00:00.000Z",
       winnerId: "p1",
     });
     const firstDay = makeGame({
       id: "first-day",
-      playedOn: "2026-01-01",
-      createdAt: "2026-01-01T23:00:00.000Z",
+      playedOn: "2027-01-01",
+      createdAt: "2027-01-01T23:00:00.000Z",
       winnerId: "p2",
     });
 

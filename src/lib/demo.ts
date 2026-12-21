@@ -48,7 +48,7 @@ export const DEMO_POD: PodSummary = {
   name: "Thursday_Night#Pod",
   tagline: "Commander games, recorded by hand after play",
   isPrivate: false,
-  seasonIds: ["2026-09", "2026-05", "2026-01", "2025-09", "2025-05", "2025-01"],
+  seasonIds: ["2027-09", "2027-05", "2027-01", "2026-01"],
   skin: DEFAULT_POD_SKIN,
   banner: { scene: "city" },
   timeZone: DEFAULT_POD_TIME_ZONE,
@@ -385,7 +385,7 @@ function buildGames(
     return {
       id: `${prefix}-${String(index + 1).padStart(2, "0")}`,
       playedOn: input.date,
-      createdAt: `${input.date}T${input.date.startsWith("2026-12") ? "22" : "20"}:00:00.000Z`,
+      createdAt: `${input.date}T${input.date.startsWith("2027-12") ? "22" : "20"}:00:00.000Z`,
       winnerId: input.winner,
       table,
       flavor: [],
@@ -401,16 +401,16 @@ function buildGames(
 
 const DEMO_GAME_SEEDS: GameRecord[] = [
   ...buildGames("s12", [
-    { date: "2026-09-03", winner: "priya", others: ["alex", "sam", "maya"], howWon: "Poison counters", oneSidedness: 3 },
+    { date: "2027-09-03", winner: "priya", others: ["alex", "sam", "maya"], howWon: "Poison counters", oneSidedness: 3 },
     {
-      date: "2026-09-10",
+      date: "2027-09-10",
       winner: "alex",
       others: ["jordan", "theo", "sam"],
       howWon: "Vampires went wide by turn six",
       oneSidedness: 4,
     },
     {
-      date: "2026-09-17",
+      date: "2027-09-17",
       winner: "sam",
       others: ["maya", "priya", "theo"],
       solRing: "sam",
@@ -419,37 +419,37 @@ const DEMO_GAME_SEEDS: GameRecord[] = [
       bracket: 5,
       notes: "The Sol Ring came off a turn one gamble and never stopped paying.",
     },
-    { date: "2026-09-24", winner: "priya", others: ["jordan", "alex", "maya"], howWon: "Commander damage", oneSidedness: 2 },
+    { date: "2027-09-24", winner: "priya", others: ["jordan", "alex", "maya"], howWon: "Commander damage", oneSidedness: 2 },
     {
-      date: "2026-10-01",
+      date: "2027-10-01",
       winner: "maya",
       others: ["theo", "sam", "alex"],
       howWon: "Grinded out the long game",
       oneSidedness: 2,
       notes: "Ninety minutes, and the last two turns were all Meren.",
     },
-    { date: "2026-10-08", winner: "alex", others: ["sam", "priya", "jordan"], howWon: "Drain", oneSidedness: 3 },
+    { date: "2027-10-08", winner: "alex", others: ["sam", "priya", "jordan"], howWon: "Drain", oneSidedness: 3 },
     {
-      date: "2026-10-15",
+      date: "2027-10-15",
       winner: "priya",
       others: ["theo", "maya", "alex"],
       solRing: "priya",
       howWon: "Proliferate ran away",
       oneSidedness: 5,
     },
-    { date: "2026-10-22", winner: "jordan", others: ["priya", "sam", "theo"], howWon: "Drakes and counterspells", oneSidedness: 2 },
+    { date: "2027-10-22", winner: "jordan", others: ["priya", "sam", "theo"], howWon: "Drakes and counterspells", oneSidedness: 2 },
     {
-      date: "2026-10-29",
+      date: "2027-10-29",
       winner: "sam",
       others: ["alex", "maya", "jordan"],
       howWon: "Twenty goblins on turn seven",
       oneSidedness: 4,
     },
-    { date: "2026-11-05", winner: "priya", others: ["sam", "jordan", "theo"], howWon: "Commander damage", oneSidedness: 3 },
-    { date: "2026-11-12", winner: "maya", others: ["alex", "theo", "sam"], howWon: "Reanimation", oneSidedness: 2 },
-    { date: "2026-11-19", winner: "alex", others: ["priya", "maya", "jordan"], howWon: "Drain", oneSidedness: 3 },
+    { date: "2027-11-05", winner: "priya", others: ["sam", "jordan", "theo"], howWon: "Commander damage", oneSidedness: 3 },
+    { date: "2027-11-12", winner: "maya", others: ["alex", "theo", "sam"], howWon: "Reanimation", oneSidedness: 2 },
+    { date: "2027-11-19", winner: "alex", others: ["priya", "maya", "jordan"], howWon: "Drain", oneSidedness: 3 },
     {
-      date: "2026-11-26",
+      date: "2027-11-26",
       winner: "theo",
       others: ["sam", "priya", "alex"],
       howWon: "Tokens, then more tokens",
@@ -458,24 +458,24 @@ const DEMO_GAME_SEEDS: GameRecord[] = [
       notes: "Thanksgiving game. Everyone brought dessert and nobody brought removal.",
     },
     {
-      date: "2026-12-03",
+      date: "2027-12-03",
       winner: "sam",
       others: ["theo", "maya", "priya"],
       solRing: "sam",
       howWon: "Goblins on turn five",
       oneSidedness: 5,
     },
-    { date: "2026-12-07", winner: "maya", others: ["priya", "jordan", "alex"], howWon: "Commander damage", oneSidedness: 2 },
-    { date: "2026-12-09", winner: "sam", others: ["alex", "jordan", "maya"], howWon: "Goblins, eventually", oneSidedness: 2 },
+    { date: "2027-12-07", winner: "maya", others: ["priya", "jordan", "alex"], howWon: "Commander damage", oneSidedness: 2 },
+    { date: "2027-12-09", winner: "sam", others: ["alex", "jordan", "maya"], howWon: "Goblins, eventually", oneSidedness: 2 },
     {
-      date: "2026-12-11",
+      date: "2027-12-11",
       winner: "alex",
       others: ["jordan", "theo", "sam"],
       howWon: "Vampires never let up",
       oneSidedness: 4,
     },
     {
-      date: "2026-12-14",
+      date: "2027-12-14",
       winner: "priya",
       others: ["alex", "sam", "maya"],
       howWon: "Poison counters",
@@ -486,7 +486,7 @@ const DEMO_GAME_SEEDS: GameRecord[] = [
   ]),
   ...buildGames("s11", [
     {
-      date: "2026-05-07",
+      date: "2027-05-07",
       winner: "alex",
       others: ["sam", "jordan", "maya"],
       howWon: "Drain",
@@ -494,31 +494,31 @@ const DEMO_GAME_SEEDS: GameRecord[] = [
       turnCount: null,
       awards: [award("rule-0", "pod", null), award("first-win", "player", "alex"), award("saga", "pod", null)],
     },
-    { date: "2026-05-21", winner: "priya", others: ["alex", "theo", "sam"], howWon: "Commander damage", oneSidedness: 2 },
-    { date: "2026-06-04", winner: "maya", others: ["priya", "jordan", "theo"], howWon: "Reanimation", oneSidedness: 3 },
+    { date: "2027-05-21", winner: "priya", others: ["alex", "theo", "sam"], howWon: "Commander damage", oneSidedness: 2 },
+    { date: "2027-06-04", winner: "maya", others: ["priya", "jordan", "theo"], howWon: "Reanimation", oneSidedness: 3 },
     {
-      date: "2026-06-18",
+      date: "2027-06-18",
       winner: "sam",
       others: ["alex", "maya", "jordan"],
       solRing: "sam",
       howWon: "Goblins on turn six",
       oneSidedness: 4,
     },
-    { date: "2026-07-02", winner: "priya", others: ["sam", "theo", "maya"], howWon: "Proliferate", oneSidedness: 2 },
-    { date: "2026-07-16", winner: "alex", others: ["jordan", "sam", "theo"], howWon: "Drain", oneSidedness: 3 },
-    { date: "2026-07-30", winner: "jordan", others: ["maya", "priya", "alex"], howWon: "Counterspells", oneSidedness: 1 },
+    { date: "2027-07-02", winner: "priya", others: ["sam", "theo", "maya"], howWon: "Proliferate", oneSidedness: 2 },
+    { date: "2027-07-16", winner: "alex", others: ["jordan", "sam", "theo"], howWon: "Drain", oneSidedness: 3 },
+    { date: "2027-07-30", winner: "jordan", others: ["maya", "priya", "alex"], howWon: "Counterspells", oneSidedness: 1 },
     {
-      date: "2026-08-13",
+      date: "2027-08-13",
       winner: "priya",
       others: ["jordan", "theo", "sam"],
       howWon: "Poison counters",
       oneSidedness: 4,
     },
-    { date: "2026-08-27", winner: "theo", others: ["alex", "maya", "priya"], howWon: "Tokens at dawn", oneSidedness: 2 },
+    { date: "2027-08-27", winner: "theo", others: ["alex", "maya", "priya"], howWon: "Tokens at dawn", oneSidedness: 2 },
   ]),
   ...buildGames("s12b", [
     {
-      date: "2026-11-22",
+      date: "2027-11-22",
       winner: "priya",
       others: ["alex", "sam", "jordan", "maya", "theo"],
       howWon: "The whole table fell to poison",
@@ -529,7 +529,7 @@ const DEMO_GAME_SEEDS: GameRecord[] = [
   ]),
   ...buildGames("s12c", [
     {
-      date: "2026-12-15",
+      date: "2027-12-15",
       winner: "sam",
       others: ["priya", "alex", "maya"],
       solRing: "sam",
@@ -540,7 +540,7 @@ const DEMO_GAME_SEEDS: GameRecord[] = [
       notes: "Sam borrowed two decks and made both of them look unfair.",
     },
     {
-      date: "2026-12-15",
+      date: "2027-12-15",
       winner: "sam",
       others: ["jordan", "theo", "priya"],
       howWon: "A counterspell war that Sam won",
@@ -549,7 +549,7 @@ const DEMO_GAME_SEEDS: GameRecord[] = [
       commanders: { sam: KESS },
     },
     {
-      date: "2026-12-15",
+      date: "2027-12-15",
       winner: "sam",
       others: ["alex", "maya", "theo"],
       howWon: "The king returned",
@@ -561,7 +561,7 @@ const DEMO_GAME_SEEDS: GameRecord[] = [
   ]),
   ...buildGames("s09h", [
     {
-      date: "2025-11-15",
+      date: "2026-11-15",
       winner: "alex",
       others: ["priya", "sam", "jordan"],
       howWon: "Vampires before blockers",
@@ -569,7 +569,7 @@ const DEMO_GAME_SEEDS: GameRecord[] = [
       turnCount: 9,
     },
     {
-      date: "2025-11-15",
+      date: "2026-11-15",
       winner: "maya",
       others: ["priya", "sam", "theo"],
       howWon: "Meren ground it out",
@@ -577,7 +577,7 @@ const DEMO_GAME_SEEDS: GameRecord[] = [
       turnCount: 12,
     },
     {
-      date: "2025-11-15",
+      date: "2026-11-15",
       winner: "theo",
       others: ["priya", "sam", "alex"],
       howWon: "Tokens at the last moment",
@@ -588,7 +588,7 @@ const DEMO_GAME_SEEDS: GameRecord[] = [
   ], "none"),
   ...buildGames("s07", [
     {
-      date: "2025-02-06",
+      date: "2026-02-06",
       winner: "jordan",
       others: ["priya", "sam", "maya"],
       howWon: "Drakes in the long game",
@@ -596,7 +596,7 @@ const DEMO_GAME_SEEDS: GameRecord[] = [
       turnCount: 10,
     },
     {
-      date: "2025-06-12",
+      date: "2026-06-12",
       winner: "maya",
       others: ["priya", "sam", "alex"],
       howWon: "Reanimation, eventually",
@@ -604,7 +604,7 @@ const DEMO_GAME_SEEDS: GameRecord[] = [
       turnCount: 12,
     },
     {
-      date: "2026-02-19",
+      date: "2027-02-19",
       winner: "alex",
       others: ["priya", "sam", "theo"],
       howWon: "Zur found the answer",
@@ -668,10 +668,8 @@ export const DEMO_LEADERBOARD_PLACE = { rank: 2, pods: 14 };
  * out has no place.
  */
 export const DEMO_SEASON_PLACES: Readonly<Record<string, { rank: number; pods: number }>> = {
-  "2026-09": { rank: 3, pods: 14 },
-  "2026-05": { rank: 1, pods: 11 },
-  "2026-01": { rank: 4, pods: 9 },
-  "2025-09": { rank: 2, pods: 8 },
-  "2025-05": { rank: 3, pods: 6 },
-  "2025-01": { rank: 2, pods: 5 },
+  "2027-09": { rank: 3, pods: 14 },
+  "2027-05": { rank: 1, pods: 11 },
+  "2027-01": { rank: 4, pods: 9 },
+  "2026-01": { rank: 2, pods: 8 },
 };

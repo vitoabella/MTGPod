@@ -3,10 +3,9 @@
  * that ranks pods by their trophy points, cut into tiers, and the small
  * pieces of text it prints.
  */
-import type { LeaderboardEntry, SeasonLook } from "@shared/api";
+import type { LeaderboardEntry } from "@shared/api";
 import { podTierFor, podTierLabel, podTierProgress, type PodTier } from "@shared/pod-tier";
 
-import { seasonLabel } from "@/lib/season-view";
 import { seasonTitleForId } from "@/lib/season-look";
 
 export type LeaderboardScope = "all" | "season";
@@ -21,10 +20,10 @@ export const LEADERBOARD_MIN_GAMES = 5;
 export const TIER_HINT =
   "A pod's tier follows its points. The first two tiers span 100 points each, and every tier after them is twice as wide as the one before, so pods that score in the thousands still share a tier. The last tier is open.";
 
-/** The board's scope in words, with the season's number first when it has one. */
-export function leaderboardScopeLabel(scope: LeaderboardScope, seasonId: string | null, seasons: readonly SeasonLook[] = []): string {
+/** The board's scope in words: all time, a season named by its number and its dates, or this season. */
+export function leaderboardScopeLabel(scope: LeaderboardScope, seasonId: string | null): string {
   if (scope === "all") return "All time";
-  return seasonId ? seasonTitleForId(seasonId, seasons, seasonLabel) : "This season";
+  return seasonId ? seasonTitleForId(seasonId) : "This season";
 }
 
 /**

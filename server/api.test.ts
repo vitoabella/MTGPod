@@ -37,8 +37,8 @@ import { createMemoryStore } from "./store-memory";
 import { hashOwnerKey } from "./owner-key";
 
 /** Local noon on a fixed day, so "today" and the current season are predictable. */
-const NOW = new Date(2026, 11, 16, 12, 0, 0);
-const CURRENT_SEASON = "2026-09";
+const NOW = new Date(2027, 11, 16, 12, 0, 0);
+const CURRENT_SEASON = "2027-09";
 
 const atraxa: CommanderCard = {
   id: "cmd-atraxa",
@@ -303,7 +303,7 @@ async function roster(app: ReturnType<typeof createApp>, podName: string): Promi
 
 function gameBody(players: PlayerListResponse["players"], overrides: Record<string, unknown> = {}) {
   return {
-    playedOn: "2026-11-02",
+    playedOn: "2027-11-02",
     winnerId: players[0]?.id,
     table: players.slice(0, 3).map((player) => ({
       playerId: player.id,
@@ -540,18 +540,18 @@ describe("pods", () => {
     await post(
       app,
       `/api/pods/${encodeURIComponent(created.pod.name)}/games`,
-      gameBody(players, { playedOn: "2026-05-10" }),
+      gameBody(players, { playedOn: "2027-05-10" }),
       owner(created.ownerToken),
     );
     await post(
       app,
       `/api/pods/${encodeURIComponent(created.pod.name)}/games`,
-      gameBody(players, { playedOn: "2026-11-02" }),
+      gameBody(players, { playedOn: "2027-11-02" }),
       owner(created.ownerToken),
     );
 
     const pod = await asJson<PodResponse>(await request(app, `/api/pods/${encodeURIComponent(created.pod.name)}`));
-    expect(pod.pod.seasonIds).toEqual(["2026-09", "2026-05"]);
+    expect(pod.pod.seasonIds).toEqual(["2027-09", "2027-05"]);
   });
 });
 
@@ -612,14 +612,14 @@ describe("games", () => {
     const first = await post(
       app,
       url,
-      gameBody(players, { playedOn: "2026-10-05", notes: "first recorded" }),
+      gameBody(players, { playedOn: "2027-10-05", notes: "first recorded" }),
       owner(created.ownerToken),
     );
     expect(first.status).toBe(201);
     const second = await post(
       app,
       url,
-      gameBody(players, { playedOn: "2026-09-20", notes: "second recorded" }),
+      gameBody(players, { playedOn: "2027-09-20", notes: "second recorded" }),
       owner(created.ownerToken),
     );
     expect(second.status).toBe(201);
@@ -628,20 +628,20 @@ describe("games", () => {
     await post(
       app,
       url,
-      gameBody(players, { playedOn: "2026-02-01", notes: "older season" }),
+      gameBody(players, { playedOn: "2027-02-01", notes: "older season" }),
       owner(created.ownerToken),
     );
 
-    const list = await asJson<GameListResponse>(await request(app, `${url}?season=2026-09`));
+    const list = await asJson<GameListResponse>(await request(app, `${url}?season=2027-09`));
     expect(list.games.map((game) => game.notes)).toEqual(["second recorded", "first recorded"]);
 
-    const older = await asJson<GameListResponse>(await request(app, `${url}?season=2026-01`));
+    const older = await asJson<GameListResponse>(await request(app, `${url}?season=2027-01`));
     expect(older.games.map((game) => game.notes)).toEqual(["older season"]);
 
     const current = await asJson<GameListResponse>(await request(app, url));
     expect(current.games.map((game) => game.notes)).toEqual(["second recorded", "first recorded"]);
 
-    const invalid = await request(app, `${url}?season=2026-13`);
+    const invalid = await request(app, `${url}?season=2027-13`);
     expect(invalid.status).toBe(400);
     expect((await asJson<ApiError>(invalid)).fields).toHaveProperty("season");
   });
@@ -675,7 +675,7 @@ describe("games", () => {
       app,
       url,
       {
-        playedOn: "2026-12-17",
+        playedOn: "2027-12-17",
         winnerId: "someone-else",
         table: [{ playerId: players[0]?.id, commanderCardId: null }],
         flavor: ["Not a tag"],
@@ -730,7 +730,7 @@ describe("games", () => {
     const notADay = await post(
       app,
       url,
-      gameBody(players, { playedOn: "2026-02-30" }),
+      gameBody(players, { playedOn: "2027-02-30" }),
       owner(created.ownerToken),
     );
     expect(notADay.status).toBe(400);
@@ -839,7 +839,7 @@ describe("games", () => {
       app,
       `/api/pods/${encodeURIComponent(created.pod.name)}/games/${record.id}`,
       gameBody(players, {
-        playedOn: "2026-12-01",
+        playedOn: "2027-12-01",
         winnerId: players[1]?.id,
         table: [
           { playerId: players[1]?.id, commanderCardId: krenko.id, turnOneSolRing: true },
@@ -851,7 +851,7 @@ describe("games", () => {
     expect(changed.status).toBe(200);
     const updated = (await asJson<SaveGameResponse>(changed)).game;
     expect(updated.id).toBe(record.id);
-    expect(updated.playedOn).toBe("2026-12-01");
+    expect(updated.playedOn).toBe("2027-12-01");
     expect(updated.winnerId).toBe(players[1]?.id);
     expect(updated.table.map((seat) => seat.playerId)).toEqual([players[1]?.id, players[2]?.id]);
     expect(updated.table.map((seat) => seat.turnOneSolRing)).toEqual([true, false]);
@@ -2555,7 +2555,7 @@ describe("my profile", () => {
     await post(
       app,
       `/api/pods/${encodeURIComponent(first.pod.name)}/games`,
-      gameBody(firstPlayers, { playedOn: "2026-11-09", winnerId: firstPlayers[1]?.id }),
+      gameBody(firstPlayers, { playedOn: "2027-11-09", winnerId: firstPlayers[1]?.id }),
       owner(first.ownerToken),
     );
     const secondPlayers = (await roster(app, second.pod.name)).players;
@@ -2767,11 +2767,11 @@ describe("a player's page", () => {
     const ben = players.find((player) => player.name === "Ben");
     if (!ana || !ben) throw new Error("missing players");
 
-    await post(app, gamesUrl, gameBody(players, { playedOn: "2026-11-02" }), key);
+    await post(app, gamesUrl, gameBody(players, { playedOn: "2027-11-02" }), key);
     await post(
       app,
       gamesUrl,
-      gameBody(players, { playedOn: "2026-05-10", winnerId: ben.id }),
+      gameBody(players, { playedOn: "2027-05-10", winnerId: ben.id }),
       key,
     );
 
@@ -2787,8 +2787,8 @@ describe("a player's page", () => {
     expect(stats.wins).toBe(1);
     expect(stats.rate).toBe(0.5);
     expect(stats.seasons).toEqual([
-      { seasonId: "2026-09", games: 1, wins: 1 },
-      { seasonId: "2026-05", games: 1, wins: 0 },
+      { seasonId: "2027-09", games: 1, wins: 1 },
+      { seasonId: "2027-05", games: 1, wins: 0 },
     ]);
     expect(stats.commanders[0]).toMatchObject({
       commander: { id: atraxa.id },
@@ -3111,15 +3111,15 @@ describe("the last bracket", () => {
 
     expect(await lastBracketOf(app, created.pod.name)).toBeNull();
 
-    const oldest = await post(app, url, gameBody(players, { playedOn: "2026-05-07", bracket: 2.4 }), key);
-    const newest = await post(app, url, gameBody(players, { playedOn: "2026-11-02", bracket: 3.6 }), key);
+    const oldest = await post(app, url, gameBody(players, { playedOn: "2027-05-07", bracket: 2.4 }), key);
+    const newest = await post(app, url, gameBody(players, { playedOn: "2027-11-02", bracket: 3.6 }), key);
     // The newest game of all was recorded before brackets were kept, so it is passed over.
     const pod = await store.findPodByName(created.pod.name);
     expect(pod).not.toBeNull();
     await store.createGame(
       pod!.id,
       {
-        playedOn: "2026-12-10",
+        playedOn: "2027-12-10",
         winnerId: players[0]!.id,
         howWon: null,
         notes: null,
@@ -3138,11 +3138,11 @@ describe("the last bracket", () => {
 
     expect(await lastBracketOf(app, created.pod.name)).toBe(3.6);
     // Asking for another season changes nothing: the figure is the pod's, not the season's.
-    const otherSeason = await request(app, `/api/pods/${encodeURIComponent(created.pod.name)}/stats?season=2026-05`);
+    const otherSeason = await request(app, `/api/pods/${encodeURIComponent(created.pod.name)}/stats?season=2027-05`);
     expect((await asJson<StatsResponse>(otherSeason)).lastBracket).toBe(3.6);
 
     const newestId = (await asJson<SaveGameResponse>(newest)).game.id;
-    const changed = await patch(app, `${url}/${newestId}`, gameBody(players, { playedOn: "2026-11-02", bracket: 4.1 }), key);
+    const changed = await patch(app, `${url}/${newestId}`, gameBody(players, { playedOn: "2027-11-02", bracket: 4.1 }), key);
     expect(changed.status).toBe(200);
     expect(await lastBracketOf(app, created.pod.name)).toBe(4.1);
 
@@ -3201,16 +3201,16 @@ describe("statistics over every season", () => {
     };
 
     // One game this season and two in May, with a different winner each time.
-    await post(app, url, gameBody(players, { playedOn: "2026-11-02" }), key);
-    await post(app, url, gameBody(players, { playedOn: "2026-05-07", winnerId: players[1]?.id }), key);
-    await post(app, url, gameBody(players, { playedOn: "2026-05-14", winnerId: players[2]?.id }), key);
+    await post(app, url, gameBody(players, { playedOn: "2027-11-02" }), key);
+    await post(app, url, gameBody(players, { playedOn: "2027-05-07", winnerId: players[1]?.id }), key);
+    await post(app, url, gameBody(players, { playedOn: "2027-05-14", winnerId: players[2]?.id }), key);
 
     expect(await statsOf("")).toEqual([
       ["Ana", 1, 1],
       ["Ben", 0, 1],
       ["Cyd", 0, 1],
     ]);
-    expect(await statsOf("?season=2026-05")).toEqual([
+    expect(await statsOf("?season=2027-05")).toEqual([
       ["Ben", 1, 2],
       ["Cyd", 1, 2],
       ["Ana", 0, 2],
@@ -3230,9 +3230,9 @@ describe("statistics over every season", () => {
     const { app } = setup();
     const created = await createPod(app);
 
-    const bad = await request(app, `/api/pods/${encodeURIComponent(created.pod.name)}/stats?season=2026-13`);
+    const bad = await request(app, `/api/pods/${encodeURIComponent(created.pod.name)}/stats?season=2027-13`);
     expect(bad.status).toBe(400);
-    expect((await asJson<{ fields: { season: string } }>(bad)).fields.season).toBe('Use a season id such as 2026-01, or "all".');
+    expect((await asJson<{ fields: { season: string } }>(bad)).fields.season).toBe('Use a season id such as 2027-01, or "all".');
   });
 });
 
@@ -3270,15 +3270,15 @@ describe("the pod record", () => {
     const url = `/api/pods/${encodeURIComponent(created.pod.name)}/games`;
     const key = owner(created.ownerToken);
 
-    await post(app, url, gameBody(players, { playedOn: "2026-11-02", bracket: 3 }), key);
-    await post(app, url, gameBody(players, { playedOn: "2026-11-09", bracket: 4 }), key);
+    await post(app, url, gameBody(players, { playedOn: "2027-11-02", bracket: 3 }), key);
+    await post(app, url, gameBody(players, { playedOn: "2027-11-09", bracket: 4 }), key);
 
     const overview = await overviewOf(app, created.pod.name);
     expect(overview).toMatchObject({
       games: 2,
       gameNights: 2,
       seasons: 1,
-      firstSeason: "2026-09",
+      firstSeason: "2027-09",
       averageBracket: 3.5,
       bracketGames: 2,
       mostWins: { playerId: players[0]?.id, wins: 2, share: 1 },
@@ -3303,30 +3303,30 @@ describe("the pod record", () => {
     const key = owner(created.ownerToken);
 
     for (const [playedOn, bracket] of [
-      ["2026-11-02", 3],
-      ["2026-11-09", 4],
-      ["2026-05-14", 2],
+      ["2027-11-02", 3],
+      ["2027-11-09", 4],
+      ["2027-05-14", 2],
     ] as const) {
       const saved = await post(app, url, gameBody(players, { playedOn, bracket }), key);
       expect(saved.status).toBe(201);
     }
 
-    const season = await overviewOf(app, created.pod.name, "2026-05");
+    const season = await overviewOf(app, created.pod.name, "2027-05");
     expect(season).toMatchObject({
       games: 1,
       gameNights: 1,
       seasons: 1,
-      firstSeason: "2026-05",
+      firstSeason: "2027-05",
       averageBracket: 2,
       bracketGames: 1,
       mostWins: { playerId: players[0]?.id, wins: 1, share: 1 },
     });
-    // Nothing was first earned in May–August 2026, when the trophies were awarded by the saves of this season.
+    // Nothing was first earned in May–August 2027, when the trophies were awarded by the saves of this season.
     expect(season.trophies).toBe(0);
     expect(season.podPoints).toBe(0);
 
     // A season without a game answers too, with nothing in it.
-    expect(await overviewOf(app, created.pod.name, "2026-01")).toMatchObject({
+    expect(await overviewOf(app, created.pod.name, "2027-01")).toMatchObject({
       games: 0,
       seasons: 0,
       firstSeason: null,
@@ -3341,9 +3341,9 @@ describe("the pod record", () => {
     expect(every.games).toBe(3);
     expect(every.trophies).toBeGreaterThan(0);
 
-    const bad = await request(app, `/api/pods/${encodeURIComponent(created.pod.name)}/overview?season=2026-13`);
+    const bad = await request(app, `/api/pods/${encodeURIComponent(created.pod.name)}/overview?season=2027-13`);
     expect(bad.status).toBe(400);
-    expect((await asJson<{ fields: { season: string } }>(bad)).fields.season).toBe('Use a season id such as 2026-01, or "all".');
+    expect((await asJson<{ fields: { season: string } }>(bad)).fields.season).toBe('Use a season id such as 2027-01, or "all".');
   });
 
   it("fills every figure once a pod has enough games", async () => {
@@ -3358,7 +3358,7 @@ describe("the pod record", () => {
         app,
         url,
         gameBody(players, {
-          playedOn: `2026-11-${String(index + 1).padStart(2, "0")}`,
+          playedOn: `2027-11-${String(index + 1).padStart(2, "0")}`,
           // Half the games at 4, half at 3.
           bracket: index % 2 === 0 ? 4 : 3,
         }),
@@ -3371,7 +3371,7 @@ describe("the pod record", () => {
       games: 10,
       gameNights: 10,
       seasons: 1,
-      firstSeason: "2026-09",
+      firstSeason: "2027-09",
       bracketGames: 10,
       averageBracket: 3.5,
       mostWins: { playerId: players[0]?.id, wins: 10, share: 1 },
@@ -3389,7 +3389,7 @@ describe("the pod record", () => {
     await post(
       app,
       `/api/pods/${encodeURIComponent(created.pod.name)}/games`,
-      gameBody(players, { playedOn: "2026-11-02", bracket: 3 }),
+      gameBody(players, { playedOn: "2027-11-02", bracket: 3 }),
       owner(created.ownerToken),
     );
 
@@ -3399,7 +3399,7 @@ describe("the pod record", () => {
     const overview = (await asJson<PodOverviewResponse>(response)).overview;
     expect(overview).toMatchObject({ games: 1, gameNights: 1, averageBracket: 3 });
 
-    expect(raw).not.toContain("2026-11-02");
+    expect(raw).not.toContain("2027-11-02");
   });
 });
 
@@ -3415,7 +3415,7 @@ describe("trophy rarity", () => {
       await post(
         app,
         `/api/pods/${encodeURIComponent(created.pod.name)}/games`,
-        gameBody(players, { playedOn: `2026-11-${String(index + 1).padStart(2, "0")}` }),
+        gameBody(players, { playedOn: `2027-11-${String(index + 1).padStart(2, "0")}` }),
         owner(created.ownerToken),
       );
     }
@@ -3563,17 +3563,17 @@ describe("the statistics page", () => {
     const url = `/api/pods/${encodeURIComponent(created.pod.name)}/games`;
     const key = owner(created.ownerToken);
 
-    await post(app, url, gameBody(players, { playedOn: "2026-11-02", bracket: 2 }), key);
+    await post(app, url, gameBody(players, { playedOn: "2027-11-02", bracket: 2 }), key);
     await post(
       app,
       url,
-      gameBody(players, { playedOn: "2026-11-02", bracket: 4, winnerId: players[1]?.id }),
+      gameBody(players, { playedOn: "2027-11-02", bracket: 4, winnerId: players[1]?.id }),
       key,
     );
 
     const stats = await statisticsOf(app, created.pod.name);
     expect(stats.seasons[0]).toMatchObject({
-      seasonId: "2026-09",
+      seasonId: "2027-09",
       games: 2,
       gameNights: 1,
       winners: 2,
@@ -3588,8 +3588,8 @@ describe("the statistics page", () => {
     ]);
     expect(stats.commanders).toHaveLength(2);
     expect(stats.headToHead[0]).toMatchObject({ games: 2, firstWins: 1, secondWins: 1 });
-    expect(stats.nights?.busiest).toEqual([{ playedOn: "2026-11-02", games: 2, turns: 48 }]);
-    expect(stats.nights?.favoriteWeekday).toEqual({ weekday: 1, nights: 1 });
+    expect(stats.nights?.busiest).toEqual([{ playedOn: "2027-11-02", games: 2, turns: 48 }]);
+    expect(stats.nights?.favoriteWeekday).toEqual({ weekday: 2, nights: 1 });
   });
 
   it("counts a game between two brackets toward the nearer one, and averages its tenths", async () => {
@@ -3599,11 +3599,11 @@ describe("the statistics page", () => {
     const url = `/api/pods/${encodeURIComponent(created.pod.name)}/games`;
     const key = owner(created.ownerToken);
 
-    await post(app, url, gameBody(players, { playedOn: "2026-11-02", bracket: 2.7 }), key);
-    await post(app, url, gameBody(players, { playedOn: "2026-11-02", bracket: 3.4 }), key);
+    await post(app, url, gameBody(players, { playedOn: "2027-11-02", bracket: 2.7 }), key);
+    await post(app, url, gameBody(players, { playedOn: "2027-11-02", bracket: 3.4 }), key);
     // A dead heat counts toward the stronger bracket.
-    await post(app, url, gameBody(players, { playedOn: "2026-11-02", bracket: 4.5 }), key);
-    await post(app, url, gameBody(players, { playedOn: "2026-11-02", bracket: 1 }), key);
+    await post(app, url, gameBody(players, { playedOn: "2027-11-02", bracket: 4.5 }), key);
+    await post(app, url, gameBody(players, { playedOn: "2027-11-02", bracket: 1 }), key);
 
     const stats = await statisticsOf(app, created.pod.name);
     expect(stats.brackets).toEqual([
@@ -3623,12 +3623,12 @@ describe("the statistics page", () => {
     await post(
       app,
       `/api/pods/${encodeURIComponent(created.pod.name)}/games`,
-      gameBody(players, { playedOn: "2026-11-02" }),
+      gameBody(players, { playedOn: "2027-11-02" }),
       owner(created.ownerToken),
     );
 
     const stranger = await statisticsOf(app, created.pod.name);
-    expect(stranger.seasons[0]).toMatchObject({ seasonId: "2026-09", games: 1, gameNights: null });
+    expect(stranger.seasons[0]).toMatchObject({ seasonId: "2027-09", games: 1, gameNights: null });
     expect(stranger.nights).toBeNull();
     // The public tables are still there.
     expect(stranger.commanders).toHaveLength(2);
@@ -3636,7 +3636,7 @@ describe("the statistics page", () => {
 
     const ownerView = await statisticsOf(app, created.pod.name, owner(created.ownerToken));
     expect(ownerView.seasons[0]).toMatchObject({ gameNights: 1 });
-    expect(ownerView.nights?.busiest).toEqual([{ playedOn: "2026-11-02", games: 1, turns: 24 }]);
+    expect(ownerView.nights?.busiest).toEqual([{ playedOn: "2027-11-02", games: 1, turns: 24 }]);
   });
 
   it("answers 404 for an unknown pod", async () => {

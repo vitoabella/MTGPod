@@ -155,7 +155,7 @@ export function ladderRungs(fromTier: number, toTier: number): LadderRung[] {
   return rungs;
 }
 
-/** "All time" or "This season · Sep–Dec 2026": the board the climb is played on. */
+/** "All time" or "This season · Sep–Dec 2027": the board the climb is played on. */
 export function climbScopeText(movement: BoardMovement, seasonText: string): string {
   return movement.scope === "all" ? "All-time board" : `This season · ${seasonText}`;
 }

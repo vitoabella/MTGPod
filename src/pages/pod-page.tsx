@@ -548,7 +548,7 @@ export function PodPage() {
   const switcherOptions = useMemo(() => {
     const ids = [...(podData?.pod.seasonIds ?? [])];
     if (seasonId && !ids.includes(seasonId) && !isAllTime(seasonId)) ids.unshift(seasonId);
-    return seasonOptions(ids, { allTime: true, seasons: site.seasons });
+    return seasonOptions(ids, { allTime: true });
   }, [podData?.pod.seasonIds, seasonId, site.seasons]);
 
   /** The seasons the game history's own picker offers: every season but All time, which has its own choice there. */
@@ -876,7 +876,7 @@ export function PodPage() {
   // The record covers the season on show, or every season together for All time.
   const recordPeriod: PodRecordPeriod =
     seasonId && !allTime && season
-      ? { kind: "season", label: season.label, number: seasonNumber(pod.seasonIds, season.id) }
+      ? { kind: "season", label: season.label, number: seasonNumber(season.id) }
       : { kind: "all" };
   const playerHref = (playerId: string) => playerHrefInPod(players, podName, playerId);
   const skin = podSkinOf(pod);
@@ -1063,7 +1063,7 @@ export function PodPage() {
           {/* The clock keeps its room on All time too, so choosing it does not move the band. */}
           <div className="flex min-h-[4.5rem] w-full items-start sm:w-auto">
             {season ? (
-              <SeasonCountdown season={season} title={seasonNumberTitle(site.seasons, season.id) ?? undefined} />
+              <SeasonCountdown season={season} title={seasonNumberTitle(season.id) ?? undefined} />
             ) : null}
           </div>
         </div>
@@ -1297,7 +1297,6 @@ export function PodPage() {
         <RecordGameDialog
           open={recording || editingGame !== null}
           players={players}
-          seasonIds={pod.seasonIds}
           lastBracket={stats?.lastBracket ?? null}
           game={editingGame}
           onClose={() => {

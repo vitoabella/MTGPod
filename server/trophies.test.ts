@@ -21,8 +21,8 @@ import { createMemoryStore } from "./store-memory";
 import type { GameInput, StoredPod, Store } from "./store";
 
 /** Local noon on a fixed day, so seasons are predictable. */
-const NOW = new Date(2026, 11, 16, 12, 0, 0);
-const CURRENT_SEASON = "2026-09";
+const NOW = new Date(2027, 11, 16, 12, 0, 0);
+const CURRENT_SEASON = "2027-09";
 
 const USERS = {
   alice: { id: "user-alice", email: "alice@example.com", name: "Alice" },
@@ -191,7 +191,7 @@ function gameBody(
   overrides: Record<string, unknown> = {},
 ) {
   return {
-    playedOn: "2026-11-02",
+    playedOn: "2027-11-02",
     winnerId: players[0]?.id,
     table: players.map((player) => ({ playerId: player.id, commanderCardId: null })),
     howWon: null,
@@ -246,7 +246,7 @@ async function createStoredPod(
 
 function storedGameInput(playerIds: string[], winnerId: string): GameInput {
   return {
-    playedOn: "2026-11-02",
+    playedOn: "2027-11-02",
     winnerId,
     howWon: null,
     notes: null,
@@ -508,7 +508,7 @@ describe("the archive", () => {
     for (let index = 0; index < 10; index += 1) {
       const saved = await store.createGame(
         pod.id,
-        { ...storedGameInput(playerIds, playerIds[0] ?? ""), playedOn: `2026-11-${String(index + 1).padStart(2, "0")}` },
+        { ...storedGameInput(playerIds, playerIds[0] ?? ""), playedOn: `2027-11-${String(index + 1).padStart(2, "0")}` },
         null,
       );
       games.push(saved.game.id);
@@ -590,7 +590,7 @@ describe("the leaderboard", () => {
         pod.id,
         {
           ...storedGameInput(playerIds, playerIds[0] ?? ""),
-          playedOn: `2026-11-${String(index + 1).padStart(2, "0")}`,
+          playedOn: `2027-11-${String(index + 1).padStart(2, "0")}`,
         },
         null,
       );
@@ -717,7 +717,7 @@ describe("the leaderboard", () => {
       ownerKey: "pod",
       tier: 0,
       gameId: null,
-      earnedAt: new Date("2025-05-01T12:00:00Z"),
+      earnedAt: new Date("2026-05-01T12:00:00Z"),
       fromArchive: true,
     });
     await store.awardStep({
@@ -728,7 +728,7 @@ describe("the leaderboard", () => {
       ownerKey: `player:${playerIds[0] ?? ""}`,
       tier: 0,
       gameId: null,
-      earnedAt: new Date("2026-10-01T12:00:00Z"),
+      earnedAt: new Date("2027-10-01T12:00:00Z"),
       fromArchive: false,
     });
 
@@ -760,7 +760,7 @@ describe("the leaderboard", () => {
     }
     await store.markTrophiesStarted(pod.id, NOW);
 
-    // One trophy from May–August 2025 and one from this season.
+    // One trophy from Season 0, all of 2026, and one from this season.
     await store.awardStep({
       podId: pod.id,
       trophyId: "rule-0",
@@ -769,7 +769,7 @@ describe("the leaderboard", () => {
       ownerKey: "pod",
       tier: 0,
       gameId: null,
-      earnedAt: new Date("2025-06-01T12:00:00Z"),
+      earnedAt: new Date("2026-06-01T12:00:00Z"),
       fromArchive: false,
     });
     await store.awardStep({
@@ -780,7 +780,7 @@ describe("the leaderboard", () => {
       ownerKey: `player:${playerIds[0] ?? ""}`,
       tier: 0,
       gameId: null,
-      earnedAt: new Date("2026-10-01T12:00:00Z"),
+      earnedAt: new Date("2027-10-01T12:00:00Z"),
       fromArchive: false,
     });
 
@@ -789,15 +789,15 @@ describe("the leaderboard", () => {
       seasonId: string | null;
       pods: { pod: { name: string }; points: number; trophies: number }[];
     };
-    const old = await asJson<Board>(await request(app, "/api/leaderboard?scope=season&season=2025-05"));
+    const old = await asJson<Board>(await request(app, "/api/leaderboard?scope=season&season=2026-01"));
     const current = await asJson<Board>(await request(app, "/api/leaderboard?scope=season"));
 
-    expect(old).toMatchObject({ scope: "season", seasonId: "2025-05" });
+    expect(old).toMatchObject({ scope: "season", seasonId: "2026-01" });
     expect(old.pods.find((entry) => entry.pod.name === pod.name)).toMatchObject({ points: 100, trophies: 1 });
     expect(current.seasonId).toBe(CURRENT_SEASON);
     expect(current.pods.find((entry) => entry.pod.name === pod.name)).toMatchObject({ points: 100, trophies: 1 });
 
-    const bad = await request(app, "/api/leaderboard?scope=season&season=2026-13");
+    const bad = await request(app, "/api/leaderboard?scope=season&season=2027-13");
     expect(bad.status).toBe(400);
     expect((await asJson<ApiError>(bad)).fields).toHaveProperty("season");
   });

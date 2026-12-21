@@ -47,8 +47,6 @@ import { formatBracket } from "@shared/bracket";
 type RecordGameDialogProps = {
   open: boolean;
   players: readonly PlayerSummary[];
-  /** Every season the pod has games in, newest first, so the form can say which season it is recording. */
-  seasonIds: readonly string[];
   /** The bracket the pod played at last, offered to a new game until the slider is touched. */
   lastBracket?: number | null;
   /** The game being changed, or null when recording a new one. */
@@ -153,7 +151,6 @@ function seatChoices(player: PlayerSummary): SeatChoice[] {
 export function RecordGameDialog({
   open,
   players,
-  seasonIds,
   lastBracket = null,
   game = null,
   onClose,
@@ -177,8 +174,8 @@ export function RecordGameDialog({
   const editing = game !== null;
   const seasonText = useMemo(() => {
     const id = seasonIdForDate(values.playedOn);
-    return id ? seasonNumber(seasonIds, id) : null;
-  }, [seasonIds, values.playedOn]);
+    return id ? seasonNumber(id) : null;
+  }, [values.playedOn]);
 
   useEffect(() => {
     const dialog = dialogRef.current;

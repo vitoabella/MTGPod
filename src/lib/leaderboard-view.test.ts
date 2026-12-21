@@ -58,7 +58,7 @@ describe("the board of pods' wording", () => {
 
   it("names the scope with the season when the API sent one", () => {
     expect(leaderboardScopeLabel("all", null)).toBe("All time");
-    expect(leaderboardScopeLabel("season", "2026-09")).toMatch(/Sep/);
+    expect(leaderboardScopeLabel("season", "2027-09")).toMatch(/Sep/);
     expect(leaderboardScopeLabel("season", null)).toBe("This season");
   });
 
@@ -78,8 +78,8 @@ describe("the board of pods' wording", () => {
 
   it("captions the table with the period and the tier on show", () => {
     expect(boardCaption("All time", null)).toBe("Pods ranked by their trophy points, all time");
-    expect(boardCaption("Sep–Dec 2026", tierGroups(BOARD)[0]!.tier)).toBe(
-      "Pods in Tier 11 · Hall of Fame, sep–dec 2026, ranked by their trophy points",
+    expect(boardCaption("Sep–Dec 2027", tierGroups(BOARD)[0]!.tier)).toBe(
+      "Pods in Tier 11 · Hall of Fame, sep–dec 2027, ranked by their trophy points",
     );
   });
 });

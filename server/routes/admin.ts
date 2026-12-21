@@ -343,9 +343,9 @@ export function createAdminRoutes(deps: RouteDeps) {
   });
 
   /**
-   * Sets up a season: its number and its look. A season keeps its place on
-   * the fixed calendar; only what the administrator may decide is stored.
-   * Null in the body removes the season's setup.
+   * Sets up a season's look. A season keeps its place and its number on the
+   * fixed calendar; the request repeats that number, and only the look is
+   * the administrator's to decide. Null in the body removes the season's setup.
    */
   app.put("/admin/site/seasons/:id", async (c) => {
     const admin = await siteAdminFor(c, deps);
@@ -353,7 +353,7 @@ export function createAdminRoutes(deps: RouteDeps) {
 
     const id = c.req.param("id");
     const season = seasonByIdOrNull(id);
-    if (!season) return invalid(c, { season: "Use a season that starts in January, May or September, such as 2026-09." });
+    if (!season) return invalid(c, { season: "Use a season on the calendar, such as 2027-09 or 2026-01 for Season 0." });
 
     const draft = validateSeasonInput(await readJson(c));
     if (!draft.ok) return invalid(c, draft.fields);
@@ -365,9 +365,10 @@ export function createAdminRoutes(deps: RouteDeps) {
       return c.json(removedBody);
     }
 
-    // A number belongs to one season.
-    const clash = (await site.seasons()).find((other) => other.number === draft.value?.number && other.id !== id);
-    if (clash) return conflict(c, `Season ${clash.number} is already ${seasonByIdOrNull(clash.id)?.label ?? clash.id}.`);
+    // A season's number is the calendar's, so it is named the same way everywhere.
+    if (draft.value.number !== season.number) {
+      return invalid(c, { number: `Use the season's number on the calendar, ${season.number}.` });
+    }
 
     const saved = await site.setSeason({ id, ...draft.value, updatedAt: deps.now() });
     const body: AdminSeasonResponse = { season: seasonLookOf(saved) };

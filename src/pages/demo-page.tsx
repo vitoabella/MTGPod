@@ -83,7 +83,7 @@ export function DemoPage() {
     if (extraSeasonId && !ids.includes(extraSeasonId)) ids.push(extraSeasonId);
     return ids;
   }, [extraSeasonId]);
-  const seasonId = readSeasonParam(searchParams, availableSeasonIds) ?? "2026-09";
+  const seasonId = readSeasonParam(searchParams, availableSeasonIds) ?? "2027-09";
   const historyChoices = useMemo(
     () => readHistoryChoices(searchParams, availableSeasonIds),
     [searchParams, availableSeasonIds],
@@ -126,7 +126,7 @@ export function DemoPage() {
   const place = allTime || !season ? DEMO_LEADERBOARD_PLACE : (DEMO_SEASON_PLACES[season.id] ?? null);
   const recordPeriod: PodRecordPeriod =
     season && !allTime
-      ? { kind: "season", label: season.label, number: seasonNumber(DEMO_POD.seasonIds, season.id) }
+      ? { kind: "season", label: season.label, number: seasonNumber(season.id) }
       : { kind: "all" };
   // Every commander the demo's games have used, as the API lists them for a real pod.
   const historyCommanders = useMemo(() => {

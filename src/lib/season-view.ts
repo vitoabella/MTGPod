@@ -2,7 +2,7 @@
  * Turning calendar seasons (`shared/season.ts`) into what the pod page shows:
  * the switcher's options, the default season, and the countdown in the pod band.
  */
-import { ALL_SEASONS, type SeasonLook } from "@shared/api";
+import { ALL_SEASONS } from "@shared/api";
 import { currentSeason, seasonById, seasonEndsAt, seasonForDate, type Season } from "@shared/season";
 
 import { seasonTitle } from "@/lib/season-look";
@@ -21,14 +21,11 @@ export const ALL_TIME_LABEL = "All time";
 
 /**
  * The switcher's options: All time first when it is offered, then the pod's
- * seasons newest first, labelled with the season's dates, and with its number
- * first when the administrator gave it one. With `allTime`, a choice named
- * "All time" stands for every season together, pinned at the top of the list.
+ * seasons newest first, each named by its number and its dates. With
+ * `allTime`, a choice named "All time" stands for every season together,
+ * pinned at the top of the list.
  */
-export function seasonOptions(
-  ids: readonly string[],
-  options: { allTime?: boolean; seasons?: readonly SeasonLook[] } = {},
-): SeasonOption[] {
+export function seasonOptions(ids: readonly string[], options: { allTime?: boolean } = {}): SeasonOption[] {
   const seen = new Set<string>();
   const list: SeasonOption[] = [];
   if (options.allTime) list.push({ id: ALL_SEASONS, season: null, label: ALL_TIME_LABEL });
@@ -36,7 +33,7 @@ export function seasonOptions(
     if (seen.has(id) || id === ALL_SEASONS) continue;
     seen.add(id);
     const season = seasonByIdOrNull(id);
-    if (season) list.push({ id: season.id, season, label: seasonTitle(season, options.seasons ?? []) });
+    if (season) list.push({ id: season.id, season, label: seasonTitle(season) });
   }
   return list;
 }
@@ -68,14 +65,12 @@ export function seasonIdForDate(isoDate: string): string | null {
 }
 
 /**
- * Where a season falls in a pod's own history: 1 for the pod's first season,
- * then one more for each of its seasons that is older. A season the pod has
- * no games in yet counts as soon as a game is dated inside it.
+ * A season's number on the calendar: 0 for 2026, 1 for the season that starts
+ * in January 2027, and so on, whatever a pod's own history holds. Null when
+ * the id is not a season.
  */
-export function seasonNumber(seasonIds: readonly string[], seasonId: string): number | null {
-  if (seasonByIdOrNull(seasonId) === null) return null;
-  const older = new Set(seasonIds.filter((id) => id < seasonId && seasonByIdOrNull(id) !== null));
-  return older.size + 1;
+export function seasonNumber(seasonId: string): number | null {
+  return seasonByIdOrNull(seasonId)?.number ?? null;
 }
 
 /**

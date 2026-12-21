@@ -65,7 +65,7 @@ export function parseGameHistory(params: QuerySource, now: Date): GameHistoryPar
       seasonId = season.id;
       range = { from: season.startsOn, to: season.endsOn };
     } catch {
-      fields.season = 'Use a season id such as 2026-01, or "all".';
+      fields.season = 'Use a season id such as 2027-01, or "all".';
     }
   }
 

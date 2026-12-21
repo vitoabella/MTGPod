@@ -429,7 +429,7 @@ export type PodOverview = {
   bracketGames: number;
   /** The seasons that have recorded games. */
   seasons: number;
-  /** The pod's oldest season with a game, such as "2025-01"; null for a pod without games. */
+  /** The pod's oldest season with a game, such as "2026-01"; null for a pod without games. */
   firstSeason: string | null;
   /** Null until a game has been won. */
   mostWins: MostWins | null;

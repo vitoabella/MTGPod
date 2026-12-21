@@ -1115,20 +1115,21 @@ export type AdminPixelIconResponse = {
 };
 
 /**
- * A season the administrator set up: its number, and the look that dresses
- * the front door and the Pods board while it runs. Seasons keep the fixed
- * calendar of `shared/season.ts`; `id` is a season's id, such as "2026-09".
+ * A season the administrator set up: the look that dresses the front door
+ * and the Pods board while it runs. Seasons keep the fixed calendar of
+ * `shared/season.ts`, which also numbers them; `id` is a season's id, such as
+ * "2027-09".
  */
 export type SeasonLook = {
   id: string;
-  /** The season's number, unique among the seasons that are set up. */
+  /** The season's number on the calendar: 0 for 2026, then one more for each season since. */
   number: number;
   accent: PodAccent;
   scene: BannerScene;
   updatedAt: string;
 };
 
-/** A SetSeasonRequest: a season's number and its look. Null removes the season's setup. */
+/** A SetSeasonRequest: a season's number, as the calendar numbers it, and its look. Null removes the season's setup. */
 export type SetSeasonRequest = {
   number: number;
   accent: PodAccent;
@@ -1484,6 +1485,6 @@ export const API = {
   adminPicture: (slot: string) => `${API.adminSite()}/pictures/${encodeURIComponent(slot)}`,
   /** `adminPixelIcon(slot)` answers PUT (`UploadPixelIconRequest`) and DELETE with `AdminPixelIconResponse`. */
   adminPixelIcon: (slot: string) => `${API.adminSite()}/pixel-icons/${encodeURIComponent(slot)}`,
-  /** `adminSeason(id)` answers PUT (`SetSeasonRequest`) and DELETE with `AdminSeasonResponse`. `id` is a season's id, such as "2026-09". */
+  /** `adminSeason(id)` answers PUT (`SetSeasonRequest`) and DELETE with `AdminSeasonResponse`. `id` is a season's id, such as "2027-09". */
   adminSeason: (id: string) => `${API.adminSite()}/seasons/${encodeURIComponent(id)}`,
 } as const;

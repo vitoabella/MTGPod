@@ -137,15 +137,15 @@ describe("the card of a name still to be claimed", () => {
 
   it("belongs to the season its first game was played in, when that season has a number", () => {
     const seasons: SeasonLook[] = [
-      { id: "2026-05", number: 2, accent: "blue", scene: "island", updatedAt: "" },
-      { id: "2026-09", number: 3, accent: "green", scene: "forest", updatedAt: "" },
+      { id: "2027-05", number: 2, accent: "blue", scene: "island", updatedAt: "" },
+      { id: "2027-09", number: 3, accent: "green", scene: "forest", updatedAt: "" },
     ];
 
-    expect(firstSeasonOf({ firstPlayedOn: "2026-07-04" }, seasons)).toBe(2);
-    expect(firstSeasonOf({ firstPlayedOn: "2026-10-19" }, seasons)).toBe(3);
+    expect(firstSeasonOf({ firstPlayedOn: "2027-07-04" }, seasons)).toBe(2);
+    expect(firstSeasonOf({ firstPlayedOn: "2027-10-19" }, seasons)).toBe(3);
     // Before the first game, or in a season with no number, the card belongs to the first season.
     expect(firstSeasonOf({ firstPlayedOn: null }, seasons)).toBe(FIRST_SEASON);
-    expect(firstSeasonOf({ firstPlayedOn: "2026-02-01" }, seasons)).toBe(FIRST_SEASON);
+    expect(firstSeasonOf({ firstPlayedOn: "2027-02-01" }, seasons)).toBe(FIRST_SEASON);
     expect(firstSeasonOf({ firstPlayedOn: "not a date" }, seasons)).toBe(FIRST_SEASON);
     expect(unclaimedPlayerCard({ name: "Vito" }, null, 0, 0, "gold", 3).symbol).toEqual({ kind: "core", season: 3 });
   });

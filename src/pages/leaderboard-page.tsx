@@ -136,7 +136,7 @@ export function LeaderboardPage() {
     return () => controller.abort();
   }, [signedIn, reload]);
 
-  const seasonText = leaderboardScopeLabel(scope, response?.seasonId ?? null, site.seasons);
+  const seasonText = leaderboardScopeLabel(scope, response?.seasonId ?? null);
   const pods = useMemo(() => response?.pods ?? [], [response]);
 
   const yourNames = useMemo(() => (me?.pods ?? []).map((membership) => membership.pod.name), [me]);

@@ -19,7 +19,7 @@ import type { ScryfallClient } from "./scryfall";
 import type { StoredGame, StoredPlayer } from "./store";
 import { createMemoryStore } from "./store-memory";
 
-const NOW = new Date(2026, 11, 16, 12, 0, 0);
+const NOW = new Date(2027, 11, 16, 12, 0, 0);
 
 const USERS = {
   alice: { id: "user-alice", email: "alice@example.com", name: "Alice" },
@@ -220,7 +220,7 @@ async function seed(): Promise<Seed> {
   const players = (await roster(app, created.pod.name)).players;
 
   const a = await saveGame(app, created.pod.name, created.ownerToken, {
-    playedOn: "2026-11-02",
+    playedOn: "2027-11-02",
     winnerId: players[0]?.id,
     table: seats(players, [
       { player: 0, commander: atraxa },
@@ -235,7 +235,7 @@ async function seed(): Promise<Seed> {
   });
 
   const b = await saveGame(app, created.pod.name, created.ownerToken, {
-    playedOn: "2026-05-10",
+    playedOn: "2027-05-10",
     winnerId: players[1]?.id,
     table: seats(players, [
       { player: 0, commander: null },
@@ -249,7 +249,7 @@ async function seed(): Promise<Seed> {
   });
 
   const c = await saveGame(app, created.pod.name, created.ownerToken, {
-    playedOn: "2026-09-20",
+    playedOn: "2027-09-20",
     winnerId: players[2]?.id,
     table: seats(players, [
       { player: 0, commander: atraxa },
@@ -363,13 +363,13 @@ describe("game history", () => {
       b.game.id,
       a.game.id,
     ]);
-    expect(ids(await history(app, created.pod.name, { season: "2026-05" }))).toEqual([b.game.id]);
-    expect(ids(await history(app, created.pod.name, { season: "2026-09" }))).toEqual([
+    expect(ids(await history(app, created.pod.name, { season: "2027-05" }))).toEqual([b.game.id]);
+    expect(ids(await history(app, created.pod.name, { season: "2027-09" }))).toEqual([
       c.game.id,
       a.game.id,
     ]);
 
-    const invalid = await request(app, historyUrl(created.pod.name, { season: "2026-07" }));
+    const invalid = await request(app, historyUrl(created.pod.name, { season: "2027-07" }));
     expect(invalid.status).toBe(400);
     expect((await asJson<ApiError>(invalid)).fields).toHaveProperty("season");
   });
@@ -461,7 +461,7 @@ describe("game history", () => {
     const { app, created } = await seed();
 
     // Only Ben's game was played in May–August, but the filters still offer Atraxa.
-    const response = await request(app, historyUrl(created.pod.name, { season: "2026-05" }));
+    const response = await request(app, historyUrl(created.pod.name, { season: "2027-05" }));
     expect(response.status).toBe(200);
     const body = await asJson<GameListResponse>(response);
     expect(body.games).toHaveLength(1);
@@ -490,7 +490,7 @@ describe("game history", () => {
     const created = await createPod(app, { isPrivate: true });
     const players = (await roster(app, created.pod.name)).players;
     await saveGame(app, created.pod.name, created.ownerToken, {
-      playedOn: "2026-11-02",
+      playedOn: "2027-11-02",
       winnerId: players[0]?.id,
       table: seats(players, [
         { player: 0, commander: null },
@@ -571,11 +571,11 @@ describe("the CSV export", () => {
     const rows = parseCsv(text);
     expect(rows[0]).toEqual(HEADER);
     expect(rows).toHaveLength(4);
-    expect(rows.slice(1).map((row) => row[1])).toEqual(["2026-05-10", "2026-09-20", "2026-11-02"]);
+    expect(rows.slice(1).map((row) => row[1])).toEqual(["2027-05-10", "2027-09-20", "2027-11-02"]);
 
     const [, bRow, cRow, aRow] = rows;
     expect(bRow?.[0]).toBe(b.game.id);
-    expect(bRow?.[2]).toBe("May–Aug 2026");
+    expect(bRow?.[2]).toBe("May–Aug 2027");
     expect(bRow?.[3]).toBe("15");
     // A bracket between the whole ones is written with its tenth.
     expect(bRow?.[4]).toBe("2.4");
@@ -590,7 +590,7 @@ describe("the CSV export", () => {
     expect(bRow?.[13]).toBe(b.game.createdAt);
 
     expect(cRow?.[0]).toBe(c.game.id);
-    expect(cRow?.[2]).toBe("Sep–Dec 2026");
+    expect(cRow?.[2]).toBe("Sep–Dec 2027");
     expect(cRow?.[4]).toBe("5");
     expect(cRow?.[7]).toBe("Ana: Atraxa, Praetors' Voice");
     // The player who had the Sol Ring is named.
@@ -667,8 +667,8 @@ describe("the CSV export", () => {
       roster,
       // An old game with only the tag has no player recorded; a new game marks Ben.
       games: [
-        game("legacy", "2026-09-20", [false, false], ["Turn 1 Sol Ring"]),
-        game("marked", "2026-10-01", [false, true], []),
+        game("legacy", "2027-09-20", [false, false], ["Turn 1 Sol Ring"]),
+        game("marked", "2027-10-01", [false, true], []),
       ],
       cards: new Map(),
       awardsByGame: new Map(),
@@ -692,7 +692,7 @@ describe("the CSV export", () => {
     const players = (await roster(app, created.pod.name)).players;
 
     await saveGame(app, created.pod.name, created.ownerToken, {
-      playedOn: "2026-11-02",
+      playedOn: "2027-11-02",
       winnerId: players[0]?.id,
       table: seats(players, [
         { player: 0, commander: null },
@@ -706,7 +706,7 @@ describe("the CSV export", () => {
       bracket: 3,
     });
     await saveGame(app, created.pod.name, created.ownerToken, {
-      playedOn: "2026-11-03",
+      playedOn: "2027-11-03",
       winnerId: players[1]?.id,
       table: seats(players, [
         { player: 0, commander: null },
