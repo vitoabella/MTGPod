@@ -1,6 +1,6 @@
 /**
  * My profile as a Google sign-in would make it, shown while Google is not
- * connected.
+ * connected on the site.
  *
  * The sign-in screen's Google choice sends the visitor here with an account
  * kept for this tab (src/lib/google-preview.ts): the last name as the display

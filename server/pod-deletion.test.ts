@@ -115,6 +115,16 @@ async function createPod(app: ReturnType<typeof createApp>): Promise<CreatePodRe
   return asJson<CreatePodResponse>(response);
 }
 
+/** Puts a second account in the pod, so that it is no longer its owner's alone. */
+async function joinBob(app: ReturnType<typeof createApp>, created: CreatePodResponse): Promise<void> {
+  const response = await app.request(`${podUrl(created.pod.name)}/members`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...owner(created.ownerToken) },
+    body: JSON.stringify({ email: "bob@example.com", role: "member" }),
+  });
+  expect(response.status).toBe(201);
+}
+
 const podUrl = (name: string) => `/api/pods/${encodeURIComponent(name)}`;
 
 async function roster(app: ReturnType<typeof createApp>, name: string): Promise<PlayerListResponse> {
@@ -151,14 +161,105 @@ async function refusal(response: Response, status: number, code: string) {
 describe("a pod's deletion", () => {
   it("starts with no deletion, and its day falls sixty days after the request", () => {
     const requestedAt = new Date(2026, 11, 20, 12, 0, 0);
-    expect(podDeletionDueAt(requestedAt)).toEqual(new Date(2027, 1, 18, 12, 0, 0));
+    expect(podDeletionDueAt(requestedAt, false)).toEqual(new Date(2027, 1, 18, 12, 0, 0));
+    expect(podDeletionDueAt(requestedAt, true)).toEqual(requestedAt);
     expect(POD_DELETION_DAYS).toBe(60);
+  });
+
+  it("deletes the pod at once when the owner is the only one in it", async () => {
+    const { app, start, daysLater } = setup();
+    const created = await createPod(app);
+    const name = created.pod.name;
+    const key = owner(created.ownerToken);
+    // The roster holds names nobody has claimed. They are the creator's own entries, not people in the pod.
+    const players = await roster(app, name);
+    expect(players.players.every((player) => !player.claimed)).toBe(true);
+    const json = { "Content-Type": "application/json", ...key };
+    const saved = await app.request(`${podUrl(name)}/games`, {
+      method: "POST",
+      headers: json,
+      body: JSON.stringify(gameBody(players.players)),
+    });
+    expect(saved.status).toBe(201);
+
+    const asked = await app.request(`${podUrl(name)}/deletion`, { method: "POST", headers: key });
+    expect(asked.status).toBe(201);
+    const { pod } = await asJson<PodResponse>(asked);
+    expect(pod.deletion).toEqual({
+      requestedAt: start.toISOString(),
+      dueAt: start.toISOString(),
+      deleted: true,
+      // The owner holds the owner link and is not signed in, so no account is named.
+      requestedBy: { kind: "ownerLink" },
+    });
+
+    // The pod is nobody's from that moment, with no day of waiting: its key stops working and nothing brings it back.
+    daysLater(1);
+    expect(await accessOf(app, name, key)).toMatchObject({
+      isOwner: false,
+      canRecord: false,
+      canClaim: false,
+      deletesAtOnce: false,
+    });
+    await refusal(await app.request(`${podUrl(name)}/deletion`, { method: "DELETE", headers: key }), 403, "pod_deleted");
+    await refusal(
+      await app.request(`${podUrl(name)}/games`, { method: "POST", headers: json, body: JSON.stringify(gameBody(players.players)) }),
+      403,
+      "pod_deleted",
+    );
+    // Nothing was removed: the game the pod recorded still stands in its statistics.
+    const stats = await app.request(`${podUrl(name)}/stats?season=all`);
+    expect(stats.status).toBe(200);
+    expect(await stats.text()).toContain("Ana");
+  });
+
+  it("deletes the pod at once for an owner whose own account is the only one in it", async () => {
+    const { app, start } = setup();
+    const created = await createPod(app);
+    const name = created.pod.name;
+    const attached = await app.request(`${podUrl(name)}/owner`, {
+      method: "POST",
+      headers: { ...owner(created.ownerToken), ...asUser("ada") },
+    });
+    expect(attached.status).toBe(200);
+
+    const asked = await app.request(`${podUrl(name)}/deletion`, { method: "POST", headers: asUser("ada") });
+    expect(asked.status).toBe(201);
+    expect((await asJson<PodResponse>(asked)).pod.deletion).toEqual({
+      requestedAt: start.toISOString(),
+      dueAt: start.toISOString(),
+      deleted: true,
+      requestedBy: { kind: "account", name: "Ada#the_Archivist" },
+    });
+  });
+
+  it("tells an owner whether a deletion would be at once, and waits once anyone else is in the pod", async () => {
+    const { app, start } = setup();
+    const created = await createPod(app);
+    const name = created.pod.name;
+    const key = owner(created.ownerToken);
+    expect(await accessOf(app, name, key)).toMatchObject({ isOwner: true, deletesAtOnce: true });
+    expect(await accessOf(app, name)).toMatchObject({ isOwner: false, deletesAtOnce: false });
+
+    await joinBob(app, created);
+    expect(await accessOf(app, name, key)).toMatchObject({ isOwner: true, deletesAtOnce: false });
+
+    // The pod is archived first, so that the other account is told and an owner can still cancel.
+    const asked = await app.request(`${podUrl(name)}/deletion`, { method: "POST", headers: key });
+    expect(asked.status).toBe(201);
+    expect((await asJson<PodResponse>(asked)).pod.deletion).toMatchObject({
+      requestedAt: start.toISOString(),
+      dueAt: podDeletionDueAt(start, false).toISOString(),
+      deleted: false,
+    });
   });
 
   it("archives the pod at an owner's ask, names the owner, and says when the pod is deleted", async () => {
     const { app, start } = setup();
     const created = await createPod(app);
     const name = created.pod.name;
+    // Another account in the pod makes the deletion wait, so that they are told.
+    await joinBob(app, created);
     expect(created.pod.deletion).toBeNull();
 
     const asked = await app.request(`${podUrl(name)}/deletion`, { method: "POST", headers: owner(created.ownerToken) });
@@ -166,7 +267,7 @@ describe("a pod's deletion", () => {
     const { pod } = await asJson<PodResponse>(asked);
     expect(pod.deletion).toEqual({
       requestedAt: start.toISOString(),
-      dueAt: podDeletionDueAt(start).toISOString(),
+      dueAt: podDeletionDueAt(start, false).toISOString(),
       deleted: false,
       // The owner holds the owner link and is not signed in, so no account is named.
       requestedBy: { kind: "ownerLink" },
@@ -216,6 +317,8 @@ describe("a pod's deletion", () => {
     const created = await createPod(app);
     const name = created.pod.name;
     const players = await roster(app, name);
+    // Another account in the pod keeps the deletion waiting, so that the archive can be checked.
+    await joinBob(app, created);
     const key = owner(created.ownerToken);
     const json = { "Content-Type": "application/json", ...key };
 
@@ -279,6 +382,8 @@ describe("a pod's deletion", () => {
     const { app, start, daysLater } = setup();
     const created = await createPod(app);
     const name = created.pod.name;
+    // Another account in the pod makes the deletion wait, so that there is a request to keep.
+    await joinBob(app, created);
 
     expect((await app.request(`${podUrl(name)}/deletion`, { method: "POST", headers: owner(created.ownerToken) })).status).toBe(201);
     daysLater(5);
@@ -292,6 +397,8 @@ describe("a pod's deletion", () => {
     const created = await createPod(app);
     const name = created.pod.name;
     const players = await roster(app, name);
+    // Another account in the pod makes the deletion wait for its sixty days.
+    await joinBob(app, created);
     const saved = await app.request(`${podUrl(name)}/games`, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...owner(created.ownerToken) },
@@ -328,6 +435,8 @@ describe("a pod's deletion", () => {
     const { app } = setup();
     const created = await createPod(app);
     const name = created.pod.name;
+    // Another account in the pod makes the deletion wait, so that there is a deletion to cancel.
+    await joinBob(app, created);
     expect((await app.request(`${podUrl(name)}/deletion`, { method: "POST", headers: owner(created.ownerToken) })).status).toBe(201);
 
     await refusal(await app.request(`${podUrl(name)}/deletion`, { method: "DELETE" }), 401, "owner_key_required");

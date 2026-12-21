@@ -55,6 +55,19 @@ export function createPlayerRoutes(deps: RouteDeps) {
     return mayRecord || claimedSelf ? null : requireRecord(c, caller);
   }
 
+  /**
+   * A name somebody has claimed keeps the decks of the account behind it, and
+   * those are the same in every pod: they are kept on My profile, never on a
+   * pod's settings. The pod's own deck routes are for names nobody has claimed.
+   */
+  function ownDecksOnProfile(c: Context, player: StoredPlayer): Response | null {
+    if (player.accountId === null) return null;
+    return conflict(
+      c,
+      `${player.name} keeps their decks on their profile, where the account behind the name sets them up. They are offered in every pod.`,
+    );
+  }
+
   app.get("/pods/:name/players", async (c) => {
     const pod = await podForName(store, c.req.param("name"));
     if (!pod) return notFound(c);
@@ -223,6 +236,9 @@ export function createPlayerRoutes(deps: RouteDeps) {
     const draft = validateSaveDeckInput(await readJson(c));
     if (!draft.ok) return invalid(c, draft.fields);
 
+    const onProfile = ownDecksOnProfile(c, player);
+    if (onProfile) return onProfile;
+
     const kept = (await store.listPlayerDecks(pod.id)).filter((deck) => deck.playerId === playerId);
     if (kept.length >= LIMITS.decksPerPlayer) {
       return invalid(c, {
@@ -267,6 +283,9 @@ export function createPlayerRoutes(deps: RouteDeps) {
     const draft = validateUpdateDeckInput(await readJson(c));
     if (!draft.ok) return invalid(c, draft.fields);
 
+    const onProfile = ownDecksOnProfile(c, player);
+    if (onProfile) return onProfile;
+
     let deck;
     try {
       deck = await store.renamePlayerDeck(pod.id, deckId, draft.value.nickname, now());
@@ -294,6 +313,9 @@ export function createPlayerRoutes(deps: RouteDeps) {
 
     const denied = requireDeckKeeper(c, await callerFor(c, pod, deps), playerId);
     if (denied) return denied;
+
+    const onProfile = ownDecksOnProfile(c, player);
+    if (onProfile) return onProfile;
 
     const removed = await store.deletePlayerDeck(pod.id, deckId);
     if (!removed) return notFound(c);

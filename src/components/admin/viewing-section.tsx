@@ -32,6 +32,12 @@ const GALLERIES = [
     text: "The tiered board drawn with sample pods, playing the board's three climbs: a rise, a promotion, and a pod's first arrival on the board.",
     action: "Play the climbs",
   },
+  {
+    to: "/dev/profile",
+    title: "My profile",
+    text: "My Decks, the top of My profile and the statistics page, drawn with the demo pod's sample games.",
+    action: "Open My profile",
+  },
 ] as const;
 
 export function ViewingSection() {
@@ -39,10 +45,10 @@ export function ViewingSection() {
     <section aria-labelledby="admin-viewing-heading" className="mt-10 border-t-2 border-border pt-8">
       <SectionHeading id="admin-viewing-heading">Viewing</SectionHeading>
       <p className="mt-4 max-w-prose text-[15px] leading-relaxed text-ink-soft">
-        Three galleries, drawn with sample data. An administrator may open each of them on the live site; nobody else
+        Four galleries, drawn with sample data. An administrator may open each of them on the live site; nobody else
         can. Animations themselves are not changed here.
       </p>
-      <ul className="mt-5 grid gap-4 md:grid-cols-3">
+      <ul className="mt-5 grid gap-4 md:grid-cols-2">
         {GALLERIES.map((gallery) => (
           <li key={gallery.to} className={`${PANEL} flex flex-col`}>
             <h3 className="font-display text-2xl leading-none">{gallery.title}</h3>

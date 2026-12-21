@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router";
 
-import { AccountPodRow, AccountTotals } from "@/components/account-profile";
-import { PlayerCard, cardScaleFor } from "@/components/player-card";
+import { AccountPodRow } from "@/components/account-profile";
 import { PlayerCardEditor } from "@/components/player-card-editor";
-import { PlayerDecksEditor } from "@/components/player-decks-editor";
+import { Board } from "@/components/board";
 import { Breadcrumbs } from "@/components/breadcrumbs";
+import { MyDecks } from "@/components/my-decks";
+import { ProfileHero } from "@/components/profile-hero";
 import { SectionHeading } from "@/components/section-heading";
 import { ErrorPanel, LoadingPanel } from "@/components/status-panels";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
@@ -18,20 +19,12 @@ import { useSession } from "@/lib/auth-client";
 import { playerPagePath } from "@/lib/claim-token";
 import { publicProfilePathForPlayer } from "@/lib/player-links";
 import { roleLabel } from "@/lib/membership";
-import { profilePlayerCard } from "@/lib/player-card-view";
 import { accentStyle } from "@/lib/pod-skin";
 import { podPath } from "@/lib/pod-view";
-import { PROFILE_RECORD_ANCHOR, PROFILE_RECORD_PATH, recordLine } from "@/lib/profile-view";
+import { PROFILE_DECKS_ANCHOR, PROFILE_RECORD_ANCHOR, recordLine } from "@/lib/profile-view";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { useReducedMotion } from "@/lib/use-reduced-motion";
-import type {
-  AccountIdentity,
-  MeResponse,
-  PlayerCard as PlayerCardData,
-  PlayerSummary,
-  PodMembership,
-  SessionUser,
-} from "@shared/api";
+import { LIMITS, type AccountDeck, type AccountIdentity, type MeResponse, type PlayerCard as PlayerCardData, type PodMembership, type SessionUser } from "@shared/api";
 
 type ProfileStatus = "loading" | "ready" | "signedOut" | "error";
 
@@ -123,20 +116,23 @@ export function ProfilePage() {
     void refetch();
   }
 
-  /** A claimed name whose decks changed, in its pod's row and in that pod's roster. */
-  function decksSaved(podName: string, player: PlayerSummary) {
+  /** A deck added, changed or removed on the profile stands in every pod's record form at once. */
+  function decksChanged(decks: AccountDeck[]) {
     setProfile((current) =>
       current
         ? {
             ...current,
+            decks,
             pods: current.pods.map((membership) =>
-              membership.pod.name !== podName
-                ? membership
-                : {
+              membership.player
+                ? {
                     ...membership,
-                    player: membership.player?.id === player.id ? player : membership.player,
-                    players: membership.players.map((entry) => (entry.id === player.id ? player : entry)),
-                  },
+                    player: { ...membership.player, decks },
+                    players: membership.players.map((entry) =>
+                      entry.id === membership.player?.id ? { ...entry, decks } : entry,
+                    ),
+                  }
+                : membership,
             ),
           }
         : current,
@@ -216,51 +212,32 @@ export function ProfilePage() {
               onClose={() => setEditing(false)}
             />
           ) : (
-            <div className="grid items-start gap-6 md:grid-cols-[20.5rem_minmax(0,1fr)] lg:gap-10">
-              <section aria-label="Your player card" className="mx-auto w-full min-w-0 max-w-82">
-                <PlayerCard
-                  view={profilePlayerCard(profile)}
-                  scale={cardScaleFor(324)}
-                  className="mx-auto"
-                />
-                <div className="mt-4 flex justify-center">
-                  <Button
-                    variant="pixel-accent"
-                    size="lg"
-                    className="h-11 px-4 md:h-10"
-                    onClick={() => setEditing(true)}
-                  >
-                    Edit
-                  </Button>
-                </div>
-              </section>
-
-              {/* The quick figures stand beside the card; the record pod by pod is further down. */}
-              <section aria-label="Your totals" className="min-w-0">
-                <AccountTotals totals={profile.totals} trophies={profile.trophies} showRate={false} />
-                <div className="mt-4">
-                  <Button variant="pixel-outline" size="lg" className="h-11 px-4 md:h-10" asChild>
-                    <Link
-                      to={PROFILE_RECORD_PATH}
-                      onClick={(event) => {
-                        // The address is already the record section, so the link changes
-                        // nothing: bring the section back up instead.
-                        if (event.defaultPrevented || location.hash !== `#${PROFILE_RECORD_ANCHOR}`) return;
-                        event.preventDefault();
-                        document.getElementById(PROFILE_RECORD_ANCHOR)?.scrollIntoView({
-                          block: "start",
-                          behavior: reducedMotion ? "auto" : "smooth",
-                        });
-                      }}
-                    >
-                      View stats
-                    </Link>
-                  </Button>
-                </div>
-              </section>
-            </div>
+            <ProfileHero profile={profile} onEdit={() => setEditing(true)} />
           )}
         </div>
+
+        <section id={PROFILE_DECKS_ANCHOR} aria-labelledby="profile-decks-heading" className="mt-10 scroll-mt-4">
+          <Board>
+            <SectionHeading
+              bar
+              emblem="the-99"
+              id="profile-decks-heading"
+              actions={
+                <span className="text-[15px]">
+                  {profile.decks.length} of {LIMITS.decksPerPlayer} decks
+                </span>
+              }
+            >
+              My Decks
+            </SectionHeading>
+            <MyDecks
+              className="mt-4"
+              decks={profile.decks}
+              onChange={decksChanged}
+              animate={!reducedMotion}
+            />
+          </Board>
+        </section>
 
         <section id={PROFILE_PODS_ANCHOR} aria-labelledby="profile-pods-heading" className="mt-10 scroll-mt-4">
           <SectionHeading
@@ -290,12 +267,7 @@ export function ProfilePage() {
           ) : (
             <ul aria-label="Pods this account belongs to" className="mt-4 border-t-2 border-foreground">
               {profile.pods.map((membership) => (
-                <ProfilePodRow
-                  key={membership.pod.name}
-                  membership={membership}
-                  animate={!reducedMotion}
-                  onDecksChange={(player) => decksSaved(membership.pod.name, player)}
-                />
+                <ProfilePodRow key={membership.pod.name} membership={membership} animate={!reducedMotion} />
               ))}
             </ul>
           )}
@@ -343,17 +315,8 @@ export function ProfilePage() {
   );
 }
 
-/** One pod on My profile: its banner, the account's place in it, its claimed name's decks, and a way to open it. */
-function ProfilePodRow({
-  membership,
-  animate,
-  onDecksChange,
-}: {
-  membership: PodMembership;
-  animate: boolean;
-  /** The claimed name as it stands after one of its decks changed. */
-  onDecksChange: (player: PlayerSummary) => void;
-}) {
+/** One pod on My profile: its banner, the account's place in it, and a way to open it. */
+function ProfilePodRow({ membership, animate }: { membership: PodMembership; animate: boolean }) {
   const { pod, player, role } = membership;
   const podLink = podPath(pod.name);
   const nameHref = player
@@ -375,15 +338,6 @@ function ProfilePodRow({
           <Link to={podLink}>Open pod</Link>
         </Button>
       }
-    >
-      {player ? (
-        <PlayerDecksEditor
-          className="mt-4 border-t-2 border-border pt-4"
-          podName={pod.name}
-          player={player}
-          onChange={onDecksChange}
-        />
-      ) : null}
-    </AccountPodRow>
+    />
   );
 }

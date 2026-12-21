@@ -19,6 +19,8 @@ type PixelSelectProps = {
   /** Room over the list, as a Tailwind max-height class. */
   listClassName?: string;
   className?: string;
+  /** Classes of the field itself, when it stands somewhere other than a form, such as a board's name bar. */
+  fieldClassName?: string;
   disabled?: boolean;
 };
 
@@ -50,6 +52,7 @@ export function PixelSelect({
   ariaLabel,
   listClassName = "max-h-64",
   className,
+  fieldClassName,
   disabled = false,
 }: PixelSelectProps) {
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -208,7 +211,7 @@ export function PixelSelect({
         onBlur={(event) => {
           if (!wrapperRef.current?.contains(event.relatedTarget as Node | null)) setOpen(false);
         }}
-        className={cn(FIELD, label && "mt-1", disabled && "opacity-50", !label && "justify-between")}
+        className={cn(FIELD, label && "mt-1", disabled && "opacity-50", !label && "justify-between", fieldClassName)}
       >
         <span id={`${id}-value`} className="min-w-0 truncate">
           {selected?.label ?? ""}

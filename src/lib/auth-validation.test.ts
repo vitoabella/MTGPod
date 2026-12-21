@@ -6,6 +6,9 @@ import {
   WELCOME_PATH,
   authHref,
   errorsForProblem,
+  googleAuthErrorMessage,
+  googleLinkReturnUrl,
+  googleSignInReturnUrl,
   mapAuthError,
   passwordChangeMessage,
   safeNextPath,
@@ -133,5 +136,34 @@ describe("Better Auth errors in plain words", () => {
     expect(passwordChangeMessage({ code: "CREDENTIAL_ACCOUNT_NOT_FOUND" })).toMatch(/no password to change/);
     expect(passwordChangeMessage({ code: "SOMETHING_NEW", message: "Try again later." })).toBe("Try again later.");
     expect(passwordChangeMessage(null)).toMatch(/did not work/);
+  });
+});
+
+describe("Google sign-in's return addresses and errors", () => {
+  it("returns to the sign-in page with a safe next path on this site's own address", () => {
+    expect(googleSignInReturnUrl("/p/abc", "https://mtgpod.example")).toBe(
+      "https://mtgpod.example/signin?next=%2Fp%2Fabc",
+    );
+    expect(googleSignInReturnUrl(null, "https://mtgpod.example")).toBe("https://mtgpod.example/signin");
+    // Outside addresses, the auth pages themselves and the API fall back to home.
+    expect(googleSignInReturnUrl("https://evil.example/steal", "https://mtgpod.example")).toBe(
+      "https://mtgpod.example/signin",
+    );
+    expect(googleSignInReturnUrl("/signup", "https://mtgpod.example")).toBe("https://mtgpod.example/signin");
+    expect(googleLinkReturnUrl("https://mtgpod.example")).toBe("https://mtgpod.example/me/settings");
+  });
+
+  it("turns Google's and the server's error codes into plain words", () => {
+    expect(googleAuthErrorMessage("access_denied")).toMatch(/cancelled/i);
+    expect(googleAuthErrorMessage("access_denied", "link")).toMatch(/cancelled/i);
+    expect(googleAuthErrorMessage("google_name_unavailable")).toMatch(/account ID/);
+    expect(googleAuthErrorMessage("GOOGLE_NAME_UNAVAILABLE")).toMatch(/account ID/);
+    expect(googleAuthErrorMessage("email_does_not_match")).toMatch(/different email/);
+    expect(googleAuthErrorMessage("account_not_linked")).toMatch(/already exists/);
+    expect(googleAuthErrorMessage("account_already_linked_to_different_user")).toMatch(/another account/);
+    expect(googleAuthErrorMessage("something_new")).toMatch(/did not finish/);
+    expect(googleAuthErrorMessage("something_new", "link")).toMatch(/linking did not finish/);
+    expect(googleAuthErrorMessage(null)).toBeUndefined();
+    expect(googleAuthErrorMessage("")).toBeUndefined();
   });
 });

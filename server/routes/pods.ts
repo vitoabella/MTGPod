@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import type {
   AccessResponse,
   CreatePodResponse,
+  GameRecord,
   InviteLinkResponse,
   PodNameCheckResponse,
   PodOverviewResponse,
@@ -10,6 +11,7 @@ import type {
   PodStatisticsResponse,
   StatsResponse,
 } from "../../shared/api";
+import { ALL_SEASONS } from "../../shared/api";
 import {
   computeCommanderLeaders,
   computePairTally,
@@ -41,16 +43,19 @@ import {
   notFound,
   podDeleted,
   podForName,
+  podIsOwnersOwn,
   readJson,
   requirePodMember,
   requirePodOwner,
   statsPeriodFromQuery,
+  type StatsPeriod,
   unofferedFields,
   type RouteDeps,
   type StatsPeriodResult,
 } from "./support";
 import { POD_NAME_MAX, podNameForStorage, podNameProblem } from "../../shared/pod-name";
-import { podDeletionState } from "../../shared/pod-deletion";
+import { podDeletionDueAt, podDeletionState } from "../../shared/pod-deletion";
+import { currentSeason, seasonForDate, type Season } from "../../shared/season";
 
 export function createPodRoutes(deps: RouteDeps) {
   const app = new Hono();
@@ -217,21 +222,23 @@ export function createPodRoutes(deps: RouteDeps) {
     if (!pod) return notFound(c);
 
     const caller = await callerFor(c, pod, deps);
-    const body: AccessResponse = accessFor(pod, caller, now());
+    const body: AccessResponse = accessFor(pod, caller, now(), await podIsOwnersOwn(store, pod, caller));
     return c.json(body);
   });
 
   /**
    * Asks to delete the pod, which archives it at once. The pod stays open, but
-   * nothing in it can be changed until an owner cancels, and it is deleted
-   * POD_DELETION_DAYS days later (shared/pod-deletion.ts). Owner only. Asking
-   * again keeps the first request, so its date and its owner stand.
+   * nothing in it can be changed. When anyone else is in the pod it is deleted
+   * POD_DELETION_DAYS days later, unless an owner cancels first; when the owner
+   * who asks is the only one in it, it is deleted at once
+   * (shared/pod-deletion.ts). Owner only. Asking again keeps the first
+   * request, so its date, its day and its owner stand.
    */
   app.post("/pods/:name/deletion", async (c) => {
     const pod = await podForName(store, c.req.param("name"));
     if (!pod) return notFound(c);
     const at = now();
-    if (podDeletionState(pod.deletionRequestedAt, at) === "deleted") return podDeleted(c);
+    if (podDeletionState(pod, at) === "deleted") return podDeleted(c);
 
     const caller = await callerFor(c, pod, deps);
     const denied = requirePodOwner(c, caller);
@@ -242,8 +249,11 @@ export function createPodRoutes(deps: RouteDeps) {
       // The owner is named as they are now: a signed-in owner by the ID of their account, or by its display name while it has none. An owner who holds only the owner link is asked for no name.
       const owner = caller.role === "owner" ? caller.user : null;
       const identity = owner ? (await deps.accounts.identities([owner.id])).get(owner.id) : undefined;
+      // A pod nobody else is in is deleted as the owner asks, not archived for others to answer.
+      const atOnce = await podIsOwnersOwn(store, pod, caller);
       requested = (await store.setPodDeletion(pod.id, {
         requestedAt: at,
+        dueAt: podDeletionDueAt(at, atOnce),
         byUserId: owner?.id ?? null,
         byName: owner ? (identity?.accountId ?? owner.name) : null,
       })) ?? pod;
@@ -262,7 +272,7 @@ export function createPodRoutes(deps: RouteDeps) {
     const pod = await podForName(store, c.req.param("name"));
     if (!pod) return notFound(c);
     const at = now();
-    if (podDeletionState(pod.deletionRequestedAt, at) === "deleted") return podDeleted(c);
+    if (podDeletionState(pod, at) === "deleted") return podDeleted(c);
 
     const denied = requirePodOwner(c, await callerFor(c, pod, deps));
     if (denied) return denied;
@@ -359,30 +369,61 @@ export function createPodRoutes(deps: RouteDeps) {
   });
 
   /**
-   * The detailed statistics page over every season. Public, except that a
-   * private pod's days of play stay with whoever may see its games.
+   * The detailed statistics page over one season, or over every season
+   * together. Public, except that a private pod's days of play stay with
+   * whoever may see its games. `?season=` names a season, or `all` for every
+   * season; a request that names none opens where the pod page opens: the
+   * running season when the pod has played in it, and otherwise the season of
+   * its latest game. The answer names the season it covers and carries the
+   * same figures over every season beside them.
    */
   app.get("/pods/:name/statistics", async (c) => {
     const pod = await podForName(store, c.req.param("name"));
     if (!pod) return notFound(c);
 
-    const caller = await callerFor(c, pod, deps);
+    const at = now();
     const roster = await store.listPlayers(pod.id);
-    const games = await store.listGames(pod.id);
+    const everyGame = await store.listGames(pod.id);
     const cards = await commanderCards(deps.commanders, [
       ...commanderIdsInPlayers(roster),
-      ...commanderIdsInGames(games),
+      ...commanderIdsInGames(everyGame),
     ]);
 
     const players = await rosterSummaries(store, deps.accounts, deps.commanders, pod.id, roster, cards);
-    const records = games.map((game) => buildGameRecord(game, cards));
+    const everyRecord = everyGame.map((game) => buildGameRecord(game, cards));
+    const includeNights = accessFor(pod, await callerFor(c, pod, deps), at).canViewGames;
+
+    const rawSeason = c.req.query("season");
+    const named: StatsPeriodResult | null =
+      rawSeason === undefined || rawSeason === "" ? null : statsPeriodFromQuery(rawSeason, at);
+    if (named && !named.ok) return invalid(c, named.fields);
+
+    const inSeason = (season: Season) =>
+      everyRecord.filter((record) => record.playedOn >= season.startsOn && record.playedOn <= season.endsOn);
+    const running = currentSeason(at);
+    const playedIn = (season: Season) =>
+      everyRecord.some((record) => record.playedOn >= season.startsOn && record.playedOn <= season.endsOn);
+    // With no season asked for, the page opens where the pod page opens: the running season when the
+    // pod has played in it, and otherwise the season of its latest game. A pod without games opens on every season.
+    const latestPlay = everyRecord.map((record) => record.playedOn).sort().at(-1);
+    let chosen: StatsPeriod;
+    if (named?.ok) chosen = named.period;
+    else if (playedIn(running)) chosen = { kind: "season", season: running };
+    else if (latestPlay === undefined) chosen = { kind: "all" };
+    else {
+      try {
+        chosen = { kind: "season", season: seasonForDate(latestPlay) };
+      } catch {
+        chosen = { kind: "all" };
+      }
+    }
+    const records = chosen.kind === "season" ? inSeason(chosen.season) : everyRecord;
+    const compute = (games: GameRecord[]) => computePodStatistics({ players, games, includeNights });
 
     const body: PodStatisticsResponse = {
-      statistics: computePodStatistics({
-        players,
-        games: records,
-        includeNights: accessFor(pod, caller, now()).canViewGames,
-      }),
+      statistics: compute(records),
+      season: chosen.kind === "season" ? chosen.season.id : ALL_SEASONS,
+      allTime: compute(everyRecord),
     };
     return c.json(body);
   });

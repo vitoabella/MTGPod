@@ -35,6 +35,9 @@ export type GoogleName = {
 /** What a person is called whose name has nothing an account can show. */
 export const GOOGLE_FALLBACK_NAME = "Player";
 
+/** The code a Google sign-up reports when every number it drew was taken. */
+export const GOOGLE_NAME_UNAVAILABLE = "google_name_unavailable";
+
 /** The random number after the first name has three digits, from 100 to 999. */
 export const GOOGLE_NUMBER_MIN = 100;
 export const GOOGLE_NUMBER_MAX = 999;

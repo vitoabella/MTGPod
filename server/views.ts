@@ -1,6 +1,7 @@
 import {
   DEFAULT_PLAYER_CARD,
   isFlavorTag,
+  type AccountDeck,
   type CommanderCard,
   type GameAward,
   type GameRecord,
@@ -11,7 +12,7 @@ import {
   type PodSummary,
 } from "../shared/api";
 import { progressFor } from "../shared/level";
-import { podDeletionDueAt, podDeletionState, type PodDeletion, type PodDeletionRequester } from "../shared/pod-deletion";
+import { podDeletionDue, podDeletionState, type PodDeletion, type PodDeletionRequester } from "../shared/pod-deletion";
 import { currentSeason, isIsoDate, seasonForDate } from "../shared/season";
 import type { Accounts } from "./accounts";
 import type { CommanderResolver } from "./commanders";
@@ -53,8 +54,8 @@ export function podDeletionOf(pod: StoredPod, now: Date): PodDeletion | null {
       : { kind: "ownerLink" };
   return {
     requestedAt: requestedAt.toISOString(),
-    dueAt: podDeletionDueAt(requestedAt).toISOString(),
-    deleted: podDeletionState(requestedAt, now) === "deleted",
+    dueAt: (podDeletionDue(pod) ?? requestedAt).toISOString(),
+    deleted: podDeletionState(pod, now) === "deleted",
     requestedBy,
   };
 }
@@ -145,29 +146,67 @@ export async function accountProgressFor(
 
 /**
  * The decks of each of these roster names, by player id, oldest deck first.
- * A deck whose commander is no longer in the cache is left out, as a name's
- * usual commander is when its card cannot be shown.
+ * A name somebody has claimed keeps the decks of the account behind it, which
+ * are the same in every pod; a name nobody has claimed yet keeps its own, on
+ * this pod. A deck whose commander is no longer in the cache is left out, as a
+ * name's usual commander is when its card cannot be shown.
  */
 export async function playerDecksFor(
-  store: Pick<Store, "listPlayerDecks">,
+  store: Pick<Store, "listPlayerDecks" | "listAccountDecks">,
   commanders: Pick<CommanderResolver, "display">,
   podId: string,
   players: readonly StoredPlayer[],
 ): Promise<Map<string, PlayerDeck[]>> {
-  const roster = new Set(players.map((player) => player.id));
-  const rows = (await store.listPlayerDecks(podId)).filter((deck) => roster.has(deck.playerId));
-  const cards = await commanderCards(commanders, rows.map((deck) => deck.commanderCardId));
+  const unclaimed = players.filter((player) => player.accountId === null);
+  const openNames = new Set(unclaimed.map((player) => player.id));
+  const rows = (await store.listPlayerDecks(podId)).filter((deck) => openNames.has(deck.playerId));
+  const accountIds = [...new Set(players.flatMap((player) => (player.accountId === null ? [] : [player.accountId])))];
+  const accountRows = (
+    await Promise.all(accountIds.map((accountId) => store.listAccountDecks(accountId)))
+  ).flat();
+  const cards = await commanderCards(commanders, [
+    ...rows.map((deck) => deck.commanderCardId),
+    ...accountRows.map((deck) => deck.commanderCardId),
+  ]);
 
   const decks = new Map<string, PlayerDeck[]>();
+  const add = (playerId: string, deck: PlayerDeck) => {
+    const list = decks.get(playerId);
+    if (list) list.push(deck);
+    else decks.set(playerId, [deck]);
+  };
   for (const row of rows) {
     const commander = cards.get(row.commanderCardId);
     if (!commander) continue;
-    const list = decks.get(row.playerId);
-    const deck: PlayerDeck = { id: row.id, nickname: row.nickname, commander };
-    if (list) list.push(deck);
-    else decks.set(row.playerId, [deck]);
+    add(row.playerId, { id: row.id, nickname: row.nickname, commander });
+  }
+  for (const player of players) {
+    if (player.accountId === null) continue;
+    for (const row of accountRows) {
+      if (row.userId !== player.accountId) continue;
+      const commander = cards.get(row.commanderCardId);
+      if (!commander) continue;
+      add(player.id, { id: row.id, nickname: row.nickname, commander, link: row.link });
+    }
   }
   return decks;
+}
+
+/**
+ * The decks an account keeps on its profile, oldest first, as the web app
+ * shows them. A deck whose commander is no longer in the cache is left out.
+ */
+export async function accountDecksFor(
+  store: Pick<Store, "listAccountDecks">,
+  commanders: Pick<CommanderResolver, "display">,
+  userId: string,
+): Promise<AccountDeck[]> {
+  const rows = await store.listAccountDecks(userId);
+  const cards = await commanderCards(commanders, rows.map((row) => row.commanderCardId));
+  return rows.flatMap((row) => {
+    const commander = cards.get(row.commanderCardId);
+    return commander ? [{ id: row.id, nickname: row.nickname, link: row.link, commander }] : [];
+  });
 }
 
 /**
@@ -185,6 +224,7 @@ export async function rosterSummaries(
     | "accountTrophyCounts"
     | "firstPlayedOnByPlayer"
     | "listPlayerDecks"
+    | "listAccountDecks"
   >,
   accounts: Pick<Accounts, "identities" | "profiles">,
   commanders: Pick<CommanderResolver, "display">,
@@ -213,6 +253,7 @@ export async function playerSummary(
     | "accountTrophyCounts"
     | "firstPlayedOnByPlayer"
     | "listPlayerDecks"
+    | "listAccountDecks"
   >,
   accounts: Pick<Accounts, "identities" | "profiles">,
   commanders: Pick<CommanderResolver, "display">,

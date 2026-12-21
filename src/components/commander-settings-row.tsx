@@ -16,6 +16,7 @@ import { resolveAccent } from "@/lib/pod-skin";
 import type { CommanderCard, PlayerSummary, PodAccent } from "@shared/api";
 
 const FIELD_ERROR = "border-2 border-destructive px-2 py-1.5 text-[13px] leading-snug text-destructive";
+const LABEL = "mr-2 text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft";
 
 type CommanderSettingsRowProps = {
   podName: string;
@@ -110,13 +111,26 @@ export function CommanderSettingsRow({
         </p>
       ) : null}
 
-      <PlayerDecksEditor
-        className="mt-4 border-t-2 border-border pt-4"
-        podName={podName}
-        player={player}
-        ownerKey={ownerKey}
-        onChange={onDecksChange}
-      />
+      {player.claimed ? (
+        // A claimed name keeps the decks of the account behind it, on My profile; nobody sets them up here.
+        <p className="mt-4 border-t-2 border-border pt-4 text-[15px] leading-snug text-ink-soft">
+          <span className={LABEL}>{player.name}&rsquo;s decks</span>
+          <span className="block">
+            {player.decks.length === 0
+              ? "No decks set up yet."
+              : `${player.decks.map((deck) => deck.nickname ?? deck.commander.name).join(" · ")}.`}{" "}
+            They are kept on the account&rsquo;s profile and offered in every pod.
+          </span>
+        </p>
+      ) : (
+        <PlayerDecksEditor
+          className="mt-4 border-t-2 border-border pt-4"
+          podName={podName}
+          player={player}
+          ownerKey={ownerKey}
+          onChange={onDecksChange}
+        />
+      )}
     </li>
   );
 }

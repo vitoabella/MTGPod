@@ -5,6 +5,7 @@ import { createAccounts } from "./accounts";
 import { createApp } from "./app";
 import { auth } from "./auth";
 import { createDb } from "./db";
+import { isGoogleSignInConfigured } from "./google-sign-in";
 import { createScryfallClient } from "./scryfall";
 import { createStore } from "./store";
 import { createSiteStore } from "./site-store";
@@ -69,6 +70,7 @@ export const app = createApp({
   accounts,
   auth,
   aiConfigured,
+  googleSignIn: isGoogleSignInConfigured(),
   generateText: aiConfigured
     ? async (prompt) => (await aiGenerateText({ model: getModel(), prompt })).text
     : undefined,

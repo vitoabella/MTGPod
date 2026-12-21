@@ -32,6 +32,15 @@ export type Standing = {
 export type CommanderLeader = {
   commander: CommanderCard;
   wins: number;
+  /** The seats the commander was played in, among the counted games. */
+  games: number;
+  /** Wins divided by games. */
+  rate: number;
+  /**
+   * The lower bound of the Wilson score of the win rate, at 95%. It is the
+   * rank order, exactly as it is for the players.
+   */
+  score: number;
   /** The players who won with this commander in the counted games. */
   playerIds: string[];
 };
@@ -50,7 +59,7 @@ export type TopPartner = {
 
 export type StatsResponse = {
   standings: Standing[];
-  /** Commanders ranked by wins, most first. */
+  /** Commanders that have won a game, ranked by the Wilson score of their win rate, most first. */
   commanders: CommanderLeader[];
   /** Pairs of players ranked by games at the same table, most first. */
   pairs: PairTally[];
@@ -110,25 +119,44 @@ export function computeStandings(players: readonly PlayerSummary[], games: reado
   return rows.map((row, index) => ({ ...row, rank: index + 1 }));
 }
 
-/** Commanders ranked by the games won with them, most first. Ties go to alphabetical order. */
+/**
+ * The commanders that have won a game, ranked by the Wilson score of their
+ * win rate, most first, then by games played, then by name: the order the
+ * players are ranked in. Every seat counts toward a commander's games, so a
+ * single win cannot outrank a record that keeps winning. A commander that has
+ * won nothing is left out.
+ */
 export function computeCommanderLeaders(games: readonly GameRecord[]): CommanderLeader[] {
-  const tally = new Map<string, CommanderLeader>();
+  const tally = new Map<string, { commander: CommanderCard; games: number; wins: number; playerIds: string[] }>();
 
   for (const game of games) {
-    const winner = game.table.find((seat) => seat.playerId === game.winnerId);
-    if (!winner?.commander) continue;
-    const current = tally.get(winner.commander.id);
-    if (current) {
-      current.wins += 1;
-      if (!current.playerIds.includes(game.winnerId)) current.playerIds.push(game.winnerId);
-    } else {
-      tally.set(winner.commander.id, { commander: winner.commander, wins: 1, playerIds: [game.winnerId] });
+    for (const seat of game.table) {
+      if (!seat.commander) continue;
+      const row = tally.get(seat.commander.id) ?? {
+        commander: seat.commander,
+        games: 0,
+        wins: 0,
+        playerIds: [],
+      };
+      row.games += 1;
+      if (game.winnerId === seat.playerId) {
+        row.wins += 1;
+        if (!row.playerIds.includes(game.winnerId)) row.playerIds.push(game.winnerId);
+      }
+      tally.set(seat.commander.id, row);
     }
   }
 
-  return [...tally.values()].sort(
-    (a, b) => b.wins - a.wins || byName(a.commander, b.commander) || a.commander.id.localeCompare(b.commander.id),
-  );
+  return [...tally.values()]
+    .filter((row) => row.wins > 0)
+    .map((row) => ({ ...row, rate: row.wins / row.games, score: wilsonScore(row.wins, row.games) }))
+    .sort(
+      (a, b) =>
+        b.score - a.score ||
+        b.games - a.games ||
+        byName(a.commander, b.commander) ||
+        a.commander.id.localeCompare(b.commander.id),
+    );
 }
 
 const pairKey = (firstId: string, secondId: string) => [firstId, secondId].sort().join("|");
@@ -184,6 +212,8 @@ export type PlayerCommanderLine = {
   commander: CommanderCard;
   games: number;
   wins: number;
+  /** The lower bound of the Wilson score of the win rate, at 95%. It is the rank order. */
+  score: number;
 };
 
 export type PlayerPartner = {
@@ -200,7 +230,7 @@ export type PlayerOverview = {
   rate: number;
   /** The seasons the player played in, newest first. */
   seasons: PlayerSeasonLine[];
-  /** The commanders the player used: most wins, then most games, then name. */
+  /** The commanders the player used: by Wilson score, then most games, then name. */
   commanders: PlayerCommanderLine[];
   /** The players who shared a table with this player, most games first. */
   partners: PlayerPartner[];
@@ -243,7 +273,7 @@ export function computePlayerOverview(
         commander.games += 1;
         if (won) commander.wins += 1;
       } else {
-        commanders.set(seat.commander.id, { commander: seat.commander, games: 1, wins: won ? 1 : 0 });
+        commanders.set(seat.commander.id, { commander: seat.commander, games: 1, wins: won ? 1 : 0, score: 0 });
       }
     }
 
@@ -265,9 +295,9 @@ export function computePlayerOverview(
     wins: totalWins,
     rate: totalGames === 0 ? 0 : totalWins / totalGames,
     seasons: [...seasons.values()].sort((a, b) => b.seasonId.localeCompare(a.seasonId)),
-    commanders: [...commanders.values()].sort(
-      (a, b) => b.wins - a.wins || b.games - a.games || byName(a.commander, b.commander),
-    ),
+    commanders: [...commanders.values()]
+      .map((line) => ({ ...line, score: wilsonScore(line.wins, line.games) }))
+      .sort((a, b) => b.score - a.score || b.games - a.games || byName(a.commander, b.commander)),
     partners: partners.sort((a, b) => b.games - a.games || byName(a.partner, b.partner)),
   };
 }
@@ -298,6 +328,151 @@ export function combineRecords(records: readonly PlayerRecord[]): PlayerRecord {
     wins += record.wins;
   }
   return { games, wins, rate: games === 0 ? 0 : wins / games };
+}
+
+/* -------------------------------------------------------------------------- */
+/* An account's performance over every pod                                    */
+/* -------------------------------------------------------------------------- */
+
+/** The account's record in one season, over every pod. */
+export type SeasonPerformance = {
+  seasonId: string;
+  games: number;
+  wins: number;
+  /** Wins divided by games. 0 for a season with no games. */
+  rate: number;
+};
+
+/**
+ * How one commander served the account: how often it was played and how often
+ * it won, how quickly it wins (the turn a game won with it ended on, averaged)
+ * and how cleanly (the one-sidedness of those wins, averaged). The averages are
+ * null when no win with it carries that figure.
+ */
+export type CommanderPerformance = {
+  commander: CommanderCard;
+  games: number;
+  wins: number;
+  /** Wins divided by games. */
+  rate: number;
+  /** The lower bound of the Wilson score of the win rate, at 95%. It is the rank order. */
+  score: number;
+  /** The turn the game ended on, averaged over the games won with this commander. */
+  winTurn: number | null;
+  /** The one-sidedness of the games won with this commander, from 1 to 5, averaged. */
+  winOneSidedness: number | null;
+};
+
+/** An account's performance over every pod it has a name in: by season, by commander, and its habits. */
+export type AccountPerformance = {
+  /** The seasons the account played in, newest first. */
+  seasons: SeasonPerformance[];
+  /** The commanders the account played, by Wilson score, then most games, then name. */
+  commanders: CommanderPerformance[];
+  /** How many of the account's games it had a turn 1 Sol Ring in. */
+  solRings: number;
+  /** The most games in a row the account won, counted over every pod in play order. */
+  longestWinRun: number;
+  /** The turn a won game ended on, averaged over every win with a recorded turn. */
+  winTurn: number | null;
+  /** The one-sidedness of the account's wins, averaged over every scored win. */
+  winOneSidedness: number | null;
+};
+
+const average = (values: readonly number[]): number | null =>
+  values.length === 0 ? null : values.reduce((sum, value) => sum + value, 0) / values.length;
+
+/**
+ * An account's performance over a set of games from any number of pods. The
+ * account may hold a different roster name in each pod, so its seats are the
+ * ones whose player id is in `playerIds`. Games it did not sit down for are
+ * ignored.
+ */
+export function computeAccountPerformance(
+  playerIds: ReadonlySet<string>,
+  games: readonly GameRecord[],
+): AccountPerformance {
+  const seasons = new Map<string, SeasonPerformance>();
+  const commanders = new Map<string, CommanderPerformance & { winTurns: number[]; winScores: number[] }>();
+  const winTurns: number[] = [];
+  const winScores: number[] = [];
+  let solRings = 0;
+  let running = 0;
+  let longestWinRun = 0;
+
+  for (const game of gamesInPlayOrder(games)) {
+    const seat = game.table.find((entry) => playerIds.has(entry.playerId));
+    if (!seat) continue;
+    const won = game.winnerId === seat.playerId;
+
+    const seasonId = seasonIdOf(game);
+    if (seasonId !== null) {
+      const season = seasons.get(seasonId);
+      if (season) {
+        season.games += 1;
+        if (won) season.wins += 1;
+      } else {
+        seasons.set(seasonId, { seasonId, games: 1, wins: won ? 1 : 0, rate: 0 });
+      }
+    }
+
+    if (seat.turnOneSolRing) solRings += 1;
+
+    if (won) {
+      running += 1;
+      longestWinRun = Math.max(longestWinRun, running);
+      if (game.turnCount !== null) winTurns.push(game.turnCount);
+      if (game.oneSidedness !== null) winScores.push(game.oneSidedness);
+    } else {
+      running = 0;
+    }
+
+    if (seat.commander) {
+      const commander = commanders.get(seat.commander.id);
+      if (commander) {
+        commander.games += 1;
+        if (won) {
+          commander.wins += 1;
+          if (game.turnCount !== null) commander.winTurns.push(game.turnCount);
+          if (game.oneSidedness !== null) commander.winScores.push(game.oneSidedness);
+        }
+      } else {
+        commanders.set(seat.commander.id, {
+          commander: seat.commander,
+          games: 1,
+          wins: won ? 1 : 0,
+          rate: 0,
+          score: 0,
+          winTurn: null,
+          winOneSidedness: null,
+          winTurns: won && game.turnCount !== null ? [game.turnCount] : [],
+          winScores: won && game.oneSidedness !== null ? [game.oneSidedness] : [],
+        });
+      }
+    }
+  }
+
+  return {
+    seasons: [...seasons.values()]
+      .map((season) => ({ ...season, rate: season.games === 0 ? 0 : season.wins / season.games }))
+      .sort((first, second) => second.seasonId.localeCompare(first.seasonId)),
+    commanders: [...commanders.values()]
+      .map(({ winTurns: turns, winScores: scores, ...commander }) => ({
+        ...commander,
+        rate: commander.games === 0 ? 0 : commander.wins / commander.games,
+        score: wilsonScore(commander.wins, commander.games),
+        winTurn: average(turns),
+        winOneSidedness: average(scores),
+      }))
+      .sort(
+        (first, second) =>
+          second.score - first.score || second.games - first.games || byName(first.commander, second.commander),
+      ),
+    solRings,
+    longestWinRun,
+    winTurn: average(winTurns),
+    winOneSidedness: average(winScores),
+  };
 }
 
 /** Games in play order: day of play, then the moment they were recorded. */
@@ -613,6 +788,8 @@ export type CommanderStatistics = {
   wins: number;
   /** Wins divided by games. */
   rate: number;
+  /** The lower bound of the Wilson score of the win rate, at 95%. It is the rank order, as it is for the players. */
+  score: number;
   /** The players who sat down with it, in roster order. */
   playerIds: string[];
 };
@@ -657,6 +834,10 @@ export type WeekdayTally = { weekday: number; nights: number };
 export type NightStatistics = {
   /** The nights with the most turns played, most first, at most `LIMITS.busiestNights` of them. */
   busiest: NightTally[];
+  /** Every night of play, in date order: the strip the nights are drawn as. */
+  calendar: NightTally[];
+  /** How many nights fell on each weekday, Sunday first. */
+  weekdays: WeekdayTally[];
   /** The weekday most of the pod's nights fell on, or null for a pod without games. */
   favoriteWeekday: WeekdayTally | null;
 };
@@ -668,7 +849,9 @@ export type NightStatistics = {
 export type PodStatistics = {
   /** Every season with games, newest first. */
   seasons: SeasonStatistics[];
-  /** Every commander at a table, most games first. */
+  /** The players ranked by the Wilson score of their win rate, as the leaderboard ranks them. */
+  standings: Standing[];
+  /** Every commander at a table, ranked by the Wilson score of its win rate, as the players are. */
   commanders: CommanderStatistics[];
   /** Every pair of players who shared a table, most games together first. */
   headToHead: HeadToHead[];
@@ -692,19 +875,23 @@ export type PodStatistics = {
   nights: NightStatistics | null;
 };
 
-/** The weekday most of these nights fell on. */
-function favoriteWeekdayOf(nights: Iterable<string>): WeekdayTally | null {
-  const counts = new Map<number, number>();
+/** How many of these nights fell on each weekday, Sunday first. A day that is not a calendar day counts nowhere. */
+function weekdayCounts(nights: Iterable<string>): number[] {
+  const counts = [0, 0, 0, 0, 0, 0, 0];
   for (const day of nights) {
     const weekday = weekdayOf(day);
-    if (weekday === null) continue;
-    counts.set(weekday, (counts.get(weekday) ?? 0) + 1);
+    if (weekday !== null) counts[weekday] = (counts[weekday] ?? 0) + 1;
   }
+  return counts;
+}
 
-  const [best] = [...counts.entries()].sort(
-    (first, second) => second[1] - first[1] || first[0] - second[0],
-  );
-  return best ? { weekday: best[0], nights: best[1] } : null;
+/** The weekday most of these nights fell on. */
+function favoriteWeekdayOf(nights: Iterable<string>): WeekdayTally | null {
+  const best = weekdayCounts(nights)
+    .map((nightsOnDay, weekday) => ({ weekday, nights: nightsOnDay }))
+    .filter((tally) => tally.nights > 0)
+    .sort((first, second) => second.nights - first.nights || first.weekday - second.weekday)[0];
+  return best ?? null;
 }
 
 /**
@@ -858,6 +1045,7 @@ export function computePodStatistics(input: {
       games: row.games,
       wins: row.wins,
       rate: row.games === 0 ? 0 : row.wins / row.games,
+      score: wilsonScore(row.wins, row.games),
       playerIds: [...row.playerIds].sort(
         (first, second) =>
           (rosterOrder.get(first) ?? Number.MAX_SAFE_INTEGER) -
@@ -867,8 +1055,8 @@ export function computePodStatistics(input: {
     }))
     .sort(
       (first, second) =>
+        second.score - first.score ||
         second.games - first.games ||
-        second.wins - first.wins ||
         byName(first.commander, second.commander) ||
         first.commander.id.localeCompare(second.commander.id),
     );
@@ -906,18 +1094,24 @@ export function computePodStatistics(input: {
     brackets.push({ bracket, games: bracketCounts.get(bracket) ?? 0 });
   }
 
+  const calendar: NightTally[] = [...nightRows.entries()]
+    .sort((first, second) => first[0].localeCompare(second[0]))
+    .map(([playedOn, row]) => ({ playedOn, games: row.games, turns: row.turns }));
+
   const nights: NightStatistics | null = includeNights
     ? {
-        busiest: [...nightRows.entries()]
-          .sort((first, second) => second[1].turns - first[1].turns || second[0].localeCompare(first[0]))
-          .slice(0, LIMITS.busiestNights)
-          .map(([playedOn, row]) => ({ playedOn, games: row.games, turns: row.turns })),
+        busiest: [...calendar]
+          .sort((first, second) => second.turns - first.turns || second.playedOn.localeCompare(first.playedOn))
+          .slice(0, LIMITS.busiestNights),
+        calendar,
+        weekdays: weekdayCounts(nightRows.keys()).map((count, weekday) => ({ weekday, nights: count })),
         favoriteWeekday: favoriteWeekdayOf(nightRows.keys()),
       }
     : null;
 
   return {
     seasons,
+    standings: computeStandings(players, games),
     commanders,
     headToHead,
     turns,

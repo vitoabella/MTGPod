@@ -21,6 +21,7 @@ import { normalizePodName } from "../shared/pod-name";
 import type { Database } from "./db";
 import {
   accountCards,
+  accountDecks,
   accountSettings,
   commanders,
   gamePlayers,
@@ -55,10 +56,17 @@ export type StoredPod = {
   hiddenFromLeaderboard: boolean;
   /**
    * When an owner asked to delete the pod, or null while none has. From then
-   * the pod is archived, and it is deleted POD_DELETION_DAYS days later unless
-   * an owner cancels (shared/pod-deletion.ts).
+   * the pod is archived until an owner cancels or the pod is deleted
+   * (shared/pod-deletion.ts).
    */
   deletionRequestedAt: Date | null;
+  /**
+   * When the pod is deleted: the moment it was asked for when the owner who
+   * asked was the only one in the pod, POD_DELETION_DAYS days later otherwise,
+   * and null while no owner has asked or for a deletion asked for before this
+   * was kept.
+   */
+  deletionDueAt: Date | null;
   /** The account that asked to delete the pod, or null for an owner who holds only the owner link. */
   deletionRequestedByUserId: string | null;
   /** How the owner who asked was named at the time: an account's ID or display name, or null for the owner link. */
@@ -180,6 +188,33 @@ export type DeckInput = {
   nickname: string | null;
 };
 
+/** A deck an account keeps on its profile. */
+export type StoredAccountDeck = {
+  id: string;
+  userId: string;
+  /** The commander the deck is built around, as a Scryfall card id. */
+  commanderCardId: string;
+  /** The player's own name for the deck, or null when they gave it none. */
+  nickname: string | null;
+  /** An http or https address of the deck's list, video or primer, or null. */
+  link: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+export type AccountDeckInput = {
+  userId: string;
+  commanderCardId: string;
+  nickname: string | null;
+  link: string | null;
+};
+
+/** The two parts of a deck its account may change once the commander is chosen. */
+export type AccountDeckChange = {
+  nickname: string | null;
+  link: string | null;
+};
+
 export type StoredGame = {
   id: string;
   podId: string;
@@ -267,12 +302,15 @@ export interface Store {
   setInviteKeyHash(podId: string, inviteKeyHash: string): Promise<StoredPod | null>;
   /**
    * Marks the pod as one an owner asked to delete, which archives it, or clears
-   * the mark when an owner cancels. `byUserId` and `byName` are both null for an
-   * owner who holds only the owner link. Null when there is no such pod.
+   * the mark when an owner cancels. `dueAt` is when the pod is deleted: the
+   * same moment as `requestedAt` when the owner who asked was the only one in
+   * the pod, and POD_DELETION_DAYS days later otherwise. `byUserId` and
+   * `byName` are both null for an owner who holds only the owner link. Null
+   * when there is no such pod.
    */
   setPodDeletion(
     podId: string,
-    deletion: { requestedAt: Date; byUserId: string | null; byName: string | null } | null,
+    deletion: { requestedAt: Date; dueAt: Date; byUserId: string | null; byName: string | null } | null,
   ): Promise<StoredPod | null>;
   /**
    * Changes a pod. A new name must be free: `PodNameConflictError` is thrown
@@ -386,6 +424,27 @@ export interface Store {
   renamePlayerDeck(podId: string, deckId: string, nickname: string | null, updatedAt: Date): Promise<StoredDeck | null>;
   /** Removes a deck. False when the pod has no such deck. */
   deletePlayerDeck(podId: string, deckId: string): Promise<boolean>;
+
+  /** Every deck the account keeps on its profile, oldest first. */
+  listAccountDecks(userId: string): Promise<StoredAccountDeck[]>;
+  /**
+   * Adds a deck to the account's profile. `DeckConflictError` is thrown when
+   * the account already keeps a deck with this commander and nickname.
+   */
+  addAccountDeck(input: AccountDeckInput): Promise<StoredAccountDeck>;
+  /**
+   * Changes a deck's nickname and link. `DeckConflictError` is thrown when
+   * another of the account's decks already has this commander and nickname.
+   * Null when the account has no such deck.
+   */
+  updateAccountDeck(
+    userId: string,
+    deckId: string,
+    change: AccountDeckChange,
+    updatedAt: Date,
+  ): Promise<StoredAccountDeck | null>;
+  /** Removes a deck from the account's profile. False when the account has no such deck. */
+  deleteAccountDeck(userId: string, deckId: string): Promise<boolean>;
   createClaimLink(
     podId: string,
     playerId: string,
@@ -696,11 +755,13 @@ export function createStore(db: Database): Store {
           deletion === null
             ? {
                 deletionRequestedAt: null,
+                deletionDueAt: null,
                 deletionRequestedByUserId: null,
                 deletionRequestedByName: null,
               }
             : {
                 deletionRequestedAt: deletion.requestedAt,
+                deletionDueAt: deletion.dueAt,
                 deletionRequestedByUserId: deletion.byUserId,
                 deletionRequestedByName: deletion.byName,
               },
@@ -1024,6 +1085,55 @@ export function createStore(db: Database): Store {
           ),
         )
         .returning({ id: playerDecks.id });
+      return removed.length > 0;
+    },
+
+    async listAccountDecks(userId) {
+      return db
+        .select()
+        .from(accountDecks)
+        .where(eq(accountDecks.userId, userId))
+        .orderBy(asc(accountDecks.createdAt), asc(accountDecks.id));
+    },
+
+    async addAccountDeck(input) {
+      try {
+        const [deck] = await db
+          .insert(accountDecks)
+          .values({
+            userId: input.userId,
+            commanderCardId: input.commanderCardId,
+            nickname: input.nickname,
+            link: input.link,
+          })
+          .returning();
+        if (!deck) throw new Error("The deck was not saved.");
+        return deck;
+      } catch (error) {
+        if (isUniqueViolation(error)) throw new DeckConflictError();
+        throw error;
+      }
+    },
+
+    async updateAccountDeck(userId, deckId, change, updatedAt) {
+      try {
+        const [deck] = await db
+          .update(accountDecks)
+          .set({ nickname: change.nickname, link: change.link, updatedAt })
+          .where(and(eq(accountDecks.id, deckId), eq(accountDecks.userId, userId)))
+          .returning();
+        return deck ?? null;
+      } catch (error) {
+        if (isUniqueViolation(error)) throw new DeckConflictError();
+        throw error;
+      }
+    },
+
+    async deleteAccountDeck(userId, deckId) {
+      const removed = await db
+        .delete(accountDecks)
+        .where(and(eq(accountDecks.id, deckId), eq(accountDecks.userId, userId)))
+        .returning({ id: accountDecks.id });
       return removed.length > 0;
     },
 

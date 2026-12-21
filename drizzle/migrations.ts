@@ -312,4 +312,21 @@ export const MIGRATIONS: readonly ExportedMigration[] = [
       "CREATE INDEX \"player_decks_player_id_idx\" ON \"player_decks\" USING btree (\"player_id\");",
     ],
   },
+  {
+    tag: "0028_yellow_gamma_corps",
+    createdAt: 1797778287479,
+    hash: "451ed2ab2e024b4e3192d0577401228a62e68ff15c96a0f39198d1cc7f96cffd",
+    statements: [
+      "CREATE TABLE \"account_decks\" (\n\t\"id\" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,\n\t\"user_id\" text NOT NULL,\n\t\"commander_card_id\" text NOT NULL,\n\t\"nickname\" text,\n\t\"link\" text,\n\t\"created_at\" timestamp with time zone DEFAULT now() NOT NULL,\n\t\"updated_at\" timestamp with time zone DEFAULT now() NOT NULL,\n\tCONSTRAINT \"account_decks_commander_nickname_unique\" UNIQUE NULLS NOT DISTINCT(\"user_id\",\"commander_card_id\",\"nickname\"),\n\tCONSTRAINT \"account_decks_nickname_length\" CHECK (\"account_decks\".\"nickname\" is null or char_length(\"account_decks\".\"nickname\") between 1 and 40),\n\tCONSTRAINT \"account_decks_link_length\" CHECK (\"account_decks\".\"link\" is null or char_length(\"account_decks\".\"link\") between 1 and 500),\n\tCONSTRAINT \"account_decks_link_scheme\" CHECK (\"account_decks\".\"link\" is null or \"account_decks\".\"link\" ~* '^https?://')\n);",
+      "CREATE INDEX \"account_decks_user_id_idx\" ON \"account_decks\" USING btree (\"user_id\");",
+    ],
+  },
+  {
+    tag: "0029_premium_satana",
+    createdAt: 1797879241863,
+    hash: "0956ae37d0ac9e91e4c1a511fcbd6e64303c3e962859e9811328625a15a05544",
+    statements: [
+      "ALTER TABLE \"pods\" ADD COLUMN \"deletion_due_at\" timestamp with time zone;",
+    ],
+  },
 ];

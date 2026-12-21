@@ -23,6 +23,7 @@ import {
   notAllowed,
   notFound,
   podForName,
+  podIsOwnersOwn,
   readJson,
   requireOwnerKey,
   requirePodOwner,
@@ -70,7 +71,7 @@ export function createMemberRoutes(deps: RouteDeps) {
     await store.upsertMember(pod.id, user.id, "owner");
 
     const caller = await callerFor(c, pod, deps);
-    const body: AccessResponse = accessFor(pod, caller, deps.now());
+    const body: AccessResponse = accessFor(pod, caller, deps.now(), await podIsOwnersOwn(store, pod, caller));
     return c.json(body);
   });
 

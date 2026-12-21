@@ -23,6 +23,7 @@ import {
   unclaimedPlayerCard,
 } from "@/lib/player-card-view";
 import { characterOf, randomCharacter, sameCard } from "@/lib/player-card-parts";
+import { computeAccountPerformance } from "@shared/stats";
 import { DEFAULT_EXPANSION_SYMBOL, expansionSymbolFor, FIRST_SEASON } from "@/lib/pixel/set-symbols";
 import { GOLD_FRAME, COLORLESS_FRAME } from "@/lib/pixel/frame";
 import { cardHeight, cardScaleFor, cardScaleForHeight, cardWidth } from "@/components/player-card";
@@ -172,6 +173,8 @@ describe("the account's own card on My profile", () => {
     card: { ...DEFAULT_PLAYER_CARD, colors: ["U"] },
     trophies: 7,
     totals: { games: 40, wins: 11, rate: 0.275 },
+    performance: computeAccountPerformance(new Set(), []),
+    decks: [],
     pods: [],
     siteAdmin: false,
   };

@@ -5,11 +5,12 @@
  *
  * The privacy settings are saved together. The password is changed through
  * the sign-in service, which also signs out every other device at the same
- * time. Google sign-in is not connected on this site yet, so there is no
- * account to link and its action says so.
+ * time. When Google sign-in is connected on the site, the Google panel can
+ * link a Google account and says whether one is linked already; until then
+ * it says Google is not connected and its action is disabled.
  */
 import { useEffect, useState, type FormEvent } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { SectionHeading } from "@/components/section-heading";
@@ -21,12 +22,16 @@ import { api, isApiRequestError, messageForError } from "@/lib/api";
 import { authClient, useSession } from "@/lib/auth-client";
 import {
   authHref,
+  googleAuthErrorMessage,
+  googleLinkReturnUrl,
+  mapAuthError,
   passwordChangeMessage,
   validatePassword,
   validatePasswordConfirmation,
   type AuthErrorLike,
 } from "@/lib/auth-validation";
 import { accentStyle } from "@/lib/pod-skin";
+import { useSite } from "@/lib/site";
 import { playSaveChime } from "@/lib/sound";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import {
@@ -87,6 +92,9 @@ type PasswordErrors = { current?: string; next?: string; confirm?: string; form?
 
 export function AccountSettingsPage() {
   const { data: session, isPending } = useSession();
+  const [searchParams] = useSearchParams();
+  const { site } = useSite();
+  const googleSignIn = site.googleSignIn;
   // The account's ID, already read for the top bar; asking again costs no request.
   const summary = useAccountSummary(Boolean(session?.user));
   const [status, setStatus] = useState<SettingsStatus>("loading");
@@ -107,7 +115,47 @@ export function AccountSettingsPage() {
   const [signingOutEverywhere, setSigningOutEverywhere] = useState(false);
   const [signOutError, setSignOutError] = useState("");
 
+  /** Whether the signed-in account has a Google account linked; null while it is being read. */
+  const [googleLinked, setGoogleLinked] = useState<boolean | null>(null);
+  const [googleCheckFailed, setGoogleCheckFailed] = useState(false);
+  const [linkingGoogle, setLinkingGoogle] = useState(false);
+  const [googleLinkError, setGoogleLinkError] = useState("");
+
   useDocumentTitle("Settings · MTGPod");
+
+  // A Google link that came back with an error in the address says so in the
+  // Google panel.
+  const googleErrorParam = searchParams.get("error");
+  useEffect(() => {
+    const message = googleAuthErrorMessage(googleErrorParam, "link");
+    if (message) setGoogleLinkError(message);
+  }, [googleErrorParam]);
+
+  // When Google is connected, read the account's linked accounts so the panel
+  // can say whether Google is already linked.
+  useEffect(() => {
+    if (!googleSignIn || !session?.user) return;
+    let cancelled = false;
+    setGoogleLinked(null);
+    setGoogleCheckFailed(false);
+    void authClient
+      .listAccounts()
+      .then((answer) => {
+        if (cancelled) return;
+        if (answer.error) {
+          setGoogleCheckFailed(true);
+          return;
+        }
+        const accounts = Array.isArray(answer.data) ? answer.data : [];
+        setGoogleLinked(accounts.some((account) => account.providerId === "google"));
+      })
+      .catch(() => {
+        if (!cancelled) setGoogleCheckFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [googleSignIn, session?.user]);
 
   useEffect(() => {
     if (isPending) return;
@@ -212,6 +260,36 @@ export function AccountSettingsPage() {
       setPasswordErrors({ form: passwordChangeMessage(error as AuthErrorLike) });
     } finally {
       setChangingPassword(false);
+    }
+  }
+
+  /**
+   * Sends the signed-in account to Google to link the Google account with the
+   * same email. Google returns to this page, which reads the linked accounts
+   * again, or brings the reason back in the address.
+   */
+  async function linkGoogle() {
+    if (linkingGoogle) return;
+    setLinkingGoogle(true);
+    setGoogleLinkError("");
+    try {
+      const returnUrl = googleLinkReturnUrl();
+      const answer = await authClient.linkSocial({
+        provider: "google",
+        callbackURL: returnUrl,
+        errorCallbackURL: returnUrl,
+      });
+      if (answer.error) {
+        const code = (answer.error as AuthErrorLike).code;
+        setGoogleLinkError(
+          (code ? googleAuthErrorMessage(code, "link") : undefined) ??
+            mapAuthError(answer.error as AuthErrorLike).message,
+        );
+        setLinkingGoogle(false);
+      }
+    } catch {
+      setGoogleLinkError("Google account linking could not start. Check your connection, then try again.");
+      setLinkingGoogle(false);
     }
   }
 
@@ -450,12 +528,58 @@ export function AccountSettingsPage() {
 
           <div className="mt-8 border-2 border-border p-4">
             <h3 className="font-display text-2xl leading-none md:text-3xl">Google account</h3>
-            <p className="mt-2 text-[15px] leading-snug text-ink-soft">
-              Google sign-in is not connected on this site yet, so there is no Google account to link.
-            </p>
-            <Button variant="pixel-outline" size="lg" className="mt-3 h-11 px-4 md:h-10" disabled>
-              Link a Google account
-            </Button>
+            {!googleSignIn ? (
+              <>
+                <p className="mt-2 text-[15px] leading-snug text-ink-soft">
+                  Google sign-in is not connected on this site yet, so there is no Google account to link.
+                </p>
+                <Button variant="pixel-outline" size="lg" className="mt-3 h-11 px-4 md:h-10" disabled>
+                  Link a Google account
+                </Button>
+              </>
+            ) : googleLinked === null && !googleCheckFailed ? (
+              <>
+                <p className="mt-2 text-[15px] leading-snug text-ink-soft">
+                  Checking whether a Google account is linked…
+                </p>
+                <Button variant="pixel-outline" size="lg" className="mt-3 h-11 px-4 md:h-10" disabled>
+                  Link a Google account
+                </Button>
+              </>
+            ) : googleLinked ? (
+              <>
+                <p className="mt-2 text-[15px] leading-snug text-ink-soft">
+                  This account is linked to Google. You can sign in with Google.
+                </p>
+                <Button variant="pixel-outline" size="lg" className="mt-3 h-11 px-4 md:h-10" disabled>
+                  Google account linked
+                </Button>
+              </>
+            ) : (
+              <>
+                <p className="mt-2 text-[15px] leading-snug text-ink-soft">
+                  {googleCheckFailed
+                    ? "Could not check your linked accounts. You can still link a Google account."
+                    : "Link the Google account with this account's email so you can sign in with Google."}
+                </p>
+                <Button
+                  variant="pixel-outline"
+                  size="lg"
+                  className="mt-3 h-11 px-4 md:h-10"
+                  disabled={linkingGoogle}
+                  onClick={() => {
+                    void linkGoogle();
+                  }}
+                >
+                  {linkingGoogle ? "Opening Google…" : "Link a Google account"}
+                </Button>
+              </>
+            )}
+            {googleLinkError ? (
+              <p role="alert" className={`${FIELD_ERROR} mt-2`}>
+                {googleLinkError}
+              </p>
+            ) : null}
           </div>
 
           <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t-2 border-border pt-4">

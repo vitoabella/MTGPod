@@ -11,8 +11,14 @@ export function recordLine(record: PlayerRecord): string {
 /** The anchor of the record section on My profile. `ProfilePage` puts it on that section. */
 export const PROFILE_RECORD_ANCHOR = "record";
 
-/** My profile, at its record section: where View stats leads when it is pressed. */
+/** The anchor of the decks section on My profile. */
+export const PROFILE_DECKS_ANCHOR = "decks";
+
+/** My profile, at its record section: where a link to the record itself leads. */
 export const PROFILE_RECORD_PATH = `/me#${PROFILE_RECORD_ANCHOR}`;
+
+/** The account's extended statistics, where View stats leads. */
+export const MY_STATS_PATH = "/me/stats";
 
 /** "67%", the win rate rounded to a whole percent. */
 export function rateLabel(rate: number): string {

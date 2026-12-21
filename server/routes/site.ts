@@ -70,7 +70,13 @@ export function fileHeaders(contentType: string, bytes: number): Record<string, 
  * pods and accounts may choose, and the fonts and icons in use. It holds
  * nothing that is not shown on the site's pages, so anyone may read it.
  */
-export function createSiteRoutes({ site }: { site: SiteStore }) {
+export function createSiteRoutes({
+  site,
+  googleSignIn = false,
+}: {
+  site: SiteStore;
+  googleSignIn?: boolean;
+}) {
   const app = new Hono();
 
   app.get("/site", async (c) => {
@@ -89,6 +95,7 @@ export function createSiteRoutes({ site }: { site: SiteStore }) {
       pictures: pictures.map(sitePictureOf),
       pixelIcons: pixelIcons.map(sitePixelIconOf),
       seasons: seasons.map(seasonLookOf),
+      googleSignIn,
     };
     return c.json(body);
   });

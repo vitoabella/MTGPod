@@ -114,6 +114,15 @@ Status: built on 16 and 17 December 2026.
   card are always shown. The page also changes the password, signing out every other device as it does,
   signs out of every device, and holds the place for linking a Google account, which is not connected
   yet. Creating an account, which had failed since the hashtag name was added, works again.
+- **Changed on 20 December 2026:** Google sign-in is connected when both
+  `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set, and stays the preview
+  until then. A new account made through Google takes the last name as its
+  display name and the first name followed by a random three-digit number as its
+  hashtag name, drawn again while an account already holds the ID. Continue with
+  Google starts Google's real sign-in and returns to the safe page the visitor
+  came from; a failure or cancellation returns to the sign-in screen with a
+  message. Settings can link a Google account once Google is connected and says
+  whether one is linked already.
 - **Titles:** every ten levels bring a new title, and the title uses the
   vocabulary of the game. The ladder was confirmed by the owner on 16 December 2026:
   - Levels 1 to 9: Precon Pilot
@@ -190,6 +199,7 @@ The owner's decisions on the brief's open questions:
 - Decisions of the evening of 16 December 2026, which replace the lines above and parts of `docs/pod-screen-brief.md` and `docs/achievements.md`:
   - Commanders are listed by name. Hovering a name shows Scryfall's picture of the card, and pressing it opens the card's page on Scryfall. The pixel sprites and the set symbols are switched off; only the player banner still draws sprites. (The sprites were later removed from the banner too; see "One profile and the pod banner".)
   - Players are ranked by the Wilson score of their win rate. The section is named Leaderboard, and the board of pods is named Pods.
+  - Commanders are ranked by the Wilson score of their win rate in the same way wherever they are ranked: on the Statistics page, the pod page's Top commanders, the player page and My statistics.
   - A pod's points are its own trophies plus the trophies its players earned in that pod, and the board of pods ranks by that number.
   - The three rarest trophies the pod has earned stand beside its name, followed by a badge for its other trophies that leads to the trophy room.
   - Only earned trophies are shown. There is no "Still to earn" row and there are no trophy switches: every trophy is always on.
@@ -526,6 +536,15 @@ Status: built on 20 December 2026.
   moment the pod's page and its settings say that it was deleted, its two
   keys stop working and nobody owns it. Nothing is removed: its games, its
   trophies and its figures stay on the server and on The Best Pods.
+- **Changed on 21 December 2026, deleted at once:** when the owner who asks
+  is the only one in the pod, it is deleted as they ask instead of being
+  archived for 60 days, since there is nobody else to tell. An account counts
+  as being in the pod once it has claimed a name or been given a role; a name
+  nobody has claimed is the creator's own entry and does not count. The
+  moment the pod is due to be deleted is now kept with the request, and a
+  request made before that still ends 60 days after it was made. The Delete
+  pod section and its confirmation say beforehand which of the two will
+  happen.
 - **Personal links** work once and for five minutes. Invite, beside a name
   nobody has claimed, makes the link and copies it in one press. Linking a
   name by an account's ID is not offered.

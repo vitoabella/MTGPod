@@ -4,9 +4,10 @@
  * Signing up also chooses the display name and hashtag name that make the
  * account's ID, and types its password twice.
  *
- * Signing in also offers Google, as a preview: Google is not connected yet, so
- * the choice opens a stand-in for its window and then the profile the account
- * would have (see src/lib/google-preview.ts).
+ * Signing in also offers Google: when the site has Google's credentials the
+ * choice starts Google's real sign-in and returns to the safe `next` page;
+ * while those credentials are absent it keeps the preview of Google (see
+ * src/lib/google-preview.ts).
  */
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
@@ -21,6 +22,8 @@ import { api } from "@/lib/api";
 import { signIn, signUp, useSession } from "@/lib/auth-client";
 import {
   errorsForProblem,
+  googleAuthErrorMessage,
+  googleSignInReturnUrl,
   mapAuthError,
   safeNextPath,
   validateDisplayName,
@@ -32,6 +35,7 @@ import {
   type AuthErrors,
 } from "@/lib/auth-validation";
 import { createGooglePreview, PROFILE_PREVIEW_PATH, saveGooglePreview } from "@/lib/google-preview";
+import { loadSite, useSite } from "@/lib/site";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { cn } from "@/lib/utils";
 import { ACCOUNT_HASHTAG_HEADER, LIMITS } from "@shared/api";
@@ -58,9 +62,11 @@ export function AuthScreen({ mode }: { mode: AuthMode }) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { data: session } = useSession();
+  const { site } = useSite();
 
   const next = safeNextPath(searchParams.get("next"));
   const nextParam = searchParams.get("next");
+  const googleError = googleAuthErrorMessage(searchParams.get("error"));
 
   const [name, setName] = useState("");
   const [hashtag, setHashtag] = useState("");
@@ -99,6 +105,13 @@ export function AuthScreen({ mode }: { mode: AuthMode }) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session?.user, next, navigate]);
+
+  // A Google sign-in that came back with an error in the address says so in
+  // the form's usual message box.
+  useEffect(() => {
+    if (!googleError) return;
+    setErrors((current) => ({ ...current, form: googleError }));
+  }, [googleError]);
 
   const otherMode = signingIn ? "signup" : "signin";
   const otherHref = nextParam
@@ -146,6 +159,47 @@ export function AuthScreen({ mode }: { mode: AuthMode }) {
       setErrors(errorsForProblem(mapAuthError(error as AuthErrorLike)));
     } finally {
       setBusy(false);
+    }
+  }
+
+  /**
+   * The Google choice: the real sign-in when the site has Google's
+   * credentials, and otherwise the preview dialog. The site is read first so a
+   * visitor who clicks before it has arrived still gets the right one.
+   */
+  async function chooseGoogle() {
+    if (googleBusy) return;
+    const shared = await loadSite();
+    if (shared.googleSignIn) {
+      await startGoogleSignIn();
+      return;
+    }
+    setGoogleOpen(true);
+  }
+
+  /**
+   * Starts Google's real sign-in. The callback returns to the sign-in page
+   * with the safe `next` path kept, where the signed-in visitor is sent on to
+   * their page or to choose their names; an error comes back to the same page.
+   */
+  async function startGoogleSignIn() {
+    if (googleBusy) return;
+    setGoogleBusy(true);
+    setErrors({});
+    try {
+      const returnUrl = googleSignInReturnUrl(next);
+      const result = await signIn.social({
+        provider: "google",
+        callbackURL: returnUrl,
+        errorCallbackURL: returnUrl,
+      });
+      if (result.error) {
+        setErrors(errorsForProblem(mapAuthError(result.error as AuthErrorLike)));
+        setGoogleBusy(false);
+      }
+    } catch {
+      setErrors({ form: "Google sign-in could not start. Check your connection, then try again." });
+      setGoogleBusy(false);
     }
   }
 
@@ -198,7 +252,10 @@ export function AuthScreen({ mode }: { mode: AuthMode }) {
                 variant="pixel-outline"
                 size="lg"
                 className="h-11 w-full px-4 md:h-10"
-                onClick={() => setGoogleOpen(true)}
+                disabled={googleBusy}
+                onClick={() => {
+                  void chooseGoogle();
+                }}
               >
                 <img src={googleLogo} alt="" width={20} height={20} className="size-5" />
                 Continue with Google
@@ -325,7 +382,7 @@ export function AuthScreen({ mode }: { mode: AuthMode }) {
         </form>
 
         {/* Outside the form: a form may not sit inside another one. */}
-        {signingIn ? (
+        {signingIn && !site.googleSignIn ? (
           <GoogleSignInDialog
             open={googleOpen}
             busy={googleBusy}

@@ -565,6 +565,70 @@ export function validateUpdateDeckInput(body: unknown): Validation<{ nickname: s
   return { ok: true, value: { nickname } };
 }
 
+export type SaveAccountDeckDraft = {
+  commanderCardId: string;
+  nickname: string | null;
+  link: string | null;
+};
+
+/**
+ * A SaveAccountDeckRequest: a commander, and the nickname and the link the
+ * account gave the deck, if any. A blank nickname or link is kept as none.
+ */
+export function validateSaveAccountDeckInput(body: unknown): Validation<SaveAccountDeckDraft> {
+  if (!isRecord(body)) return { ok: false, fields: { body: "Send a JSON object." } };
+
+  const fields: FieldErrors = {};
+  const commanderCardId = commanderId(body.commanderCardId, "commanderCardId", fields);
+  const nickname = deckNickname(body.nickname, fields);
+  const link = deckLink(body.link, fields);
+
+  // A deck is built around a commander: it cannot be left without one.
+  if (commanderCardId === null && fields.commanderCardId === undefined) {
+    fields.commanderCardId = "Choose the deck's commander.";
+  }
+  if (Object.keys(fields).length > 0 || commanderCardId === null) return { ok: false, fields };
+  return { ok: true, value: { commanderCardId, nickname, link } };
+}
+
+/** An UpdateAccountDeckRequest: the deck's nickname and its link; either may be null. */
+export function validateUpdateAccountDeckInput(body: unknown): Validation<{ nickname: string | null; link: string | null }> {
+  if (!isRecord(body)) return { ok: false, fields: { body: "Send a JSON object." } };
+
+  const fields: FieldErrors = {};
+  const nickname = deckNickname(body.nickname, fields);
+  const link = deckLink(body.link, fields);
+
+  if (Object.keys(fields).length > 0) return { ok: false, fields };
+  return { ok: true, value: { nickname, link } };
+}
+
+/** The link of a deck as it is kept: a trimmed http or https address, or null when none was given. */
+function deckLink(value: unknown, fields: FieldErrors): string | null {
+  if (value === undefined || value === null) return null;
+  const typed = text(value);
+  if (typed === null) {
+    fields.link = "Use text or null.";
+    return null;
+  }
+  if (typed.length === 0) return null;
+  if (typed.length > LIMITS.deckLink) {
+    fields.link = `Use at most ${LIMITS.deckLink} characters.`;
+    return null;
+  }
+  let url: URL | null = null;
+  try {
+    url = new URL(typed);
+  } catch {
+    url = null;
+  }
+  if (!url || (url.protocol !== "http:" && url.protocol !== "https:")) {
+    fields.link = "Use a web address that starts with http:// or https://.";
+    return null;
+  }
+  return typed;
+}
+
 /** The nickname of a deck as it is kept: trimmed, or null when none was given. */
 function deckNickname(value: unknown, fields: FieldErrors): string | null {
   if (value === undefined || value === null) return null;

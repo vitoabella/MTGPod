@@ -30,6 +30,7 @@ export const EMPTY_SITE: SiteResponse = {
   pictures: [],
   pixelIcons: [],
   seasons: [],
+  googleSignIn: false,
 };
 
 /** The uploaded picture standing in for a picture icon, as the address the page loads it from, or null. */

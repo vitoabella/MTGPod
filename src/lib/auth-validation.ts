@@ -77,6 +77,27 @@ export function welcomeHref(next?: string | null): string {
   return path === DEFAULT_NEXT ? WELCOME_PATH : `${WELCOME_PATH}?next=${encodeURIComponent(path)}`;
 }
 
+/** A same-site path made absolute on this page's address, or on `origin` when a caller gives one. */
+function absoluteSiteUrl(path: string, origin?: string): string {
+  const base = origin ?? (typeof window === "undefined" ? "" : window.location.origin);
+  return base ? new URL(path, base).toString() : path;
+}
+
+/**
+ * Where Google sign-in comes back to: the sign-in page, with the safe `next`
+ * path kept, which sends a signed-in visitor on to that page (or to choose
+ * their names). The address is made absolute on the web app's own origin, so
+ * in development the browser returns to the web app rather than the API port.
+ */
+export function googleSignInReturnUrl(next?: string | null, origin?: string): string {
+  return absoluteSiteUrl(authHref("signin", next), origin);
+}
+
+/** Where linking a Google account comes back to: the account's settings page. */
+export function googleLinkReturnUrl(origin?: string): string {
+  return absoluteSiteUrl("/me/settings", origin);
+}
+
 export type AuthErrorLike = {
   code?: string;
   message?: string;
@@ -119,6 +140,7 @@ const ERROR_MESSAGES: Record<string, AuthProblem> = {
   },
   ACCOUNT_NAME_INVALID: { message: "That account name is not allowed." },
   FAILED_TO_CREATE_SESSION: { message: "Could not start a session. Try again." },
+  PROVIDER_NOT_FOUND: { message: "Google sign-in is not connected on this site." },
 };
 
 /** Better Auth's error, turned into plain words beside a field when it names one. */
@@ -141,6 +163,50 @@ export function mapAuthError(error: AuthErrorLike | null | undefined): AuthProbl
 
 export function errorsForProblem(problem: AuthProblem): AuthErrors {
   return problem.field ? { [problem.field]: problem.message } : { form: problem.message };
+}
+
+const GOOGLE_ERROR_MESSAGES: Record<string, string> = {
+  account_not_linked:
+    "An account with that email already exists. Sign in with your email and password, then link Google in Settings.",
+  google_name_unavailable: "Google sign-in could not make a free account ID. Try again.",
+  account_already_linked_to_different_user: "That Google account is already linked to another account.",
+  unable_to_link_account: "Google could not be linked to this account. Try again.",
+  unable_to_create_user: "Google sign-in could not make an account. Try again.",
+  unable_to_create_session: "Could not start a session. Try again.",
+  unable_to_get_user_info: "Google did not send back your account details. Try again.",
+  invalid_code: "That Google sign-in has expired. Try again.",
+  state_mismatch: "Google sign-in could not be checked. Try again.",
+  state_invalid: "Google sign-in could not be checked. Try again.",
+  state_not_found: "Google sign-in could not be checked. Try again.",
+  invalid_callback_request: "Google sign-in could not be completed. Try again.",
+  signup_disabled: "Creating an account with Google is turned off on this site.",
+};
+
+/**
+ * The `error` an OAuth callback put in the address, turned into plain words.
+ * `action` chooses the words for a cancelled Google sign-in and for a refusal
+ * that names no reason.
+ */
+export function googleAuthErrorMessage(
+  error: string | null | undefined,
+  action: "sign in" | "link" = "sign in",
+): string | undefined {
+  if (!error) return undefined;
+  const code = error.trim().toLowerCase();
+  if (!code) return undefined;
+  if (code === "access_denied" || code === "user_cancelled" || code === "cancelled" || code === "no_code") {
+    return action === "link"
+      ? "Linking a Google account was cancelled."
+      : "Google sign-in was cancelled. You can try again or sign in with email.";
+  }
+  if (code === "email_does_not_match") {
+    return "That Google account uses a different email address from this account.";
+  }
+  const known = GOOGLE_ERROR_MESSAGES[code];
+  if (known) return known;
+  return action === "link"
+    ? "Google account linking did not finish. Try again."
+    : "Google sign-in did not finish. Try again.";
 }
 
 /**

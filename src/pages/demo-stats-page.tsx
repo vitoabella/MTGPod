@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { PodStatisticsView } from "@/components/statistics-view";
@@ -8,18 +8,49 @@ import { Button } from "@/components/ui/button";
 import { DEMO_GAMES, DEMO_PLAYERS, DEMO_POD } from "@/lib/demo";
 import { demoPlayerHref } from "@/lib/player-links";
 import { podSkinOf, podSkinStyle } from "@/lib/pod-skin";
+import { seasonIdForDate } from "@/lib/season-view";
+import {
+  SEASON_PARAM,
+  readSeasonParam,
+  seasonIsKnown,
+} from "@/lib/statistics-view";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { computePodStatistics } from "@shared/stats";
+import { ALL_SEASONS } from "@shared/api";
 
 const DEMO_SKIN = podSkinOf(DEMO_POD);
+/** The season the demo pod page opens on: the one its latest games were played in. */
+const DEMO_OPENING_SEASON = "2027-09";
 
-/** The demo pod's statistics page: the same screen over its own sample games. */
+/**
+ * The demo pod's statistics page: the same screen over its own sample games.
+ * Its season switch reads the address and works the figures out in place, as
+ * the real page reads them from the API.
+ */
 export function DemoStatsPage() {
   useDocumentTitle(`${DEMO_POD.name} statistics · demo · MTGPod`);
+  const [searchParams] = useSearchParams();
 
-  const statistics = useMemo(
+  const allTime = useMemo(
     () => computePodStatistics({ players: DEMO_PLAYERS, games: DEMO_GAMES, includeNights: true }),
     [],
+  );
+
+  const asked = readSeasonParam(searchParams.get(SEASON_PARAM));
+  // The demo opens on the season its pod page opens on, whatever the clock says; a season it never
+  // played in falls back to the same one.
+  const season = asked !== null && seasonIsKnown(allTime, asked) ? asked : DEMO_OPENING_SEASON;
+
+  const statistics = useMemo(
+    () =>
+      season === ALL_SEASONS
+        ? allTime
+        : computePodStatistics({
+            players: DEMO_PLAYERS,
+            games: DEMO_GAMES.filter((game) => seasonIdForDate(game.playedOn) === season),
+            includeNights: true,
+          }),
+    [season, allTime],
   );
 
   return (
@@ -43,9 +74,11 @@ export function DemoStatsPage() {
           Sample data: the same statistics screen, worked out from the demo pod&rsquo;s own made-up games.
         </p>
 
-        <div className="mt-7">
+        <div className="mt-4">
           <PodStatisticsView
             statistics={statistics}
+            allTime={allTime}
+            season={season}
             players={DEMO_PLAYERS}
             playerHref={(playerId) => demoPlayerHref(DEMO_PLAYERS, playerId)}
             podAccent={DEMO_SKIN.accent}

@@ -11,6 +11,7 @@ import {
   type GameInput,
   type Store,
   type StoredAccountCard,
+  type StoredAccountDeck,
   type StoredAccountSettings,
   type StoredAward,
   type StoredDeck,
@@ -43,6 +44,18 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
   const accountCardRows = new Map<string, StoredAccountCard>();
   const accountSettingRows = new Map<string, StoredAccountSettings>();
   const deckRows = new Map<string, StoredDeck>();
+  const accountDeckRows = new Map<string, StoredAccountDeck>();
+
+  /** The database's rule for an account's decks: one deck per commander and nickname, where two nameless decks count as the same. */
+  function accountDeckClash(userId: string, commanderCardId: string, nickname: string | null, exceptId: string | null) {
+    return [...accountDeckRows.values()].some(
+      (deck) =>
+        deck.userId === userId &&
+        deck.commanderCardId === commanderCardId &&
+        (deck.nickname ?? "") === (nickname ?? "") &&
+        deck.id !== exceptId,
+    );
+  }
 
   const memberKey = (podId: string, userId: string) => `${podId}:${userId}`;
   const awardKey = (podId: string, trophyId: string, ownerKey: string) =>
@@ -87,6 +100,7 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
         inviteKeyHash: input.inviteKeyHash ?? null,
         hiddenFromLeaderboard: false,
         deletionRequestedAt: null,
+        deletionDueAt: null,
         deletionRequestedByUserId: null,
         deletionRequestedByName: null,
         trophiesStartedAt: null,
@@ -159,6 +173,7 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
       const pod = podRows.get(podId);
       if (!pod) return null;
       pod.deletionRequestedAt = deletion === null ? null : deletion.requestedAt;
+      pod.deletionDueAt = deletion === null ? null : deletion.dueAt;
       pod.deletionRequestedByUserId = deletion === null ? null : deletion.byUserId;
       pod.deletionRequestedByName = deletion === null ? null : deletion.byName;
       return pod;
@@ -369,6 +384,44 @@ export function createMemoryStore(options: { now?: () => Date } = {}): Store {
       const player = deck ? playerRows.get(deck.playerId) : null;
       if (!deck || !player || player.podId !== podId) return false;
       deckRows.delete(deckId);
+      return true;
+    },
+
+    async listAccountDecks(userId) {
+      return [...accountDeckRows.values()]
+        .filter((deck) => deck.userId === userId)
+        .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id));
+    },
+
+    async addAccountDeck(input) {
+      if (accountDeckClash(input.userId, input.commanderCardId, input.nickname, null)) throw new DeckConflictError();
+      const deck: StoredAccountDeck = {
+        id: randomUUID(),
+        userId: input.userId,
+        commanderCardId: input.commanderCardId,
+        nickname: input.nickname,
+        link: input.link,
+        createdAt: stamp(),
+        updatedAt: stamp(),
+      };
+      accountDeckRows.set(deck.id, deck);
+      return deck;
+    },
+
+    async updateAccountDeck(userId, deckId, change, updatedAt) {
+      const deck = accountDeckRows.get(deckId);
+      if (!deck || deck.userId !== userId) return null;
+      if (accountDeckClash(userId, deck.commanderCardId, change.nickname, deckId)) throw new DeckConflictError();
+      deck.nickname = change.nickname;
+      deck.link = change.link;
+      deck.updatedAt = updatedAt;
+      return deck;
+    },
+
+    async deleteAccountDeck(userId, deckId) {
+      const deck = accountDeckRows.get(deckId);
+      if (!deck || deck.userId !== userId) return false;
+      accountDeckRows.delete(deckId);
       return true;
     },
 

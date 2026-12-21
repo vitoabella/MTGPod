@@ -63,4 +63,12 @@ describe("createApp", () => {
 
     expect(response.status).toBe(404);
   });
+
+  it("says whether Google sign-in is connected", async () => {
+    const off = createApp({ db: workingDb });
+    const on = createApp({ db: workingDb, googleSignIn: true });
+
+    expect(((await (await off.request("/api/site")).json()) as { googleSignIn: boolean }).googleSignIn).toBe(false);
+    expect(((await (await on.request("/api/site")).json()) as { googleSignIn: boolean }).googleSignIn).toBe(true);
+  });
 });

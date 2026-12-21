@@ -15,6 +15,8 @@ import type {
   MeCardResponse,
   MeResponse,
   MemberListResponse,
+  MyDecksResponse,
+  MyStatsResponse,
   PlayerListResponse,
   PlayerResponse,
   PlayerStatsResponse,
@@ -266,6 +268,7 @@ const fullAccess = (overrides: Partial<AccessResponse> = {}): AccessResponse => 
   user: null,
   playerId: null,
   hiddenFromBoard: false,
+  deletesAtOnce: false,
   ...overrides,
 });
 
@@ -355,7 +358,7 @@ describe("pods", () => {
     const withKey = await asJson<AccessResponse>(
       await request(app, `/api/pods/${encodeURIComponent(podName)}/access`, { headers: owner(created.ownerToken) }),
     );
-    expect(withKey).toEqual(fullAccess({ isOwner: true, canRecord: true, canClaim: true }));
+    expect(withKey).toEqual(fullAccess({ isOwner: true, canRecord: true, canClaim: true, deletesAtOnce: true }));
 
     const withWrongKey = await asJson<AccessResponse>(
       await request(app, `/api/pods/${encodeURIComponent(podName)}/access`, { headers: owner("not-the-key") }),
@@ -575,7 +578,7 @@ describe("access and private pods", () => {
     const ownerAccess = await asJson<AccessResponse>(
       await request(app, `/api/pods/${encodeURIComponent(podName)}/access`, { headers: owner(created.ownerToken) }),
     );
-    expect(ownerAccess).toEqual(fullAccess({ isOwner: true, canRecord: true, canClaim: true }));
+    expect(ownerAccess).toEqual(fullAccess({ isOwner: true, canRecord: true, canClaim: true, deletesAtOnce: true }));
 
     const games = await request(app, `/api/pods/${encodeURIComponent(podName)}/games`);
     expect(games.status).toBe(403);
@@ -1058,7 +1061,7 @@ describe("decks", () => {
     expect((await asJson<SaveGameResponse>(saved)).game.table[0]?.commander?.id).toBe(atraxa.id);
   });
 
-  it("lets the account behind a name keep its own decks, and refuses everyone else", async () => {
+  it("keeps a claimed name's decks on the account's profile, offers them in the pod, and refuses to change them on the pod", async () => {
     const { app } = setup();
     const created = await createPod(app);
     const podName = created.pod.name;
@@ -1082,22 +1085,28 @@ describe("decks", () => {
     );
     expect(claimed.status).toBe(200);
 
-    // Bob now holds Ben's name, and keeps its decks with no key and no role in the pod.
-    const own = await post(app, decksUrl, { commanderCardId: krenko.id, nickname: "Goblins" }, asUser("bob"));
+    // Bob now holds Ben's name. Its decks are the ones Bob keeps on his profile,
+    // the same in every pod, so the pod's own routes step aside for everyone.
+    const onPod = await post(app, decksUrl, { commanderCardId: krenko.id, nickname: "Goblins" }, asUser("bob"));
+    expect(onPod.status).toBe(409);
+    expect((await asJson<ApiError>(onPod)).code).toBe("conflict");
+
+    const own = await post(
+      app,
+      "/api/me/decks",
+      { commanderCardId: krenko.id, nickname: "Goblins", link: "https://example.com/goblins" },
+      asUser("bob"),
+    );
     expect(own.status).toBe(201);
-    const ownDecks = (await asJson<PlayerResponse>(own)).player.decks;
-    expect(ownDecks.map((deck) => deck.nickname)).toEqual(["Goblins"]);
+    expect((await asJson<MyDecksResponse>(own)).decks.map((deck) => deck.nickname)).toEqual(["Goblins"]);
+    // The roster offers the account's deck under its name, with its link.
+    expect((await roster(app, podName)).players.find((player) => player.id === ben.id)?.decks).toMatchObject([
+      { nickname: "Goblins", link: "https://example.com/goblins", commander: { id: krenko.id } },
+    ]);
 
-    // Another account still may not touch them.
-    const deckId = ownDecks[0]?.id;
-    const other = await request(app, `${decksUrl}/${deckId}`, { method: "DELETE", headers: asUser("alice") });
-    expect(other.status).toBe(403);
-    expect((await roster(app, podName)).players.find((player) => player.id === ben.id)?.decks).toHaveLength(1);
-
-    // Whoever holds the pod's invite link may record, and so may keep the roster's decks.
+    // Whoever holds the pod's invite link may record, but still may not change a claimed name's decks.
     const invited = await post(app, decksUrl, { commanderCardId: atraxa.id, nickname: null }, owner(created.inviteToken));
-    expect(invited.status).toBe(201);
-    expect((await asJson<PlayerResponse>(invited)).player.decks).toHaveLength(2);
+    expect(invited.status).toBe(409);
   });
 
   it("refuses a commander Scryfall does not know, a long nickname, and more decks than a name may keep", async () => {
@@ -1193,6 +1202,230 @@ describe("decks", () => {
     expect(await store.listPlayerDecks(pod!.id)).toEqual([]);
   });
 });
+
+  describe("my decks", () => {
+    it("keeps the account's decks on its profile, for that account alone", async () => {
+      const { app } = setup();
+
+      const anonymous = await request(app, "/api/me/decks");
+      expect(anonymous.status).toBe(401);
+      expect((await request(app, "/api/me/decks", { method: "POST", body: "{}" })).status).toBe(401);
+
+      const empty = await asJson<MyDecksResponse>(await request(app, "/api/me/decks", { headers: asUser("alice") }));
+      expect(empty.decks).toEqual([]);
+
+      const first = await post(
+        app,
+        "/api/me/decks",
+        { commanderCardId: krenko.id, nickname: "Krenko goad", link: " https://example.com/goad " },
+        asUser("alice"),
+      );
+      expect(first.status).toBe(201);
+      const decks = (await asJson<MyDecksResponse>(first)).decks;
+      expect(decks).toHaveLength(1);
+      expect(decks[0]).toMatchObject({
+        nickname: "Krenko goad",
+        link: "https://example.com/goad",
+        commander: { id: krenko.id, name: krenko.name },
+      });
+
+      // Two decks may share a commander under different nicknames; blank means no nickname, no link.
+      const second = await post(
+        app,
+        "/api/me/decks",
+        { commanderCardId: krenko.id, nickname: "Krenko default", link: "" },
+        asUser("alice"),
+      );
+      expect(second.status).toBe(201);
+      const same = await post(app, "/api/me/decks", { commanderCardId: krenko.id, nickname: "Krenko goad" }, asUser("alice"));
+      expect(same.status).toBe(409);
+      const nameless = await post(app, "/api/me/decks", { commanderCardId: talrand.id, nickname: "  " }, asUser("alice"));
+      expect(nameless.status).toBe(201);
+      const namelessAgain = await post(app, "/api/me/decks", { commanderCardId: talrand.id }, asUser("alice"));
+      expect(namelessAgain.status).toBe(409);
+
+      // The profile carries the decks, and another account's profile carries none of them.
+      const me = await asJson<MeResponse>(await request(app, "/api/me", { headers: asUser("alice") }));
+      expect(me.decks.map((deck) => deck.nickname)).toEqual(["Krenko goad", "Krenko default", null]);
+      const bob = await asJson<MeResponse>(await request(app, "/api/me", { headers: asUser("bob") }));
+      expect(bob.decks).toEqual([]);
+
+      // A deck's nickname and link may change; its commander is fixed, and nobody else may reach it.
+      const deckId = me.decks[1]?.id;
+      if (!deckId) throw new Error("missing deck");
+      const renamed = await patch(
+        app,
+        `/api/me/decks/${deckId}`,
+        { nickname: "Krenko, plain", link: "http://example.com/plain" },
+        asUser("alice"),
+      );
+      expect(renamed.status).toBe(200);
+      expect((await asJson<MyDecksResponse>(renamed)).decks[1]).toMatchObject({
+        id: deckId,
+        nickname: "Krenko, plain",
+        link: "http://example.com/plain",
+        commander: { id: krenko.id },
+      });
+      const foreign = await request(app, `/api/me/decks/${deckId}`, { method: "DELETE", headers: asUser("bob") });
+      expect(foreign.status).toBe(404);
+      const clashing = await patch(app, `/api/me/decks/${deckId}`, { nickname: "Krenko goad", link: null }, asUser("alice"));
+      expect(clashing.status).toBe(409);
+
+      const removed = await request(app, `/api/me/decks/${deckId}`, { method: "DELETE", headers: asUser("alice") });
+      expect(removed.status).toBe(204);
+      expect((await asJson<MyDecksResponse>(await request(app, "/api/me/decks", { headers: asUser("alice") }))).decks).toHaveLength(2);
+      const removedAgain = await request(app, `/api/me/decks/${deckId}`, { method: "DELETE", headers: asUser("alice") });
+      expect(removedAgain.status).toBe(404);
+      expect((await request(app, "/api/me/decks/not-a-uuid", { method: "DELETE", headers: asUser("alice") })).status).toBe(404);
+    });
+
+    it("refuses a commander Scryfall does not know, a bad link, a long nickname, and more decks than a profile may keep", async () => {
+      const { app, store } = setup();
+
+      const unknown = await post(app, "/api/me/decks", { commanderCardId: "cmd-nowhere", nickname: null }, asUser("alice"));
+      expect(unknown.status).toBe(400);
+      expect((await asJson<ApiError>(unknown)).fields).toEqual({ commanderCardId: "Scryfall does not know this card." });
+
+      const noCommander = await post(app, "/api/me/decks", { nickname: "No commander" }, asUser("alice"));
+      expect(noCommander.status).toBe(400);
+      expect((await asJson<ApiError>(noCommander)).fields?.commanderCardId).toBe("Choose the deck's commander.");
+
+      const badLink = await post(
+        app,
+        "/api/me/decks",
+        { commanderCardId: krenko.id, nickname: null, link: "javascript:alert(1)" },
+        asUser("alice"),
+      );
+      expect(badLink.status).toBe(400);
+      expect((await asJson<ApiError>(badLink)).fields?.link).toBe("Use a web address that starts with http:// or https://.");
+      const notALink = await post(app, "/api/me/decks", { commanderCardId: krenko.id, nickname: null, link: 42 }, asUser("alice"));
+      expect(notALink.status).toBe(400);
+      expect((await asJson<ApiError>(notALink)).fields?.link).toBe("Use text or null.");
+      const longLink = await post(
+        app,
+        "/api/me/decks",
+        { commanderCardId: krenko.id, nickname: null, link: `https://example.com/${"x".repeat(LIMITS.deckLink)}` },
+        asUser("alice"),
+      );
+      expect(longLink.status).toBe(400);
+      expect((await asJson<ApiError>(longLink)).fields?.link).toBe(`Use at most ${LIMITS.deckLink} characters.`);
+
+      const longName = await post(
+        app,
+        "/api/me/decks",
+        { commanderCardId: krenko.id, nickname: "x".repeat(LIMITS.deckNickname + 1) },
+        asUser("alice"),
+      );
+      expect(longName.status).toBe(400);
+      expect((await asJson<ApiError>(longName)).fields?.nickname).toBe(`Use at most ${LIMITS.deckNickname} characters.`);
+
+      for (let index = 0; index < LIMITS.decksPerPlayer; index += 1) {
+        const added = await post(app, "/api/me/decks", { commanderCardId: krenko.id, nickname: `Deck ${index}` }, asUser("alice"));
+        expect(added.status).toBe(201);
+      }
+      const oneTooMany = await post(
+        app,
+        "/api/me/decks",
+        { commanderCardId: atraxa.id, nickname: "Deck 9" },
+        asUser("alice"),
+      );
+      expect(oneTooMany.status).toBe(400);
+      expect((await asJson<ApiError>(oneTooMany)).fields?.body).toMatch(/most one profile can/);
+      expect(await store.listAccountDecks("user-alice")).toHaveLength(LIMITS.decksPerPlayer);
+    });
+  });
+
+  describe("my performance", () => {
+    it("counts the account's record over every pod by season and by commander, with how fast and how cleanly it wins", async () => {
+      const { app } = setup();
+      const created = await createPod(app);
+      const podName = created.pod.name;
+      const players = (await roster(app, podName)).players;
+      const ana = players[0];
+      const ben = players[1];
+      if (!ana || !ben) throw new Error("missing players");
+      const token = await makeClaimLink(app, podName, ana.id, owner(created.ownerToken));
+      const claimed = await post(app, `/api/pods/${encodeURIComponent(podName)}/players/${ana.id}/claim`, {}, {
+        ...asUser("alice"),
+        ...claimHeader(token),
+      });
+      expect(claimed.status).toBe(200);
+
+      // Three games in the current season and one in the last, all with Ana at the table.
+      const games = `/api/pods/${encodeURIComponent(podName)}/games`;
+      const seats = (commanderCardId: string | null, solRing: boolean) => [
+        { playerId: ana.id, commanderCardId, turnOneSolRing: solRing },
+        { playerId: ben.id, commanderCardId: krenko.id, turnOneSolRing: false },
+      ];
+      await post(app, games, gameBody(players, { winnerId: ana.id, table: seats(atraxa.id, true), turnCount: 9, oneSidedness: 2 }), owner(created.ownerToken));
+      await post(app, games, gameBody(players, { winnerId: ben.id, table: seats(talrand.id, false), turnCount: 12, oneSidedness: 4 }), owner(created.ownerToken));
+      await post(app, games, gameBody(players, { winnerId: ana.id, table: seats(atraxa.id, false), turnCount: 7, oneSidedness: 5 }), owner(created.ownerToken));
+      await post(
+        app,
+        games,
+        gameBody(players, { playedOn: "2027-05-20", winnerId: ana.id, table: seats(atraxa.id, true), turnCount: 10, oneSidedness: 3 }),
+        owner(created.ownerToken),
+      );
+      // A game Ana did not sit down for changes nothing.
+      await post(app, games, gameBody(players, { winnerId: ben.id, table: [{ playerId: ben.id, commanderCardId: krenko.id, turnOneSolRing: false }] }), owner(created.ownerToken));
+
+      const me = await asJson<MeResponse>(await request(app, "/api/me", { headers: asUser("alice") }));
+      expect(me.totals).toEqual({ games: 4, wins: 3, rate: 0.75 });
+      expect(me.performance.seasons).toEqual([
+        { seasonId: "2027-09", games: 3, wins: 2, rate: 2 / 3 },
+        { seasonId: "2027-05", games: 1, wins: 1, rate: 1 },
+      ]);
+      expect(me.performance.commanders).toEqual([
+        expect.objectContaining({ commander: expect.objectContaining({ id: atraxa.id }), games: 3, wins: 3, rate: 1, winTurn: (9 + 7 + 10) / 3, winOneSidedness: (2 + 5 + 3) / 3 }),
+        expect.objectContaining({ commander: expect.objectContaining({ id: talrand.id }), games: 1, wins: 0, rate: 0, winTurn: null, winOneSidedness: null }),
+      ]);
+      expect(me.performance.solRings).toBe(2);
+      // Won, lost, won, won: the longest run is two in a row.
+      expect(me.performance.longestWinRun).toBe(2);
+      expect(me.performance.winTurn).toBeCloseTo((9 + 7 + 10) / 3, 10);
+      expect(me.performance.winOneSidedness).toBeCloseTo((2 + 5 + 3) / 3, 10);
+
+      // An account with no games has empty performance, never missing figures.
+      const cara = await asJson<MeResponse>(await request(app, "/api/me", { headers: asUser("cara") }));
+      expect(cara.performance).toEqual({
+        seasons: [],
+        commanders: [],
+        solRings: 0,
+        longestWinRun: 0,
+        winTurn: null,
+        winOneSidedness: null,
+      });
+    });
+
+    it("answers the extended statistics with the trophies the account earned in each pod", async () => {
+      const { app } = setup();
+      const created = await createPod(app);
+      const podName = created.pod.name;
+      const players = (await roster(app, podName)).players;
+      const ana = players[0];
+      if (!ana) throw new Error("missing Ana");
+      const token = await makeClaimLink(app, podName, ana.id, owner(created.ownerToken));
+      await post(app, `/api/pods/${encodeURIComponent(podName)}/players/${ana.id}/claim`, {}, {
+        ...asUser("alice"),
+        ...claimHeader(token),
+      });
+      await post(app, `/api/pods/${encodeURIComponent(podName)}/games`, gameBody(players), owner(created.ownerToken));
+
+      const anonymous = await request(app, "/api/me/stats");
+      expect(anonymous.status).toBe(401);
+
+      const body = await asJson<MyStatsResponse>(await request(app, "/api/me/stats", { headers: asUser("alice") }));
+      expect(body.totals).toEqual({ games: 1, wins: 1, rate: 1 });
+      expect(body.performance.commanders.map((entry) => entry.commander.id)).toEqual([atraxa.id]);
+      expect(body.trophies).toHaveLength(1);
+      expect(body.trophies[0]?.podName).toBe(podName);
+      expect(body.trophies[0]?.awards.length).toBeGreaterThan(0);
+      expect(body.trophies[0]?.awards.every((award) => award.owner === "player" && award.playerId === ana.id)).toBe(true);
+
+      const cara = await asJson<MyStatsResponse>(await request(app, "/api/me/stats", { headers: asUser("cara") }));
+      expect(cara.trophies).toEqual([]);
+    });
+  });
 
 describe("saving a game twice", () => {
   it("returns the first game for a repeated key instead of saving a copy", async () => {
@@ -1320,7 +1553,7 @@ describe("pod settings", () => {
     // one is nobody's now.
     const newUrl = `/api/pods/${encodeURIComponent(updated.name)}`;
     const access = await asJson<AccessResponse>(await request(app, `${newUrl}/access`, { headers: key }));
-    expect(access).toEqual(fullAccess({ isOwner: true, canRecord: true, canClaim: true }));
+    expect(access).toEqual(fullAccess({ isOwner: true, canRecord: true, canClaim: true, deletesAtOnce: true }));
     expect((await request(app, `${url}/access`, { headers: key })).status).toBe(404);
 
     // An empty or null tagline removes it.
@@ -1665,14 +1898,14 @@ describe("signed-in roles", () => {
     const attached = await post(app, ownerUrl, {}, { ...key, ...asUser("alice") });
     expect(attached.status).toBe(200);
     expect(await asJson<AccessResponse>(attached)).toEqual(
-      fullAccess({ isOwner: true, canRecord: true, canClaim: true, role: "owner", user: USERS.alice }),
+      fullAccess({ isOwner: true, canRecord: true, canClaim: true, deletesAtOnce: true, role: "owner", user: USERS.alice }),
     );
 
     // Attaching again changes nothing.
     const again = await post(app, ownerUrl, {}, { ...key, ...asUser("alice") });
     expect(again.status).toBe(200);
     expect(await asJson<AccessResponse>(again)).toEqual(
-      fullAccess({ isOwner: true, canRecord: true, canClaim: true, role: "owner", user: USERS.alice }),
+      fullAccess({ isOwner: true, canRecord: true, canClaim: true, deletesAtOnce: true, role: "owner", user: USERS.alice }),
     );
 
     // The session alone is enough now, and a signed-in non-owner is refused.
@@ -1964,7 +2197,7 @@ describe("the invite link", () => {
     );
     expect(
       await asJson<AccessResponse>(await request(app, `${podUrl}/access`, { headers: owner(created.ownerToken) })),
-    ).toEqual(fullAccess({ isOwner: true, canRecord: true, canClaim: true }));
+    ).toEqual(fullAccess({ isOwner: true, canRecord: true, canClaim: true, deletesAtOnce: true }));
 
     // The invite key records a game and adds a player...
     const saved = await post(app, `${podUrl}/games`, gameBody(players), invite);
@@ -2075,7 +2308,7 @@ describe("the invite link", () => {
 
     expect(
       await asJson<AccessResponse>(await request(app, accessUrl, { headers: owner("the-old-key") })),
-    ).toEqual(fullAccess({ isOwner: true, canRecord: true, canClaim: true }));
+    ).toEqual(fullAccess({ isOwner: true, canRecord: true, canClaim: true, deletesAtOnce: true }));
 
     // No invite key exists for this pod, so no key but the owner's opens it.
     const stranger = await asJson<AccessResponse>(await request(app, accessUrl, { headers: owner("an-invite-key") }));
@@ -2527,6 +2760,15 @@ describe("my profile", () => {
       card: DEFAULT_PLAYER_CARD,
       trophies: 0,
       totals: { games: 0, wins: 0, rate: 0 },
+      performance: {
+        seasons: [],
+        commanders: [],
+        solRings: 0,
+        longestWinRun: 0,
+        winTurn: null,
+        winOneSidedness: null,
+      },
+      decks: [],
       pods: [],
       siteAdmin: false,
     });
@@ -3637,6 +3879,58 @@ describe("the statistics page", () => {
     const ownerView = await statisticsOf(app, created.pod.name, owner(created.ownerToken));
     expect(ownerView.seasons[0]).toMatchObject({ gameNights: 1 });
     expect(ownerView.nights?.busiest).toEqual([{ playedOn: "2027-11-02", games: 1, turns: 24 }]);
+  });
+
+  it("scopes its figures to the season asked for, and carries every season beside them", async () => {
+    const { app } = setup();
+    const created = await createPod(app);
+    const players = (await roster(app, created.pod.name)).players;
+    const base = `/api/pods/${encodeURIComponent(created.pod.name)}`;
+    const key = owner(created.ownerToken);
+
+    await post(app, `${base}/games`, gameBody(players, { playedOn: "2027-05-02", bracket: 2 }), key);
+    await post(app, `${base}/games`, gameBody(players, { playedOn: "2027-11-02", bracket: 4 }), key);
+
+    const may = await asJson<PodStatisticsResponse>(await request(app, `${base}/statistics?season=2027-05`));
+    expect(may.season).toBe("2027-05");
+    expect(may.statistics.seasons.map((season) => season.seasonId)).toEqual(["2027-05"]);
+    expect(may.statistics.brackets.filter((line) => line.games > 0)).toEqual([{ bracket: 2, games: 1 }]);
+    expect(may.allTime.seasons.map((season) => season.seasonId)).toEqual(["2027-09", "2027-05"]);
+
+    // With no season named, the page opens on the running season, because the pod has played in it.
+    const running = await asJson<PodStatisticsResponse>(await request(app, `${base}/statistics`));
+    expect(running.season).toBe("2027-09");
+    expect(running.statistics.seasons.map((season) => season.seasonId)).toEqual(["2027-09"]);
+    expect(running.allTime.seasons).toHaveLength(2);
+
+    const all = await asJson<PodStatisticsResponse>(await request(app, `${base}/statistics?season=all`));
+    expect(all.season).toBe("all");
+    expect(all.statistics.seasons).toHaveLength(2);
+    expect(all.statistics).toEqual(all.allTime);
+
+    // A pod that has not played in the running season opens on the season of its latest game.
+    const quiet = await createPod(app);
+    await post(
+      app,
+      `/api/pods/${encodeURIComponent(quiet.pod.name)}/games`,
+      gameBody((await roster(app, quiet.pod.name)).players, { playedOn: "2027-02-02" }),
+      owner(quiet.ownerToken),
+    );
+    const rest = await asJson<PodStatisticsResponse>(
+      await request(app, `/api/pods/${encodeURIComponent(quiet.pod.name)}/statistics`),
+    );
+    expect(rest.season).toBe("2027-01");
+    expect(rest.statistics.seasons.map((season) => season.seasonId)).toEqual(["2027-01"]);
+    expect(rest.allTime.seasons).toHaveLength(1);
+
+    // A pod without games opens on every season, which is empty.
+    const empty = await asJson<PodStatisticsResponse>(
+      await request(app, `/api/pods/${encodeURIComponent((await createPod(app)).pod.name)}/statistics`),
+    );
+    expect(empty.season).toBe("all");
+    expect(empty.statistics.seasons).toEqual([]);
+
+    expect((await request(app, `${base}/statistics?season=soon`)).status).toBe(400);
   });
 
   it("answers 404 for an unknown pod", async () => {

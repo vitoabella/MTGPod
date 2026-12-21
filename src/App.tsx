@@ -15,6 +15,7 @@ import { DemoProfilePage } from "@/pages/demo-profile-page";
 import { DemoStatsPage } from "@/pages/demo-stats-page";
 import { HomePage } from "@/pages/home";
 import { LeaderboardPage } from "@/pages/leaderboard-page";
+import { MyStatsPage } from "@/pages/my-stats-page";
 import { NotFoundPage } from "@/pages/not-found";
 import { PlayerPage } from "@/pages/player-page";
 import { PodPage } from "@/pages/pod-page";
@@ -41,6 +42,7 @@ import { MINI_GAMES_PATH, REPORT_SUGGEST_PATH } from "@/lib/site-nav";
 const TrophyGalleryPage = lazy(() => import("@/pages/dev-trophy-gallery"));
 const PixelSheetPage = lazy(() => import("@/pages/dev-pixel-sheet"));
 const BoardGalleryPage = lazy(() => import("@/pages/dev-board-gallery"));
+const ProfileGalleryPage = lazy(() => import("@/pages/dev-profile-gallery"));
 
 /** One gallery behind the administrator's guard, loaded only when it is opened. */
 function Gallery({ title, children }: { title: string; children: ReactNode }) {
@@ -141,6 +143,15 @@ function App() {
             </RequireIdentity>
           }
         />
+        {/* The signed-in account's extended statistics, where View stats on My profile leads. */}
+        <Route
+          path="/me/stats"
+          element={
+            <RequireIdentity>
+              <MyStatsPage />
+            </RequireIdentity>
+          }
+        />
         {/* The site's administration. The API decides who is an administrator, and the page shows nothing to anyone else. */}
         <Route path="/admin" element={<AdminPage />} />
         {/* A pod lives at its name: /<pod name>, with the # of the name written as %23 in the address. */}
@@ -183,6 +194,14 @@ function App() {
           element={
             <Gallery title="Board gallery">
               <BoardGalleryPage />
+            </Gallery>
+          }
+        />
+        <Route
+          path="/dev/profile"
+          element={
+            <Gallery title="My profile">
+              <ProfileGalleryPage />
             </Gallery>
           }
         />

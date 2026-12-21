@@ -57,6 +57,7 @@ describe("who may set a pod's banner", () => {
     user: null,
     playerId: null,
     hiddenFromBoard: false,
+    deletesAtOnce: false,
     ...overrides,
   });
 

@@ -6,8 +6,14 @@ import { randomBytes } from "node:crypto";
 
 import { ACCOUNT_HASHTAG_HEADER } from "../shared/api";
 import { displayNameProblem, hashtagProblem } from "../shared/account-name";
+import { GOOGLE_NAME_UNAVAILABLE } from "../shared/google-name";
 import { writeAccountName } from "./account-names";
 import { poolSettings } from "./db";
+import {
+  googleCredentialsFrom,
+  isGoogleOAuthCallback,
+  makeGoogleAccountNames,
+} from "./google-sign-in";
 import * as schema from "./schema";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -36,6 +42,17 @@ function newAccountId(): string {
   return randomBytes(16).toString("hex");
 }
 
+/** The Google provider, when both credentials are in the environment; absent otherwise. */
+const google = googleCredentialsFrom();
+const socialProviders = google
+  ? {
+      google: {
+        clientId: google.clientId,
+        clientSecret: google.clientSecret,
+      },
+    }
+  : undefined;
+
 // Keep this file at server/auth.ts and export `auth`: the Better Auth CLI
 // (`bunx auth migrate`) looks for it here.
 export const auth = betterAuth({
@@ -48,6 +65,7 @@ export const auth = betterAuth({
     ...(deploymentHost ? [`https://${deploymentHost}`] : []),
   ],
   emailAndPassword: { enabled: true },
+  ...(socialProviders ? { socialProviders } : {}),
   databaseHooks: {
     user: {
       create: {
@@ -56,12 +74,32 @@ export const auth = betterAuth({
          * before the user row is written lets the unique index on the ID refuse
          * a second account racing for the same ID; the account is never created.
          *
+         * A Google sign-up sends no header: its display name and hashtag name
+         * come from shared/google-name.ts, drawing another number while an
+         * account already holds the ID.
+         *
          * The sign-in service gives an account its id only as it writes that
          * row, which is after this step, and the row of names needs the id. So
          * the id is made here and handed over with the names: the service then
          * writes the account under the id the names were saved with.
          */
         before: async (user, context) => {
+          const id = typeof user.id === "string" && user.id.length > 0 ? user.id : newAccountId();
+
+          if (isGoogleOAuthCallback(context)) {
+            const names = await makeGoogleAccountNames({ name: user.name }, (displayName, hashtag) =>
+              writeAccountName(orm, id, displayName, hashtag),
+            );
+            if (!names) {
+              throw new APIError("CONFLICT", {
+                message: "Could not find a free account ID for this Google account. Try again.",
+                code: GOOGLE_NAME_UNAVAILABLE,
+              });
+            }
+            // The user row shows the display name from the rule, not Google's full name.
+            return { data: { ...user, id, name: names.displayName } };
+          }
+
           const hashtag = context?.headers?.get(ACCOUNT_HASHTAG_HEADER)?.trim() ?? "";
           const problem = displayNameProblem(user.name) ?? hashtagProblem(hashtag);
           if (problem) {
@@ -71,7 +109,6 @@ export const auth = betterAuth({
             });
           }
 
-          const id = typeof user.id === "string" && user.id.length > 0 ? user.id : newAccountId();
           const written = await writeAccountName(orm, id, user.name, hashtag);
           if (written === "taken") {
             throw new APIError("CONFLICT", {

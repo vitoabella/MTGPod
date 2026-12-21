@@ -187,11 +187,42 @@ describe("computeCommanderLeaders", () => {
       ["Atraxa, Praetors' Voice", 2, ["sam", "priya"]],
       ["Krenko, Mob Boss", 1, ["sam"]],
     ]);
+    // Every seat counts toward the games: Atraxa sat at three tables and won two of them.
+    expect(leaders[0]).toMatchObject({ games: 3, rate: 2 / 3 });
   });
 
-  it("skips wins that record no commander and orders ties by name", () => {
-    const games = [game("g1", "alex", ["alex", "maya"], { alex: EDGAR }), game("g2", "maya", ["maya", "alex"])];
-    expect(computeCommanderLeaders(games).map((leader) => leader.commander.name)).toEqual(["Edgar Markov"]);
+  it("ranks by the Wilson score, so one win in one game follows a record that keeps winning", () => {
+    const games = [
+      game("g1", "sam", ["sam", "alex"], { sam: KRENKO, alex: ATRAXA }),
+      ...Array.from({ length: 8 }, (_, index) =>
+        game(`g${index + 2}`, "alex", ["alex", "maya"], { alex: ATRAXA, maya: EDGAR }),
+      ),
+    ];
+    const leaders = computeCommanderLeaders(games);
+
+    // Atraxa won eight of nine; Krenko won its only game; Edgar won nothing and is left out.
+    expect(leaders.map((leader) => [leader.commander.name, leader.wins, leader.games])).toEqual([
+      ["Atraxa, Praetors' Voice", 8, 9],
+      ["Krenko, Mob Boss", 1, 1],
+    ]);
+    expect(leaders[0]?.score).toBeCloseTo(wilsonScore(8, 9), 12);
+    expect(leaders[0]?.score).toBeGreaterThan(leaders[1]?.score ?? 0);
+  });
+
+  it("skips wins that record no commander and orders ties by games, then by name", () => {
+    const games = [
+      game("g1", "alex", ["alex", "maya"], { alex: EDGAR }),
+      game("g2", "maya", ["maya", "alex"]),
+      game("g3", "sam", ["sam", "alex"], { sam: KRENKO }),
+      game("g4", "priya", ["priya", "alex"], { priya: ATRAXA }),
+      game("g5", "alex", ["alex", "priya"], { alex: ATRAXA, priya: ATRAXA }),
+    ];
+    // Edgar and Krenko each won their only game and share a score, so the name orders them.
+    expect(computeCommanderLeaders(games).map((leader) => leader.commander.name)).toEqual([
+      "Atraxa, Praetors' Voice",
+      "Edgar Markov",
+      "Krenko, Mob Boss",
+    ]);
   });
 });
 
@@ -257,7 +288,7 @@ describe("computePlayerOverview", () => {
     ]);
   });
 
-  it("ranks commanders by wins, then games, then name", () => {
+  it("ranks commanders by the Wilson score, then games, then name", () => {
     const commanders = computePlayerOverview(alex, players, games).commanders;
 
     expect(commanders.map((line) => [line.commander.name, line.games, line.wins])).toEqual([
@@ -739,6 +770,13 @@ describe("computePodStatistics", () => {
       ["Atraxa, Praetors' Voice", 1, 0, 0],
     ]);
     expect(stats.commanders[0]?.playerIds).toEqual(["alex"]);
+    // The score is the players' ranking: two wins in three games outrank one in two.
+    expect(stats.commanders.map((line) => line.score)).toEqual([
+      wilsonScore(2, 3),
+      wilsonScore(1, 2),
+      wilsonScore(0, 1),
+    ]);
+    expect(stats.commanders[0]?.score).toBeGreaterThan(stats.commanders[1]?.score ?? 0);
 
     expect(stats.headToHead[0]).toMatchObject({
       first: { id: "alex" },
@@ -774,6 +812,20 @@ describe("computePodStatistics", () => {
         { playedOn: "2027-05-10", games: 1, turns: 30 },
         { playedOn: "2027-12-01", games: 1, turns: 16 },
       ],
+      calendar: [
+        { playedOn: "2027-05-10", games: 1, turns: 30 },
+        { playedOn: "2027-12-01", games: 1, turns: 16 },
+        { playedOn: "2027-12-08", games: 1, turns: 36 },
+      ],
+      weekdays: [
+        { weekday: 0, nights: 0 },
+        { weekday: 1, nights: 1 },
+        { weekday: 2, nights: 0 },
+        { weekday: 3, nights: 2 },
+        { weekday: 4, nights: 0 },
+        { weekday: 5, nights: 0 },
+        { weekday: 6, nights: 0 },
+      ],
       favoriteWeekday: { weekday: 3, nights: 2 },
     });
   });
@@ -799,6 +851,16 @@ describe("computePodStatistics", () => {
       { playedOn: "2027-12-11", games: 1, turns: 60 },
       { playedOn: "2027-12-18", games: 1, turns: 0 },
     ]);
+    // The strip is drawn from every night in date order, and each weekday from its own count.
+    expect(stats.nights?.calendar.map((night) => night.playedOn)).toEqual([
+      "2027-12-04",
+      "2027-12-11",
+      "2027-12-18",
+    ]);
+    // Each of those days is a Saturday in 2027.
+    expect(stats.nights?.weekdays.filter((tally) => tally.nights > 0)).toEqual([{ weekday: 6, nights: 3 }]);
+    expect(stats.nights?.weekdays).toHaveLength(7);
+    expect(stats.nights?.favoriteWeekday).toEqual({ weekday: 6, nights: 3 });
   });
 
   it("counts a pair's wins in games of three and four players", () => {
@@ -856,6 +918,14 @@ describe("computePodStatistics", () => {
 
     expect(stats).toEqual({
       seasons: [],
+      standings: [alex, maya, priya, sam].map((player, index) => ({
+        rank: index + 1,
+        player,
+        wins: 0,
+        games: 0,
+        rate: 0,
+        score: 0,
+      })),
       commanders: [],
       headToHead: [],
       turns: [],
@@ -868,7 +938,12 @@ describe("computePodStatistics", () => {
       ],
       turnOneSolRing: [],
       runs: [],
-      nights: { busiest: [], favoriteWeekday: null },
+      nights: {
+        busiest: [],
+        calendar: [],
+        weekdays: [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, nights: 0 })),
+        favoriteWeekday: null,
+      },
     });
   });
 });

@@ -42,6 +42,8 @@ export interface AppDeps {
   /** Calls the model. Omitted when no API key is configured. */
   generateText?: GenerateText;
   aiConfigured?: boolean;
+  /** True when Google sign-in is connected. Omitted in tests, where it is off. */
+  googleSignIn?: boolean;
 }
 
 export function createApp({
@@ -55,6 +57,7 @@ export function createApp({
   auth,
   generateText,
   aiConfigured = false,
+  googleSignIn = false,
 }: AppDeps) {
   const app = new Hono();
 
@@ -71,7 +74,7 @@ export function createApp({
   });
 
   app.route("/api", createHealthRoutes({ db, aiConfigured }));
-  app.route("/api", createSiteRoutes({ site }));
+  app.route("/api", createSiteRoutes({ site, googleSignIn }));
   app.route("/api/ai", createAiRoutes({ generateText }));
 
   if (store) {

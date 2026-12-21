@@ -94,7 +94,7 @@ export const podDeleted = (c: Context) =>
  * changed.
  */
 export function archivedRefusal(c: Context, pod: StoredPod, now: Date): Response | null {
-  const state = podDeletionState(pod.deletionRequestedAt, now);
+  const state = podDeletionState(pod, now);
   if (state === "none") return null;
   return state === "deleted" ? podDeleted(c) : podPendingDeletion(c);
 }
@@ -150,7 +150,7 @@ export async function callerFor(c: Context, pod: StoredPod, deps: RouteDeps): Pr
   const claimed = user ? await deps.store.playerByAccount(pod.id, user.id) : null;
   const key = ownerKeyFrom(c);
   // Once the pod is deleted its keys stop working: the pod is nobody's to record in or to own.
-  const deleted = podDeletionState(pod.deletionRequestedAt, deps.now()) === "deleted";
+  const deleted = podDeletionState(pod, deps.now()) === "deleted";
   const ownerKeyValid = !deleted && key !== null && ownerKeyMatches(key, pod.ownerKeyHash);
   // A pod made before invite links existed has no invite key; its owner key is its only one.
   const inviteKeyValid =
@@ -171,15 +171,20 @@ export async function callerFor(c: Context, pod: StoredPod, deps: RouteDeps): Pr
  * archived: it stays open, and its owners may still cancel the deletion, but
  * nothing can be recorded or claimed in it. Once the pod is deleted, nobody
  * owns it and neither of its keys works.
+ *
+ * `ownersOwn` says whether nobody but the caller is in the pod
+ * (`podIsOwnersOwn`). Only a client that is told whether a deletion would be
+ * at once needs it worked out; elsewhere it is left false.
  */
-export function accessFor(pod: StoredPod, caller: Caller, now: Date = new Date()): PodAccess {
-  const deletion = podDeletionState(pod.deletionRequestedAt, now);
+export function accessFor(pod: StoredPod, caller: Caller, now: Date = new Date(), ownersOwn = false): PodAccess {
+  const deletion = podDeletionState(pod, now);
   const archived = deletion !== "none";
   const canRecord = !archived && (caller.keyValid || caller.role === "owner" || caller.role === "recorder");
+  // An owner may still cancel the deletion while the pod is pending; a deleted pod is nobody's.
+  const isOwner = deletion !== "deleted" && (caller.ownerKeyValid || caller.role === "owner");
 
   return {
-    // An owner may still cancel the deletion while the pod is pending; a deleted pod is nobody's.
-    isOwner: deletion !== "deleted" && (caller.ownerKeyValid || caller.role === "owner"),
+    isOwner,
     canRecord,
     // A browser that holds either key may claim a name once it signs in, like an account with a role.
     canClaim: !archived && (caller.keyValid || caller.role !== null),
@@ -187,9 +192,26 @@ export function accessFor(pod: StoredPod, caller: Caller, now: Date = new Date()
     role: caller.role,
     user: caller.user,
     playerId: caller.playerId,
+    // Only an owner who is the only one in the pod deletes it at once.
+    deletesAtOnce: deletion === "none" && isOwner && ownersOwn,
     // Only an owner is told that the pod is hidden, on the pod's settings.
     hiddenFromBoard: deletion !== "deleted" && (caller.ownerKeyValid || caller.role === "owner") && pod.hiddenFromLeaderboard,
   };
+}
+
+/**
+ * True when nobody but this owner is in the pod, so that a deletion they ask
+ * for deletes it at once: every account in the pod is the owner's own, or the
+ * account that claimed the name marked as the pod creator's. A name nobody has
+ * claimed is the creator's own entry, not a person in the pod, and does not
+ * count.
+ */
+export async function podIsOwnersOwn(store: Store, pod: StoredPod, caller: Caller): Promise<boolean> {
+  const members = await store.listMembers(pod.id);
+  if (members.length === 0) return true;
+  const creator = (await store.listPlayers(pod.id)).find((player) => player.isCreator)?.accountId ?? null;
+  const own = new Set([creator, caller.role === "owner" ? (caller.user?.id ?? null) : null]);
+  return members.every((member) => own.has(member.userId));
 }
 
 const keyRequired = (c: Context) =>

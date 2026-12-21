@@ -9,7 +9,7 @@ related_targets: ["src/components/ign-field.tsx","src/lib/auth-validation.ts","s
 
 ## Scope
 
-The two account screens. Sign up asks for a display name, an IGN, an email and a password; sign in asks only for the email and the password. Both return to the page the visitor came from and never loop back to themselves, and an account that still has to choose an IGN is sent to that form first.
+The two account screens. Sign up asks for a display name, a hashtag name, an email and a password; sign in asks for the email and the password or offers Continue with Google. Google uses the real sign-in when the site has its credentials and the preview when it does not. Both return to the page the visitor came from and never loop back to themselves, and an account that still has to choose its names is sent to that form first.
 
 ## Mode
 

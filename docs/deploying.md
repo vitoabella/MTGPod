@@ -51,6 +51,17 @@ non-commercial projects, which this is.
    | `DATABASE_URL` | The pooled connection string from Neon |
    | `BETTER_AUTH_SECRET` | A long random string. Make one with `bun -e "console.log(crypto.getRandomValues(new Uint8Array(32)).reduce((text, byte) => text + byte.toString(16).padStart(2, '0'), ''))"` |
    | `ANTHROPIC_API_KEY` | Optional. The app's model key, as in your `.env`. `AI_BASE_URL` and `AI_MODEL` can be set the same way. |
+   | `GOOGLE_CLIENT_ID` | Optional. The client id of a Google OAuth client. Set both Google variables to connect Google sign-in. |
+   | `GOOGLE_CLIENT_SECRET` | Optional. The client secret of the same Google OAuth client. |
+
+   Google sign-in stays off until both `GOOGLE_CLIENT_ID` and
+   `GOOGLE_CLIENT_SECRET` are set; until then the sign-in screen keeps its
+   preview of Google. To connect it, create an OAuth client for a Web
+   application in Google Cloud Console and register
+   `<BETTER_AUTH_URL>/api/auth/callback/google` as an authorized redirect URI,
+   where `BETTER_AUTH_URL` is the site's address (`https://<project>.vercel.app`
+   or your own domain); use the `BETTER_AUTH_URL` from your `.env` for local
+   development. Add the two values to Vercel as well, then deploy again.
 
 4. Deploy. Vercel builds the pages and the function. The first request wakes
    the function, which then brings the empty database up to date.

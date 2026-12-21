@@ -19,7 +19,7 @@ const LABEL = "text-[13px] font-bold uppercase tracking-[0.08em] text-ink-soft";
 const FRAME = 20;
 
 type TopCommandersProps = {
-  /** The commanders with the most wins, most first. The first three are shown. */
+  /** The commanders ranked by the Wilson score of their win rate, highest first. The first three are shown. */
   leaders: readonly CommanderLeader[];
   players: readonly PlayerSummary[];
   /** True when the figures cover every season together, rather than the season on show. */
@@ -75,10 +75,11 @@ function PodiumPlace({
 }
 
 /**
- * The period's top commanders, as a podium of framed art: the commander with
- * the most wins stands alone above the next two. A card carries no words; its
- * wins stand under it, with the faces of the players who won with it, and
- * hovering or focusing the art opens the commander's card.
+ * The period's top commanders, as a podium of framed art: the commander
+ * ranked highest by the Wilson score of its win rate stands alone above the
+ * next two. A card carries no words; its wins stand under it, with the faces
+ * of the players who won with it, and hovering or focusing the art opens the
+ * commander's card.
  */
 export function TopCommanders({ leaders, players, allTime = false }: TopCommandersProps) {
   const [ref, width] = useElementWidth<HTMLOListElement>();
@@ -97,8 +98,8 @@ export function TopCommanders({ leaders, players, allTime = false }: TopCommande
           label="How the top commanders are chosen"
           content={
             allTime
-              ? "The three commanders with the most wins, over every season together. Press a card to open it on Scryfall."
-              : "The three commanders with the most wins this season. Press a card to open it on Scryfall."
+              ? "The three commanders with the highest Wilson score over every season together: a careful estimate of the win rate that gives a short record less credit. Press a card to open it on Scryfall."
+              : "The three commanders with the highest Wilson score this season: a careful estimate of the win rate that gives a short record less credit. Press a card to open it on Scryfall."
           }
           className="hover:text-foreground"
         >
@@ -110,7 +111,7 @@ export function TopCommanders({ leaders, players, allTime = false }: TopCommande
         <>
           <ol
             ref={ref}
-            aria-label="Commanders with the most wins"
+            aria-label="Commanders with the highest Wilson score"
             className="mt-3 grid grid-cols-2 gap-3 md:max-lg:grid-cols-[auto_1fr]"
           >
             {width > 0

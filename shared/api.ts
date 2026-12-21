@@ -15,7 +15,7 @@ import type {
   SiteOptions,
   SiteSwitches,
 } from "./site";
-import type { PlayerRecord } from "./stats";
+import type { AccountPerformance, PlayerRecord } from "./stats";
 import type { TrophyOwner } from "./trophies";
 
 export type ManaColor = "W" | "U" | "B" | "R" | "G";
@@ -230,8 +230,10 @@ export const LIMITS = {
   podTimeZone: 64,
   /** Longest nickname a player may give one of their decks, such as "Roku goad". */
   deckNickname: 40,
-  /** Most decks one roster name may keep, so the chooser at the table stays short. */
+  /** Most decks one roster name, or one account, may keep, so the chooser at the table stays short. */
   decksPerPlayer: 8,
+  /** Longest link a deck may carry, to a deck list, a video or a primer. */
+  deckLink: 500,
 } as const;
 
 export type PodSummary = {
@@ -321,7 +323,31 @@ export type PlayerDeck = {
   /** The player's own name for the deck, or null when they gave it none. */
   nickname: string | null;
   commander: CommanderCard;
+  /**
+   * Where the deck's list, video or primer lives, for a deck the account keeps
+   * on its profile. Absent for a deck kept on a pod's settings, which carries none.
+   */
+  link?: string | null;
 };
+
+/**
+ * One deck an account keeps on its profile: the commander it is built around,
+ * the nickname the account gave it (such as "Roku goad"), when it gave one, and
+ * an optional link to its list, video or primer. The same decks are offered in
+ * every pod where the account has a name; a game keeps only the commander.
+ */
+export type AccountDeck = {
+  id: string;
+  nickname: string | null;
+  /** An http or https address, or null when the account gave none. */
+  link: string | null;
+  commander: CommanderCard;
+};
+
+/** The deck's name as it is shown: its nickname, or its commander's name when it has none. */
+export function deckName(deck: Pick<AccountDeck, "nickname" | "commander">): string {
+  return deck.nickname ?? deck.commander.name;
+}
 
 export type PlayerSummary = {
   id: string;
@@ -565,6 +591,13 @@ export type PodAccess = {
    * board. Said to the pod's owners only, so they know why it is not there.
    */
   hiddenFromBoard: boolean;
+  /**
+   * True for an owner who is the only one in the pod, so that asking to
+   * delete it deletes it at once. When anyone else is in the pod the pod is
+   * archived for POD_DELETION_DAYS days first, and this is false. False for
+   * everyone who is not an owner.
+   */
+  deletesAtOnce: boolean;
 };
 
 export type PlayerInput = {
@@ -657,7 +690,17 @@ export type { PodStatistics } from "./stats";
  * count the pod's days of play: those are left out for an outsider on a
  * private pod.
  */
-export type PodStatisticsResponse = { statistics: import("./stats").PodStatistics };
+export type PodStatisticsResponse = {
+  /** The figures for the season on show, or for every season together. */
+  statistics: import("./stats").PodStatistics;
+  /**
+   * The season `statistics` cover: `ALL_SEASONS`, or a season id such as
+   * "2027-09". The server names the season it chose when the request named none.
+   */
+  season: string;
+  /** The same figures over every season together: the season strip and the outlines a season's figures are drawn against. */
+  allTime: import("./stats").PodStatistics;
+};
 
 export type UpdatePlayerRequest = {
   name?: string;
@@ -679,6 +722,43 @@ export type SaveDeckRequest = {
 /** A change to one of a roster name's decks: only its nickname may change. */
 export type UpdateDeckRequest = {
   nickname: string | null;
+};
+
+/** A new deck for the signed-in account's profile: its commander, and optionally a nickname and a link. */
+export type SaveAccountDeckRequest = {
+  /** A Scryfall card id. */
+  commanderCardId: string;
+  /** The deck's nickname, such as "Roku goad". Null, or blank, leaves it nameless. */
+  nickname: string | null;
+  /** An http or https address of the deck's list, video or primer. Null, or blank, leaves it without one. */
+  link: string | null;
+};
+
+/** A change to one of the account's decks: its nickname and its link. The commander is fixed once chosen. */
+export type UpdateAccountDeckRequest = {
+  nickname: string | null;
+  link: string | null;
+};
+
+/** The signed-in account's decks, after they were read or changed. */
+export type MyDecksResponse = {
+  decks: AccountDeck[];
+};
+
+/** The trophies an account earned in one pod. */
+export type AccountPodTrophies = {
+  /** The pod's name, `DisplayName#HashtagName`, which leads to the pod. */
+  podName: string;
+  awards: TrophyState[];
+};
+
+/** The signed-in account's extended statistics: its performance over every pod, and the trophies it earned in each. */
+export type MyStatsResponse = {
+  /** The record over every pod, counted together. */
+  totals: PlayerRecord;
+  performance: AccountPerformance;
+  /** One entry for each pod where the account earned a trophy, newest pod first. */
+  trophies: AccountPodTrophies[];
 };
 
 /** The scene of a pod's banner. Any member of the pod, or its owner key, may set it. */
@@ -838,6 +918,10 @@ export type MeResponse = {
   trophies: number;
   /** The account's record over every pod it has a name in, counted together. */
   totals: PlayerRecord;
+  /** The account's record over every pod, season by season and commander by commander. */
+  performance: AccountPerformance;
+  /** The decks the account keeps on its profile, oldest first. Offered in every pod where it has a name. */
+  decks: AccountDeck[];
   /** Newest pod first, whether the account joined it or only claimed a name there. */
   pods: PodMembership[];
   /** True when the account is one of the site's administrators, who may open the Admin page. */
@@ -1051,6 +1135,11 @@ export type SiteResponse = {
   pixelIcons: SitePixelIcon[];
   /** The seasons the administrator set up, oldest first. A season that is not here has no number and no look. */
   seasons: SeasonLook[];
+  /**
+   * True when Google sign-in is connected on this server. When false, the
+   * sign-in screen offers the preview of Google instead.
+   */
+  googleSignIn: boolean;
 };
 
 /**
@@ -1361,10 +1450,12 @@ export const API = {
   overview: (name: string, seasonId?: string | null) =>
     `${API.pod(name)}/overview${seasonId ? `?season=${encodeURIComponent(seasonId)}` : ""}`,
   /**
-   * The detailed statistics over every season (`PodStatisticsResponse`). Public,
-   * apart from the figures that name or count the pod's days of play.
+   * The detailed statistics (`PodStatisticsResponse`) over every season, or
+   * over the season a `seasonId` names. Public, apart from the figures that
+   * name or count the pod's days of play.
    */
-  statistics: (name: string) => `${API.pod(name)}/statistics`,
+  statistics: (name: string, seasonId?: string | null) =>
+    `${API.pod(name)}/statistics${seasonId ? `?season=${encodeURIComponent(seasonId)}` : ""}`,
   /** The game history; see `GameHistoryQuery` for what a request may ask for. */
   games: (name: string, query: GameHistoryQuery = {}) => {
     const params = new URLSearchParams();
@@ -1400,8 +1491,10 @@ export const API = {
   /** POST makes a new invite link for the pod (`InviteLinkResponse`) and stops the old one. Owner only. */
   inviteLink: (name: string) => `${API.pod(name)}/invite-link`,
   /**
-   * POST asks to delete the pod and archives it (`PodResponse`); DELETE cancels
-   * the deletion and answers the pod as it stands now. Owner only.
+   * POST asks to delete the pod (`PodResponse`): it is archived until an
+   * owner cancels or sixty days pass, and deleted at once when the owner who
+   * asks is the only one in it. DELETE cancels the deletion and answers the
+   * pod as it stands now. Owner only.
    */
   podDeletion: (name: string) => `${API.pod(name)}/deletion`,
   /**
@@ -1439,6 +1532,18 @@ export const API = {
    * `UpdateMySettingsResponse`.
    */
   mySettings: () => `${API.me()}/settings`,
+  /**
+   * The signed-in account's decks: GET answers `MyDecksResponse`, and POST
+   * (`SaveAccountDeckRequest`) adds one and answers 201 with the same.
+   */
+  myDecks: () => `${API.me()}/decks`,
+  /**
+   * `myDeck(deckId)` answers PATCH (`UpdateAccountDeckRequest`) and DELETE for
+   * one of the signed-in account's own decks.
+   */
+  myDeck: (deckId: string) => `${API.myDecks()}/${encodeURIComponent(deckId)}`,
+  /** The signed-in account's extended statistics (`MyStatsResponse`). */
+  myStats: () => `${API.me()}/stats`,
   /** Whether an ID is free, asked by the sign-up form (`AccountIdCheckResponse`). Public. */
   accountIdCheck: (displayName: string, hashtag: string) => {
     const params = new URLSearchParams({ displayName, hashtag });

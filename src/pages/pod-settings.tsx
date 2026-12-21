@@ -191,6 +191,8 @@ export function PodSettingsPage() {
 
   // The sections the page can show: the last three need a key this browser holds, Delete pod needs the owner, and a pod that is pending deletion has nothing left to change.
   const pendingDeletion = Boolean(pod?.deletion && !pod.deletion.deleted);
+  /** True when this owner is the only one in the pod, so that asking to delete it deletes it at once. */
+  const deletesAtOnce = Boolean(access?.isOwner && access.deletesAtOnce);
   const groups = useMemo(
     () =>
       podSettingsGroups({
@@ -541,7 +543,7 @@ export function PodSettingsPage() {
     openSection("account", { focus: true });
   }
 
-  /** Asks the API to delete the pod, which archives it until an owner cancels or sixty days pass. */
+  /** Asks the API to delete the pod: at once when this owner is the only one in it, and otherwise after sixty days, unless an owner cancels. */
   async function requestDeletion() {
     if (deleting) return;
     setDeleting(true);
@@ -550,6 +552,8 @@ export function PodSettingsPage() {
       const response = await api.requestPodDeletion(podName, ownerKey);
       setPod(response.pod);
       setDeleteOpen(false);
+      // A pod deleted at once has no settings left, just as when it is opened again later.
+      if (response.pod.deletion?.deleted) setStatus("deleted");
     } catch (error) {
       setDeleteError(messageForError(error));
     } finally {
@@ -1704,15 +1708,25 @@ export function PodSettingsPage() {
                   </div>
                 ) : (
                   <>
-                    <p className="mt-1.5 max-w-prose text-[15px] leading-relaxed text-ink-soft">
-                      Deleting a pod archives it at once. Everyone can still open it and see who asked for its deletion,
-                      but games cannot be recorded and nothing in it can be changed.
-                    </p>
-                    <p className="mt-2 max-w-prose text-[15px] leading-relaxed text-ink-soft">
-                      The pod is deleted {POD_DELETION_DAYS} days later. Any owner can cancel until then; after that,
-                      nothing brings it back. Its games, its trophies and its figures stay on the server and on{" "}
-                      {PODS_BOARD_NAME}.
-                    </p>
+                    {deletesAtOnce ? (
+                      <p className="mt-1.5 max-w-prose text-[15px] leading-relaxed text-ink-soft">
+                        You are the only one in this pod, so it is deleted as soon as you ask: there is no waiting
+                        period and nothing brings it back. Its games, its trophies and its figures stay on the server
+                        and on {PODS_BOARD_NAME}.
+                      </p>
+                    ) : (
+                      <>
+                        <p className="mt-1.5 max-w-prose text-[15px] leading-relaxed text-ink-soft">
+                          Deleting a pod archives it at once. Everyone can still open it and see who asked for its
+                          deletion, but games cannot be recorded and nothing in it can be changed.
+                        </p>
+                        <p className="mt-2 max-w-prose text-[15px] leading-relaxed text-ink-soft">
+                          The pod is deleted {POD_DELETION_DAYS} days later. Any owner can cancel until then; after
+                          that, nothing brings it back. Its games, its trophies and its figures stay on the server and
+                          on {PODS_BOARD_NAME}.
+                        </p>
+                      </>
+                    )}
                     <Button
                       variant="pixel-outline"
                       size="lg"
@@ -1750,14 +1764,23 @@ export function PodSettingsPage() {
           setDeleteError(null);
         }}
       >
-        <p>
-          {pod.name} is archived at once, and everyone who opens it will see that you asked for its deletion. Any owner
-          can cancel until the pod is deleted.
-        </p>
-        <p>
-          It is deleted {POD_DELETION_DAYS} days later, and nothing brings it back after that. Its games, its trophies
-          and its figures stay on {PODS_BOARD_NAME}.
-        </p>
+        {deletesAtOnce ? (
+          <p>
+            {pod.name} will be deleted at once. You are the only one in this pod, so there is no waiting period and
+            nothing brings it back. Its games, its trophies and its figures stay on {PODS_BOARD_NAME}.
+          </p>
+        ) : (
+          <>
+            <p>
+              {pod.name} is archived at once, and everyone who opens it will see that you asked for its deletion. Any
+              owner can cancel until the pod is deleted.
+            </p>
+            <p>
+              It is deleted {POD_DELETION_DAYS} days later, and nothing brings it back after that. Its games, its
+              trophies and its figures stay on {PODS_BOARD_NAME}.
+            </p>
+          </>
+        )}
       </ConfirmDialog>
 
       <ConfirmDialog

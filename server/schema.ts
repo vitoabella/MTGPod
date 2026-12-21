@@ -106,13 +106,22 @@ export const pods = pgTable(
     hiddenFromLeaderboard: boolean("hidden_from_leaderboard").notNull().default(false),
     /**
      * When an owner asked to delete the pod, or null while none has. From then
-     * the pod is archived, and it is deleted POD_DELETION_DAYS days later
-     * unless an owner cancels (shared/pod-deletion.ts). The day is worked out
-     * from this moment each time the pod is read, so no stored mark has to be
-     * set when it passes. Nothing is removed when the pod is deleted: its
-     * games, its trophies and its figures stay.
+     * the pod is archived, and nothing in it can be changed until an owner
+     * cancels or the pod is deleted (shared/pod-deletion.ts). Nothing is
+     * removed when the pod is deleted: its games, its trophies and its figures
+     * stay.
      */
     deletionRequestedAt: timestamp("deletion_requested_at", { withTimezone: true }),
+    /**
+     * When the pod is deleted. When the owner who asked was the only one in
+     * the pod it is the moment they asked: the pod is deleted at once. It is
+     * POD_DELETION_DAYS days after the request when anyone else is in the pod.
+     * Null until an owner asks, and for a deletion asked for before this
+     * column existed: such a pod is deleted POD_DELETION_DAYS days after its
+     * request. Like the request, it is compared with the clock each time the
+     * pod is read, so no stored mark has to be set when it passes.
+     */
+    deletionDueAt: timestamp("deletion_due_at", { withTimezone: true }),
     /**
      * The account that asked to delete the pod, when it was signed in as an
      * owner of the pod, or null for an owner who holds only the owner link.
@@ -454,6 +463,51 @@ export const playerDecks = pgTable(
     check(
       "player_decks_nickname_length",
       sql`${table.nickname} is null or char_length(${table.nickname}) between 1 and ${sql.raw(String(LIMITS.deckNickname))}`,
+    ),
+  ],
+);
+
+/**
+ * A deck an account keeps on its profile: the commander it is built around,
+ * the nickname its player gave it and, optionally, a link to its list, a
+ * video or a primer. The decks belong to the account, not to a pod: the same
+ * ones are offered in every pod where the account has a name. A game keeps
+ * only the commander it played with.
+ */
+export const accountDecks = pgTable(
+  "account_decks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id").notNull(),
+    /** The commander the deck is built around, as a Scryfall card id. */
+    commanderCardId: text("commander_card_id").notNull(),
+    /** The player's own name for the deck, or null when they gave it none. */
+    nickname: text("nickname"),
+    /** An http or https address of the deck's list, video or primer, or null. */
+    link: text("link"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("account_decks_user_id_idx").on(table.userId),
+    // One account may hold two builds of a commander, but not two decks with the
+    // same commander and the same nickname; two nameless decks count as the same.
+    unique("account_decks_commander_nickname_unique")
+      .on(table.userId, table.commanderCardId, table.nickname)
+      .nullsNotDistinct(),
+    // LIMITS.deckNickname and LIMITS.deckLink, written into the rules themselves.
+    check(
+      "account_decks_nickname_length",
+      sql`${table.nickname} is null or char_length(${table.nickname}) between 1 and ${sql.raw(String(LIMITS.deckNickname))}`,
+    ),
+    check(
+      "account_decks_link_length",
+      sql`${table.link} is null or char_length(${table.link}) between 1 and ${sql.raw(String(LIMITS.deckLink))}`,
+    ),
+    // A link is a web address: the API checks that it is well formed.
+    check(
+      "account_decks_link_scheme",
+      sql`${table.link} is null or ${table.link} ~* '^https?://'`,
     ),
   ],
 );

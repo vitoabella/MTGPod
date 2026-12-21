@@ -540,7 +540,7 @@ export function PodPage() {
   );
 
   const topPair = stats?.pairs[0] ?? null;
-  // The three commanders with the most wins stand on the podium beside the standings.
+  // The three highest-ranked commanders stand on the podium beside the standings.
   const topCommanders = stats?.commanders.slice(0, 3) ?? [];
 
   // The seasons the administrator numbered are named with their number in the switchers and the countdown.

@@ -1,8 +1,8 @@
 /**
  * The preview of a Google sign-in.
  *
- * Google sign-in is not connected yet. Until it is, the sign-in screen offers
- * a preview of it: the visitor types the name a Google account would give,
+ * Where Google sign-in is not connected, the sign-in screen offers a preview
+ * of it: the visitor types the name a Google account would give,
  * the app reads it the way a real sign-in will (shared/google-name.ts), rolls
  * a character for the card, and opens the profile that account would have.
  * Nothing is saved anywhere but this tab, and the preview lasts until the tab

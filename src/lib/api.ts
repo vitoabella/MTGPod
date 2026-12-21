@@ -41,8 +41,10 @@ import {
   type MemberListResponse,
   type MemberResponse,
   type MemberRoleRequest,
+  type MyDecksResponse,
   type MyIdentityResponse,
   type MySettingsResponse,
+  type MyStatsResponse,
   type PlayerCard,
   type PlayerInput,
   type PlayerListResponse,
@@ -57,12 +59,14 @@ import {
   type PodStatisticsResponse,
   type PodTrophiesResponse,
   type PublicProfileResponse,
+  type SaveAccountDeckRequest,
   type SaveDeckRequest,
   type SaveGameRequest,
   type SaveGameResponse,
   type SetPodHiddenRequest,
   type SetSeasonRequest,
   type SiteResponse,
+  type UpdateAccountDeckRequest,
   type UpdateDeckRequest,
   type UpdateMySettingsRequest,
   type UpdateSiteRequest,
@@ -321,9 +325,18 @@ export const api = {
     return request<PodOverviewResponse>(API.overview(podName, seasonId), { signal });
   },
 
-  /** The detailed statistics over every season. Public, apart from the dates for an outsider on a private pod. */
-  getStatistics(podName: string, ownerKey?: string | null, signal?: AbortSignal): Promise<PodStatisticsResponse> {
-    return request<PodStatisticsResponse>(API.statistics(podName), { ownerKey, signal });
+  /**
+   * The detailed statistics over every season, or over the season a `seasonId`
+   * names (`ALL_SEASONS` asks for every season). Public, apart from the dates
+   * for an outsider on a private pod. The answer names the season it covers.
+   */
+  getStatistics(
+    podName: string,
+    seasonId?: string | null,
+    ownerKey?: string | null,
+    signal?: AbortSignal,
+  ): Promise<PodStatisticsResponse> {
+    return request<PodStatisticsResponse>(API.statistics(podName, seasonId), { ownerKey, signal });
   },
 
   getGames(
@@ -550,7 +563,7 @@ export const api = {
     return request<InviteLinkResponse>(API.inviteLink(podName), { method: "POST", ownerKey, signal });
   },
 
-  /** Owner only. Asks to delete the pod, which archives it until an owner cancels or sixty days pass. */
+  /** Owner only. Asks to delete the pod: it is archived until an owner cancels or sixty days pass, and deleted at once when this owner is the only one in it. */
   requestPodDeletion(podName: string, ownerKey?: string | null, signal?: AbortSignal): Promise<PodResponse> {
     return request<PodResponse>(API.podDeletion(podName), { method: "POST", ownerKey, signal });
   },
@@ -648,6 +661,31 @@ export const api = {
   /** Sets the signed-in visitor's own player card. Nobody else's may be set from here. */
   updateMyCard(card: PlayerCard, signal?: AbortSignal): Promise<MeCardResponse> {
     return request<MeCardResponse>(API.me(), { method: "PATCH", body: { card } satisfies UpdateMeRequest, signal });
+  },
+
+  /** The signed-in account's extended statistics over every pod: performance by season and commander, and its trophies. */
+  getMyStats(signal?: AbortSignal): Promise<MyStatsResponse> {
+    return request<MyStatsResponse>(API.myStats(), { signal });
+  },
+
+  /** The signed-in account's decks, kept on its profile and offered in every pod. */
+  getMyDecks(signal?: AbortSignal): Promise<MyDecksResponse> {
+    return request<MyDecksResponse>(API.myDecks(), { signal });
+  },
+
+  /** Adds a deck to the signed-in account's profile. */
+  addMyDeck(body: SaveAccountDeckRequest, signal?: AbortSignal): Promise<MyDecksResponse> {
+    return request<MyDecksResponse>(API.myDecks(), { method: "POST", body, signal });
+  },
+
+  /** Changes a deck's nickname and link. Its commander is fixed once chosen. */
+  updateMyDeck(deckId: string, body: UpdateAccountDeckRequest, signal?: AbortSignal): Promise<MyDecksResponse> {
+    return request<MyDecksResponse>(API.myDeck(deckId), { method: "PATCH", body, signal });
+  },
+
+  /** Removes a deck from the signed-in account's profile. */
+  async deleteMyDeck(deckId: string, signal?: AbortSignal): Promise<void> {
+    await request<unknown>(API.myDeck(deckId), { method: "DELETE", signal });
   },
 
   /** The signed-in account's names, or null while it still has to choose them. */
