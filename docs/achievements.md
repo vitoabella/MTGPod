@@ -40,6 +40,7 @@ end.
 - Every rule is computed over the pod's whole history unless it names a season.
 - Games are ordered by day of play, then by the moment they were recorded.
 - A game's season is the calendar season of its day of play.
+- No rule sees a game of Season 0, all of 2026. That season keeps the games played before the site's first season and earns nothing from them: trophies and points are earned from Season 1 on, by games played in it or a later season.
 - A trophy that depends on the time of day is read on the pod's locality, the time zone its owner picks in the pod settings. A pod with no locality keeps GMT+00. Seasons always turn over at midnight GMT+00, whatever the locality.
 - Conditions are checked after a game is saved and after a game is edited.
 - Every game records the turn it ended on, and the record form requires an answer. Late

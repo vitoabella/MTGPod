@@ -147,7 +147,8 @@ function FrontDoor() {
               <p className="mt-2 font-display text-3xl leading-none">{seasonTitle(season)}</p>
               <p className="mt-3 text-[15px] leading-relaxed text-ink-soft">
                 Seasons are fixed on the calendar: all of 2026 is Season 0, and from 2027 each one lasts four months,
-                January to April, May to August, and September to December. Each one keeps its own standings and its own games.
+                January to April, May to August, and September to December. Each one keeps its own standings and its own games. Trophies and
+                points are earned from Season 1 on: Season 0 keeps its games and earns nothing from them.
               </p>
             </div>
 

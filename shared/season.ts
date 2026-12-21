@@ -109,6 +109,21 @@ export function seasonForDate(isoDate: string): Season {
 
 const SEASON_ID = /^(\d{4})-(0[1-9])$/;
 
+/**
+ * Whether a game played on this day can earn trophies and the points they
+ * count for. Season 0 keeps the games played before the site's first season
+ * and earns nothing from them: trophies are earned from Season 1 on, by
+ * games played in it or a later season. A day that is not a calendar date
+ * earns nothing.
+ */
+export function earnsTrophies(isoDate: string): boolean {
+  try {
+    return seasonForDate(isoDate).number >= 1;
+  } catch {
+    return false;
+  }
+}
+
 /** The season with the given id, such as "2027-05". */
 export function seasonById(id: string): Season {
   const match = SEASON_ID.exec(id);

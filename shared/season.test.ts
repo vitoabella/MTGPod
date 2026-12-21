@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   SEASON_ZERO,
   currentSeason,
+  earnsTrophies,
   isIsoDate,
   nextSeason,
   previousSeason,
@@ -190,5 +191,21 @@ describe("seasonStartsAt and seasonEndsAt", () => {
       const end = seasonEndsAt(seasonForDate(date));
       expect(seasonStartsAt(currentSeason(end)).getTime()).toBe(end.getTime());
     }
+  });
+});
+
+describe("earnsTrophies", () => {
+  it("is false for every day of Season 0 and true from Season 1 on", () => {
+    expect(earnsTrophies("2026-01-01")).toBe(false);
+    expect(earnsTrophies("2026-12-31")).toBe(false);
+    expect(earnsTrophies("2025-10-02")).toBe(false);
+    expect(earnsTrophies("2027-01-01")).toBe(true);
+    expect(earnsTrophies("2029-11-30")).toBe(true);
+  });
+
+  it("is false for a day that is not a calendar date", () => {
+    expect(earnsTrophies("yesterday")).toBe(false);
+    expect(earnsTrophies("2027-02-30")).toBe(false);
+    expect(earnsTrophies("")).toBe(false);
   });
 });

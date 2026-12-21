@@ -4,9 +4,12 @@
  * The API uses these to decide what to award and what a trophy is worth now;
  * the tests use them without a database. The rules in words are in
  * docs/achievements.md and the trophy definitions are in shared/trophies.ts.
+ *
+ * No rule sees a game of Season 0: that season keeps the games played before
+ * the site's first season and earns nothing from them.
  */
 import { hadTurnOneSolRing, type ManaColor } from "./api";
-import { seasonForDate } from "./season";
+import { earnsTrophies, seasonForDate } from "./season";
 import { BUILT_TROPHIES, trophyById, type TrophyOwner } from "./trophies";
 
 /** The smallest part of a player the rules need. */
@@ -50,6 +53,14 @@ export type TrophyProgress = TrophyOwnerRef & {
 };
 
 const ALL_COLORS: readonly ManaColor[] = ["W", "U", "B", "R", "G"];
+
+/**
+ * The games a trophy can be earned from: those played in Season 1 or a later
+ * season. Every rule works these out from these alone.
+ */
+export function trophyGames(games: readonly TrophyRuleGame[]): TrophyRuleGame[] {
+  return games.filter((game) => earnsTrophies(game.playedOn));
+}
 
 /** Games in play order: day of play, then the moment they were recorded. */
 export function orderedGames(games: readonly TrophyRuleGame[]): TrophyRuleGame[] {
@@ -333,14 +344,15 @@ export function supportedTier(
   const trophy = trophyById(trophyId);
   if (!trophy || !trophy.built) return -1;
 
+  const earned = trophyGames(games);
   if (trophy.owner === "pod") {
     if (playerId !== null) return -1;
-    return podTier(trophy.id, roster, games);
+    return podTier(trophy.id, roster, earned);
   }
 
   if (playerId === null) return -1;
   if (!roster.some((player) => player.id === playerId)) return -1;
-  return playerTier(trophy.id, playerId, roster, games);
+  return playerTier(trophy.id, playerId, roster, earned);
 }
 
 /** Every built trophy for every owner, with the step the games support. */
@@ -384,7 +396,7 @@ export function gameThatCompletedTier(
 ): string | null {
   if (tier < 0) return null;
 
-  const ordered = orderedGames(games);
+  const ordered = orderedGames(trophyGames(games));
   for (let index = 0; index < ordered.length; index += 1) {
     const game = ordered[index];
     if (!game) continue;

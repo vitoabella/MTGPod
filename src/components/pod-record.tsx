@@ -202,7 +202,11 @@ export function PodRecord({
           glyph="winner"
           label="Trophies"
           value={String(overview.trophies)}
-          line={`${formatTrophyPoints(overview.podPoints)} pod points`}
+          line={
+            period.kind === "season" && period.number === 0
+              ? "Season 0 earns no trophies or points"
+              : `${formatTrophyPoints(overview.podPoints)} pod points`
+          }
         />
         <Cell
           glyph="bracket"

@@ -6,6 +6,7 @@ import {
   evaluateTrophies,
   gameThatCompletedTier,
   supportedTier,
+  trophyGames,
   type TrophyRuleGame,
   type TrophyRulePlayer,
   type TrophyRuleSeat,
@@ -94,9 +95,8 @@ describe("pod trophies", () => {
 
   it("Elder Dragon counts seasons, not games", () => {
     reset();
-    // One day in each of ten seasons, Season 0 first.
+    // One day in each of ten seasons, from Season 1.
     const seasonDates = [
-      "2026-01-05",
       "2027-01-05",
       "2027-05-05",
       "2027-09-05",
@@ -106,6 +106,7 @@ describe("pod trophies", () => {
       "2029-01-05",
       "2029-05-05",
       "2029-09-05",
+      "2030-01-05",
     ];
     const four = seasonDates.slice(0, 4).map((playedOn) => makeGame({ playedOn }));
     expect(podTier("elder-dragon", four)).toBe(-1);
@@ -566,5 +567,43 @@ describe("evaluation and the completing game", () => {
     expect(
       gameThatCompletedTier("first-win", "p1", ROSTER, [lateRecorded, firstDay, earlyRecorded], 0),
     ).toBe("early");
+  });
+});
+
+describe("Season 0", () => {
+  it("earns nothing: its games support no trophy and add to no count", () => {
+    reset();
+    const before = countGames(30, () => ({ playedOn: "2026-06-15" }));
+
+    // Thirty games in 2026 are no game at all as far as the trophies go.
+    expect(podTier("rule-0", before)).toBe(-1);
+    expect(podTier("the-99", before)).toBe(-1);
+    expect(playerTier("first-win", "p1", before)).toBe(-1);
+    expect(playerTier("grinder", "p1", before)).toBe(-1);
+    expect(evaluateTrophies(ROSTER, before).every((progress) => progress.tier === -1)).toBe(true);
+    expect(trophyGames(before)).toEqual([]);
+  });
+
+  it("is left out of the counts that a later season's games reach", () => {
+    reset();
+    // Nine games in Season 0 and one in Season 1: Rule 0 is earned by the one, The 99 by none of them.
+    const games = [...countGames(9, () => ({ playedOn: "2026-03-03" })), makeGame({ playedOn: "2027-02-02" })];
+
+    expect(podTier("rule-0", games)).toBe(0);
+    expect(podTier("the-99", games)).toBe(-1);
+    expect(gameThatCompletedTier("rule-0", null, ROSTER, games, 0)).toBe("g10");
+    expect(trophyGames(games).map((game) => game.id)).toEqual(["g10"]);
+  });
+
+  it("is not one of Elder Dragon's seasons, and a win in it is not a first win", () => {
+    reset();
+    const seasons = ["2026-01-05", "2027-01-05", "2027-05-05", "2027-09-05", "2028-01-05", "2028-05-05"].map((playedOn) =>
+      makeGame({ playedOn }),
+    );
+    // Five seasons count, not six.
+    expect(podTier("elder-dragon", seasons)).toBe(0);
+
+    const wonInSeasonZero = makeGame({ playedOn: "2026-12-31", winnerId: "p2", table: [seat("p1"), seat("p2"), seat("p3")] });
+    expect(playerTier("first-win", "p2", [wonInSeasonZero])).toBe(-1);
   });
 });
